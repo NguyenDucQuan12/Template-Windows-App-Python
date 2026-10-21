@@ -35,8 +35,7 @@ UNSET = object()  # Phân biệt: bỏ qua trường với chủ ý gán NULL.
 class DatabaseError(RuntimeError):
     """Lỗi cấu hình/dữ liệu; không chứa SQL hay thông tin kết nối."""
 
-
-# Danh sách cố định: tên procedure/cột KHÔNG lấy từ dữ liệu người dùng.
+# Danh sách stored procedures và tham số được whitelist, chỉ gọi các procedure này để tránh SQL injection.
 PROCEDURES = {
     'get'       : ('usp_User_Get', ('UserId', 'Email')),
     'list'      : ('usp_User_List', ('UserId', 'Email', 'PageNumber', 'PageSize')),
@@ -126,7 +125,7 @@ def _email(value, *, optional=False):
 
 def _user_id(value):
     """
-    Check UserId là chuỗi ASCII tối đa 16 ký tự, hoặc None.
+    Kiểm tra UserId là chuỗi ASCII tối đa 16 ký tự, có thể rỗng hoặc None.
     """
     if value is None or value == '':
         return None
@@ -157,7 +156,7 @@ def _who(user_id=None, email=None, *, allow_empty=False):
 
 def _positive(value, name, maximum=None):
     """
-    Check số nguyên dương, có thể giới hạn tối đa.
+    Kiểm tra số nguyên dương, có thể giới hạn tối đa.
     """
     if type(value) is not int or value < 1 or (maximum is not None and value > maximum):
         raise ValueError(f'{name} phải là số nguyên dương trong giới hạn cho phép')
@@ -231,6 +230,8 @@ class MyDatabase(DatabaseConcurrencyMixin):
         # Khởi tạo concurrency để giới hạn số kết nối đồng thời, tránh quá tải SQL Server.
         # Nếu không có slot trong acquire_timeout giây, raise DatabaseCapacityTimeout.
         self._init_concurrency(max_concurrent_connections, acquire_timeout)
+
+        # Lưu thông tin kết nối và timeout.
         self.database_name = database_name
         self._connect_timeout = _positive(connect_timeout, 'Connect timeout')
         self._query_timeout = _positive(query_timeout, 'Query timeout')
@@ -265,9 +266,11 @@ class MyDatabase(DatabaseConcurrencyMixin):
         """
         Kết nối đến cơ sở dữ liệu SQL Server với các tham số đã thiết lập.
         """
+        # Kết nối đến cơ sở dữ liệu SQL Server với timeout và autocommit đã thiết lập. Nếu kết nối thất bại, log lỗi và raise exception.
         conn = pyodbc.connect(self._connection_string, timeout=self._connect_timeout,
                                autocommit=autocommit)
         try:
+            # Thiết lập timeout cho truy vấn SQL. Nếu truy vấn vượt quá thời gian này, sẽ ném exception.
             conn.timeout = self._query_timeout
             return conn
         except Exception as e: # pylint: disable=broad-except
@@ -289,8 +292,8 @@ class MyDatabase(DatabaseConcurrencyMixin):
     # @contextmanager
     # def _cursor(self, *, transactional=False):
     #     """
-    #     Cung cấp một cursor để thực hiện các truy vấn SQL. Nếu transactional=True, sẽ bắt đầu một transaction và commit/rollback khi kết thúc.  
-    #     Nếu sử dụng _cursor của semaphore thì tạm ẩn hàm này. 
+    #     Cung cấp một cursor để thực hiện các truy vấn SQL. Nếu transactional=True, sẽ bắt đầu một transaction và commit/rollback khi kết thúc.
+    #     Nếu sử dụng _cursor của semaphore thì tạm ẩn hàm này.
     #     """
     #     conn = cursor = None
     #     try:
@@ -321,7 +324,10 @@ class MyDatabase(DatabaseConcurrencyMixin):
     #         self._close(conn)
 
     def _transaction(self):
-        """Chỉ dành cho SQL phụ. TUYỆT ĐỐI không gọi usp_User_* bên trong."""
+        """
+        Tạo một transaction mới cho phép thực hiện nhiều truy vấn SQL trong cùng một transaction.  
+        Không gọi hàm này cho các stored procedure đã tự quản lý transaction, vì có thể gây lỗi TRANSACTION_MODE.
+        """
         return self._cursor(transactional=True)
 
     @staticmethod
@@ -415,7 +421,8 @@ class MyDatabase(DatabaseConcurrencyMixin):
             if metric:
                 # Kết thúc gom metric trong mọi trường hợp, kể cả query lỗi.
                 spans = self.end_db_measurement()
-                # Một operation có thể mở nhiều cursor nên có thể có nhiều span.
+                # Một operation có thể mở nhiều cursor lồng nhau nên có thể có nhiều span.
+                # có thể ghi log hoặc in ra console để benchmark, ví dụ:
                 for span in spans:
                     print(query)
                     print("Chờ semaphore:", span["wait_ms"], "ms")

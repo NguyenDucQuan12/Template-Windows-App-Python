@@ -36,26 +36,26 @@ class DatabaseConcurrencyMixin:
 
     def _init_concurrency(self, maximum=6, acquire_timeout=3):
         """
-        Khởi tạo giới hạn số connection và bộ nhớ đo theo từng thread.
+        Khởi tạo semaphore để giới hạn số kết nối đồng thời và đo thời gian chờ.
         """
         # Dùng type(...) thay vì isinstance(...) để không chấp nhận bool, vì bool là lớp con của int nhưng không phải cấu hình hợp lệ ở đây.
         if type(maximum) is not int or maximum < 1:
-            raise ValueError('max_concurrent_connections phải là số nguyên dương')
+            raise ValueError('Số kết nối đồng thời tối đa phải là số nguyên dương > 0')
 
         # Timeout phải là số dương hữu hạn; bool cũng bị loại vì True/False không diễn đạt rõ một khoảng thời gian chờ.
         if isinstance(acquire_timeout, bool) or not isinstance(acquire_timeout, (int, float)) or not math.isfinite(acquire_timeout) or acquire_timeout <= 0:
-            raise ValueError('acquire_timeout phải là số hữu hạn > 0')
+            raise ValueError('Thời gian chờ tối đa để acquire semaphore phải là số dương hữu hạn > 0')
 
-        # Là số kêt nối đồng thời tối đa mà instance này có thể cấp, mặc định 6. Nếu muốn giới hạn tổng số connection của toàn bộ màn hình/worker, hãy dùng chung một instance MyDatabase.
-        # Tối đa 6 thao tác cùng giữ lượt truy cập database
+        # Là số kết nối đồng thời tối đa mà instance này có thể cấp, mặc định 6.
+        # Để đảm bảo cả chương trình chỉ sử dụng tối đa 6 connection, chỉ khai báo một instance duy nhất của lớp MyDatabase và truyền instance đó cho tất cả màn hình/worker cần dùng Database
         self.max_concurrent_connections = maximum
-        # Thời gian chờ tối đa để acquire semaphore trước khi ném DatabaseCapacityTimeout, mặc định 3 giây. Nếu muốn chờ lâu hơn, hãy tăng giá trị này.
+        # Thời gian chờ để có thể nhận một slot truy cập database, mặc định 3 giây. Nếu hết thời gian chờ, sẽ ném DatabaseCapacityTimeout.
         self._acquire_timeout = acquire_timeout
 
         # Mỗi token đại diện cho một lượt được phép giữ connection. Semaphore không mở sẵn connection; nó chỉ chặn trước khi _connect được gọi.
         self._db_slots = threading.BoundedSemaphore(maximum)
-        # Dữ liệu đo của mỗi thread độc lập, tránh thread này đọc/xóa số đo
-        # của thread khác khi benchmark chạy song song.
+
+        # Dữ liệu đo của mỗi thread độc lập, tránh thread này đọc/xóa số đo của thread khác khi benchmark chạy song song.
         self._metric_local = threading.local()
 
     def begin_db_measurement(self):
@@ -132,16 +132,18 @@ class DatabaseConcurrencyMixin:
     @contextmanager
     def _cursor(self, *, transactional=False):
         """
-        Cấp cursor trong một lease có giới hạn và tự dọn dẹp tài nguyên.
-
-        Trình tự chính là: acquire semaphore -> connect -> execute/fetch ->
+        cấp cursor từ connection, đảm bảo commit/rollback và close connection/cursor, đồng thời đo metric.  
+        Trình tự chính là:  
+        ```python
+        acquire semaphore -> connect -> execute/fetch ->
         commit hoặc rollback -> close cursor/connection -> release semaphore.
-        Vì semaphore chỉ giới hạn instance hiện tại, toàn bộ màn hình/worker
-        phải dùng chung một instance ``MyDatabase`` nếu muốn có một giới hạn
-        chung. Gọi ``_connect`` trực tiếp sẽ bỏ qua giới hạn này.
+        ```
+        Vì semaphore chỉ giới hạn instance hiện tại, toàn bộ nơi gọi `_cursor`
+        phải dùng chung một instance `MyDatabase` nếu muốn có một giới hạn
+        chung. Ta khai báo 1 `MyDatabase` rồi truyền instance này cho những nơi khác.
 
-        ``transactional=False`` dùng autocommit, phù hợp với procedure tự
-        quản lý transaction. ``transactional=True`` dành cho SQL phụ cần
+        `transactional=False` dùng autocommit, phù hợp với procedure tự
+        quản lý transaction. `transactional=True` dành cho SQL phụ cần
         transaction do Python quản lý.
         """
         # Cùng thread không được giữ hai cursor của cùng database. Nếu cần nhiều câu SQL trong một transaction, dùng lại cursor đã cấp.
@@ -163,7 +165,7 @@ class DatabaseConcurrencyMixin:
         metric = dict(wait_ms=0.0, connect_ms=None, work_ms=None,
                       cleanup_ms=None, lease_ms=None, acquired=False,
                       error_type='', cleanup_failed=False)
-        
+
         # Các biến này được khởi tạo trước try/finally để finally luôn có thể đo thời gian và dọn dẹp, kể cả khi connect hoặc execute/fetch ném exception.
         conn = cursor = None
         acquired = False
@@ -176,7 +178,7 @@ class DatabaseConcurrencyMixin:
             metric['wait_ms'] = (time.perf_counter() - started) * 1000
             metric['acquired'] = acquired
             if not acquired:
-                raise DatabaseCapacityTimeout('Hiện đã có {} cursor đang giữ connection; không thể cấp thêm trong {} giây'.format(self.max_concurrent_connections, self._acquire_timeout))
+                raise DatabaseCapacityTimeout(f'Hiện đã có {self.max_concurrent_connections} cursor đang giữ connection; không thể cấp thêm trong {self._acquire_timeout} giây')
 
             # Đánh dấu thread đang giữ cursor trước khi gọi _connect, để mọi lời gọi lồng nhau phát hiện được trạng thái này.
             self._metric_local.in_cursor = True
@@ -193,12 +195,16 @@ class DatabaseConcurrencyMixin:
             work_start = time.perf_counter()
             # Lấy cursor từ connection. Nếu connection ném exception, sẽ ném exception và không có cursor nào được cấp.
             cursor = conn.cursor()
+
+            # Nếu transactional, bật XACT_ABORT để SQL Server tự rollback transaction khi gặp lỗi runtime, và NOCOUNT để tránh result phụ không cần.
             if transactional:
-                # XACT_ABORT giúp SQL Server đánh dấu transaction cần rollback khi câu lệnh runtime error; NOCOUNT tránh result phụ không cần.
                 cursor.execute('SET XACT_ABORT ON; SET NOCOUNT ON; IF @@TRANCOUNT=0 BEGIN TRANSACTION;')
+
+            # Trả cursor cho caller. Caller phải dùng ``with db._cursor() as cursor:`` để đảm bảo cursor được close và slot được release, kể cả khi execute/fetch ném exception.
             yield cursor
+
+            # Nếu transactional, commit transaction sau khi caller thoát khỏi yield mà không có lỗi. Nếu caller ném exception, sẽ vào except và rollback.
             if transactional:
-                # Chỉ commit sau khi caller thoát khỏi yield mà không có lỗi.
                 conn.commit()
         except BaseException as exc:
             # Ghi lại loại lỗi rồi ném lại lỗi gốc cho lớp nghiệp vụ xử lý.
