@@ -34,46 +34,41 @@ import requests # pip install requests
 
 # Import các frame cho navigation
 from gui.login_gui import LoginWindow
-from utils.secure_session_store import SessionStore, StoreError
-from services.auth_adapter import DatabaseAuthAdapter, AuthSession
-from services.database_service import MyDatabase
 from gui.home_window import HomePage
 from gui.database_window import DatabasePage
 
-# import các hàm hỗ trợ
+# Import các module dịch vụ, cơ sở dữ liệu, xác thực, và tiện ích
+from services.auth_adapter import DatabaseAuthAdapter, AuthSession
+from services.database_service import MyDatabase
+from utils.secure_session_store import SessionStore, StoreError
 from utils.constants import APP_NAME_SYSTEM, APP_TITLE, FILE_PATH, IMAGE, APP_UPDATER, HOME_NAV, CHAT_NAV, DATABASE_NAV, LOGOUT_NAV, PERMISSION
 from utils.check_running import single_instance, AlreadyRunningError
 from utils.resource import resource_path
-from logger.logger import change_log_file_path, delete_old_logs, log_file_path
+from logger.logger import setup_logging
 
 # pylint: disable=pointless-string-statement
 """
-Tạo logging để lưu lại những thông tin ra với các tham số cụ thể như: thời gian, chế độ, tên file, hàm gọi, dòng code, id và tên thread, và tin nhắn.
-Lưu ý có thêm tham số: force = True bởi vì xung đột giữa các trình ghi nhật ký của các thư viện hoặc file.
-Nếu đối số từ khóa này được chỉ định là True, mọi trình xử lý hiện có được gắn vào bộ ghi nhật ký gốc sẽ bị xóa và
-đóng trước khi thực hiện cấu hình như được chỉ định bởi các đối số khác.
+Cấu hình logging (xem logger/logger.py): log được lưu theo thư mục ngày, tự chuyển thư mục
+khi sang ngày mới và tự xóa thư mục cũ. print()/traceback được ghi vào system_out.log.
 Đối với file main sẽ dùng: logger = logging.getLogger()
 Còn các file khác sẽ dùng: logger = logging.getLogger(__name__) thì sẽ tự động cùng lưu vào 1 file, cùng 1 định dạng như cấu hình ở tệp main.
+Lưu ý: setup_logging() được gọi trong run_app() SAU khi kiểm tra single_instance, để lần mở
+thứ 2 (bị chặn) không đụng tới thư mục log / system_out.log của phiên đang chạy.
+Vì vậy KHÔNG ghi log ở cấp module (lúc import) — khi đó logging chưa được cấu hình.
 """
 logger = logging.getLogger()
-# Dòng dưới sẽ ngăn chặn việc có những log không mong muốn từ thư viện PILLOW
+# Chặn log DEBUG không mong muốn từ thư viện PILLOW
 # ví dụ: 2020-12-16 15:21:30,829 - DEBUG - PngImagePlugin - STREAM b'PLTE' 41 768
-logging.getLogger("PIL.PngImagePlugin").propagate = False
-# Cấu hình file log:
-logging.basicConfig(filename=log_file_path, filemode= 'a',
-                    format='%(asctime)s %(levelname)s:\t %(filename)s - Line: %(lineno)d message: %(message)s',
-                    datefmt='%d/%m/%Y %I:%M:%S %p', encoding = 'utf-8', force=True)
-# Cấu hình mức độ ghi log
-# logger.setLevel(logging.DEBUG)
-logger.setLevel(logging.INFO)
-# Gọi hàm kiểm tra thư mục log tồn tại bao lâu trước khi tạo thư mục mới
-delete_old_logs()
+logging.getLogger("PIL").setLevel(logging.WARNING)
+
 # Đường dẫn tới tệp chứa thông tin cập nhật phần mềm
 UPDATE_FILE = FILE_PATH["UPDATE_CONFIG"]
 # Đọc thông tin cập nhật phần mềm từ tệp JSON nếu tồn tại
 APP_NAME = ""
 CURRENT_VERSION = ""
 API_SERVER = None
+# Lỗi đọc cấu hình cập nhật (nếu có) — được ghi log trong run_app() sau khi logging sẵn sàng
+UPDATE_CONFIG_ERROR: Optional[Exception] = None
 try:
     if os.path.exists(UPDATE_FILE):
         with open(UPDATE_FILE, encoding="utf-8") as inside:
@@ -83,9 +78,9 @@ try:
         API_SERVER = update_config["server"]
         if not all(isinstance(value, str) for value in (APP_NAME, CURRENT_VERSION, API_SERVER)):
             raise ValueError("Cấu hình cập nhật phải chứa chuỗi")
-except (OSError, ValueError, KeyError, TypeError):
+except (OSError, ValueError, KeyError, TypeError) as config_exc:
     API_SERVER = None
-    logger.exception("Cấu hình cập nhật không hợp lệ; bỏ qua kiểm tra cập nhật")
+    UPDATE_CONFIG_ERROR = config_exc
 
 # Khai báo type cho lớp Frame (CustomTkinter Frame)
 CTkFrameType = ctk.CTkFrame
@@ -185,7 +180,6 @@ class App(ctk.CTk):
         self._tray_lock = threading.Lock()
         self._tray_thread = None
         self._update_thread = None
-        self._log_thread = None
         self.tray_icon = None
 
         # Tạo navigation ứng dụng phía bên trái của phần mềm
@@ -200,9 +194,6 @@ class App(ctk.CTk):
         # self.get_information_from_server()
         # Log thông tin khởi động ứng dụng
         logger.info ("-------------------------- Bắt đầu phiên làm việc mới --------------------------")
-        # Kiểm tra định kỳ tệp ghi log 1 tiếng, nếu qua ngày mới thì chuyển tệp log sang thư mục tương ứng
-        self.check_log_expire = True
-        self.check_new_log()
 
         # Kiểm tra danh sách nhiệm vụ nếu có trong Queue
         self._poll_ui_queue()
@@ -466,39 +457,6 @@ class App(ctk.CTk):
 
         self.on_closing(force_close=True)
 
-    def check_new_log(self):
-        """
-        Kiểm tra log trong 1 luồng riêng, nếu qua ngày mới thì chuyển tệp log sang thư mục tương ứng
-        """
-        if self._log_thread and self._log_thread.is_alive():
-            return
-
-        self._log_thread = threading.Thread(target=self.check_new_log_in_thread,
-                                            daemon=True, name="LogRotation")
-        self._log_thread.start()
-
-    def check_new_log_in_thread(self):
-        """
-        Kiểm tra log trong 1 luồng riêng
-        """
-        while self.check_log_expire:
-            try:
-                logger.debug("Kiểm tra tệp log")
-                # Kiểm tra và thay đổi vị trí lưu tệp log
-                success = change_log_file_path(logger_root=logger, new_log_file_path=None)
-                # Nếu kết quả trả về False, có nghĩa là ko thay đổi thành công, thử lại sau 1 tiếng nữa
-                if not success:
-                    logger.error("Không thể thay đổi vị trí tệp log mới, tiếp tục kiểm tra sau 1 tiếng")
-            except Exception as e:   # pylint: disable=broad-except
-                # Ghi log và dừng luồng
-                logger.exception("Đã gặp lỗi trong luồng kiểm tra ghi nhật ký: %s. Dừng kiểm tra và thay đổi vị trí tệp log.", str(e))
-                self.check_log_expire = False  # Dừng luồng khi gặp lỗi
-                break  # Thoát khỏi vòng lặp
-
-            # Mỗi 1 tiếng mới kiểm tra lại 1 lần
-            if self._stop_event.wait(3600):
-                break
-
     def _user_can_access(self, nav_name: str) -> bool:
         """
         Lấy ra quyền hạn của người dùng với navigation hiện tại
@@ -581,7 +539,6 @@ class App(ctk.CTk):
         self.permission = None
         self.current_auth = None
         self.current_session_token = None
-        self.check_log_expire = False
         self._stop_event.set()
 
         if self._poll_id is not None:
@@ -861,6 +818,12 @@ def run_app():
     mutex_name = r"Local\Quan.SingleInstance"
     try:
         with single_instance(mutex_name):
+            # Chỉ cấu hình logging khi chắc chắn đây là phiên duy nhất.
+            # Đổi thành logging.DEBUG khi cần xem log chi tiết.
+            setup_logging(logging.INFO)
+            if UPDATE_CONFIG_ERROR is not None:
+                logger.error("Cấu hình cập nhật không hợp lệ; bỏ qua kiểm tra cập nhật",
+                             exc_info=UPDATE_CONFIG_ERROR)
             app = App()
             try:
                 app.mainloop()
