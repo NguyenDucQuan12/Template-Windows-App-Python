@@ -1,166 +1,227 @@
 """
-Cấu hình logger cho ứng dụng, bao gồm việc tạo thư mục log theo ngày tháng năm, xóa các log cũ quá hạn, và thay đổi vị trí lưu log khi sang ngày mới.
+Cấu hình logger cho ứng dụng:
+- Ghi log vào  %APPDATA%/<APP_FOLDER_LOG>/log/<DD-MM-YY>/log.log
+- Ghi print/lỗi chưa bắt (stdout/stderr) vào  .../<DD-MM-YY>/system_out.log
+  (khi đóng gói không có terminal nên cần lưu ra tệp)
+- Tự chuyển sang thư mục của ngày mới ngay ở lần ghi đầu tiên sau 0h (không cần thread nền)
+- Tự xóa thư mục log cũ quá LOG_EXPIRATION_DAYS ngày
+
+Cách dùng (chỉ gọi 1 lần trong main.py):
+    from logger.logger import setup_logging
+    setup_logging(logging.INFO)
+
+Các tệp khác chỉ cần:  logger = logging.getLogger(__name__)
 """
-import sys
+import datetime
+import io
+import logging
 import os
 import shutil
-import datetime
-import logging
+import sys
+import threading
+
 from utils.constants import APP_FOLDER_LOG
 
-logger = logging.getLogger(__name__)
-
-# Lấy đường dẫn đến thư mục AppData/Roaming của người dùng
-appdata_dir = os.getenv('APPDATA')
-
-# Tạo thời gian ghi log
-today = str(datetime.datetime.now().strftime("%Y-%m-%d-%H-%M-%S")) #chua ngay thang nam cung voi gio phut giay
-date_today = str(datetime.datetime.now().strftime("%d-%m-%y")) # chỉ chứa ngày tháng năm
-
-# Số ngày lưu trữ log, nếu quá thời gian này thì tự động xóa tệp
+# Định dạng tên thư mục theo ngày, vd: 03-03-25
+DAY_FORMAT = "%d-%m-%y"
+# Số ngày lưu trữ log, quá thời gian này thì tự động xóa thư mục
 LOG_EXPIRATION_DAYS = 15
 
-# Định nghĩa thư mục chứa log: AppData/Roaming/LOG_FOLDER/log
-log_root_dir = os.path.join(appdata_dir, APP_FOLDER_LOG, "log")
+# Các tệp log trong thư mục ngày, vd: 03-03-25/log.log
+LOG_FILE_NAME = "log.log"
+PRINT_FILE_NAME = "system_out.log"
+LOG_FORMAT = "%(asctime)s %(levelname)s:\t %(filename)s - Line: %(lineno)d message: %(message)s"
+LOG_DATE_FORMAT = "%d/%m/%Y %I:%M:%S %p"
 
-# Tạo thư mục chứa nhật ký theo ngày tháng năm, nếu thư mục đã tồn tại thì không tạo nữa
-# C:\\Users\\238299\\AppData\\Roaming\QL nhân sự\\log\\03-03-25
-save_dir_log = os.path.join(appdata_dir, APP_FOLDER_LOG, "log", date_today)
-os.makedirs(save_dir_log, exist_ok=True)
+# Thư mục gốc chứa log: C:\Users\<user>\AppData\Roaming\<APP_FOLDER_LOG>\log
+_appdata_dir = os.getenv("APPDATA") or os.path.expanduser("~")
+log_root_dir = os.path.join(_appdata_dir, APP_FOLDER_LOG, "log")
 
-# Tạo 2 tệp chứa log và các câu lệnh print nếu tồn tại
-log_file_path = save_dir_log +"/log.log"
-log_print_app = save_dir_log + "/system_out.log"
 
-# Ghi tất cả các thông báo bằng phương thức print vào file log và các lỗi xuất hiện vào file log_print_app
-# Bởi vì khi đóng gói ứng dụng thì sẽ không có terminal hiển thị các thông tin này, vì vậy cần lưu vào file
-# Với phương thức open thì sẽ tự động tạo file log nếu nó chưa tồn tại
-sys.stdout = open(log_print_app, encoding="utf-8", mode="a")
-sys.stderr = open(log_print_app, encoding="utf-8", mode="a")
-
-def delete_old_logs():
+def _today() -> str:
     """
-    Xóa các thư mục log đã tồn tại quá thời gian lưu trữ cho phép.
+    Trả về ngày hôm nay theo định dạng DAY_FORMAT, vd: 03-03-25
     """
-    # Không có thư mục log thì không cần làm gì
-    if not os.path.exists(log_root_dir):
-        return
+    return datetime.datetime.now().strftime(DAY_FORMAT)
 
-    # Lấy ngày hiện tại
-    now = datetime.datetime.now()
+def _day_file(day: str, file_name: str) -> str:
+    """
+    Trả về đường dẫn tệp trong thư mục của ngày `day`, tạo thư mục nếu chưa có.
+    """
+    day_dir = os.path.join(log_root_dir, day)
+    os.makedirs(day_dir, exist_ok=True)
+    return os.path.join(day_dir, file_name)
 
-    # Duyệt tất cả các thư mục con trong thư mục `log` chứa các thư mục log con
+def delete_old_logs(max_days: int = LOG_EXPIRATION_DAYS) -> list[str]:
+    """
+    Xóa các thư mục log (tên dạng DD-MM-YY) cũ hơn `max_days` ngày.
+    Tuổi được tính theo TÊN thư mục, không theo thời gian sửa đổi (mtime) — mtime của
+    thư mục trên Windows có thể thay đổi bất ngờ (antivirus, indexer, xóa/tạo tệp bên trong).
+
+    Trả về danh sách thư mục đã xóa. Hàm KHÔNG tự ghi log vì nó được gọi từ bên trong
+    handler (ghi log lúc đó sẽ gọi ngược lại chính handler).
+    """
+    removed: list[str] = []
+    if not os.path.isdir(log_root_dir):
+        return removed
+
+    today = datetime.datetime.now()
     for folder in os.listdir(log_root_dir):
         folder_path = os.path.join(log_root_dir, folder)
-
-        # Kiểm tra nếu nó là thư mục (vì mỗi ngày là một thư mục riêng)
-        if os.path.isdir(folder_path):
-            try:
-                # Lấy thời gian chỉnh sửa cuối cùng của thư mục
-                folder_mod_time = datetime.datetime.fromtimestamp(os.stat(folder_path).st_mtime)
-
-                # Kiểm tra nếu thư mục đã tồn tại quá 30 ngày
-                if (now - folder_mod_time).days > LOG_EXPIRATION_DAYS:
-                    # Xóa toàn bộ thư mục và nội dung bên trong
-                    logger.info("🗑️ Xóa thư mục log cũ: %s", folder_path)
-                    # os.remove(folder_path)  # os gặp lỗi Access is denied, chuyển sang shutil
-                    shutil.rmtree(folder_path)
-
-            except Exception as e: #pylint: disable=broad-except
-                logger.error("⚠️ Không thể xóa thư mục %s: %s", folder_path, e, exc_info=True)
-
-def change_log_file_path(logger_root: logging.Logger, new_log_file_path=None):
-    """
-    Thay đổi vị trí tệp log mà không thay đổi các thiết lập khác của logger.  
-    Dùng cho trường hợp sang 1 ngày mới, tự động chuyển sang vị trí log mới
-
-    - Nếu logger_root được truyền vào là `logger = logging.getLogger(__name__)` thì nó chỉ ảnh hưởng mỗi tệp đó
-    """
-    # Nếu không chỉ định vị trí mới thì tự tạo thư mục theo ngày tháng năm
-    if new_log_file_path is None:
-        # data test:
-        # current_today = str((datetime.datetime.now() + datetime.timedelta(days=1)).strftime("%d-%m-%y")) # Tăng thêm 1 ngày
-
-        # Tạo thời gian ghi log
-        current_today = str(datetime.datetime.now().strftime("%d-%m-%y"))
-        # C:\\Users\\238299\\AppData\\Roaming\QLNS\\log\\03-03-25
-        new_dir_log = os.path.join(appdata_dir, APP_FOLDER_LOG, "log", current_today)
-
-        # Tạo 2 tệp chứa log và các câu lệnh print nếu tồn tại
-        new_log_file_path = new_dir_log +"/log.log"
-        new_log_print_app = new_dir_log + "/system_out.log"
-    else:
-        # Nếu người dùng tự truyền file log vào, ta tự động trích xuất thư mục cha của file đó
-        new_log_file_path = os.path.abspath(new_log_file_path)
-        new_dir_log = os.path.dirname(new_log_file_path)
-        # File chứa print sẽ nằm chung thư mục với file log đó
-        new_log_print_app = os.path.join(new_dir_log, "system_out.log")
-
-    # Kiểm tra xem thư mục chứa log đã được tạo chưa, nếu chưa có thì mới thực hiện tạo và thay đổi log, nếu có thì bỏ qua
-    if not os.path.exists(new_dir_log):
-
-        # Ghi log
-        current_log_file_path = next(
-            (handler.baseFilename for handler in logger_root.handlers
-             if isinstance(handler, logging.FileHandler)),
-            "<chưa xác định>",
-        )
-        logger.info("Thay đổi vị trí lưu log mới từ: %s sang vị trí: %s",
-                    current_log_file_path, new_log_file_path)
-
-        # Kiểm tra và xóa các thư mục cũ đã tồn tại quá lâu
-        delete_old_logs()
-
+        if not os.path.isdir(folder_path):
+            continue
         try:
-            # Tao thư mục mới
-            os.makedirs(new_dir_log)
+            folder_date = datetime.datetime.strptime(folder, DAY_FORMAT)
+        except ValueError:
+            continue  # Không phải thư mục ngày -> bỏ qua
+        if (today - folder_date).days > max_days:
+            # ignore_errors=True: tệp đang bị mở (vd app khác) thì bỏ qua, không crash
+            shutil.rmtree(folder_path, ignore_errors=True)
+            removed.append(folder_path)
+    return removed
 
-            # Xóa tất cả các handler cũ của logger
-            for handler in logger_root.handlers[:]:
-                handler.close()  # Đóng handler cũ
-                logger_root.removeHandler(handler)  # Xóa handler cũ
 
-            # Tạo một FileHandler mới với vị trí tệp log mới
-            file_handler = logging.FileHandler(new_log_file_path, mode='a', encoding='utf-8')
+class DailyFolderFileHandler(logging.FileHandler):
+    """
+    FileHandler tự chuyển sang  <log_root_dir>/<DD-MM-YY>/log.log  khi sang ngày mới.
 
-            # Định dạng cho log
-            formatter = logging.Formatter('%(asctime)s %(levelname)s:\t %(filename)s - Line: %(lineno)d message: %(message)s',
-                                           datefmt='%d/%m/%Y %I:%M:%S %p')
-            file_handler.setFormatter(formatter)
+    Ngày được kiểm tra ngay trước mỗi lần ghi, nên bản ghi đầu tiên sau 0h luôn vào đúng
+    thư mục mới. logging gọi emit() trong khi đã giữ self.lock, nên việc đổi tệp an toàn
+    khi nhiều thread cùng ghi log.
+    """
 
-            # Thêm FileHandler mới vào logger
-            logger_root.addHandler(file_handler)
+    def __init__(self, formatter: logging.Formatter | None = None) -> None:
+        self.current_day = _today()
+        super().__init__(_day_file(self.current_day, LOG_FILE_NAME), mode="a", encoding="utf-8")
+        if formatter is not None:
+            self.setFormatter(formatter)  # Gắn trước _cleanup để dòng log xóa thư mục cũng có định dạng
+        self._cleanup()
 
-            # Thiết lập mức độ log (nếu cần thiết)
-            logger_root.setLevel(logging.INFO)
+    def _write_internal(self, level: int, msg: str) -> None:
+        """Ghi một dòng thẳng vào tệp hiện tại, không đi qua logger (tránh đệ quy)."""
+        record = logging.LogRecord("logger", level, __file__, 0, msg, None, None)
+        logging.FileHandler.emit(self, record)
 
-            # Nếu đầu ra của các phương thức khác với mặc định, tức là đang được ghi ở 1 tệp nào đó, thì đóng nó để không gây rò rỉ tài nguyên
-            # Đóng file cũ nếu đang redirect
-            try:
-                if sys.stdout not in (sys.__stdout__, sys.__stderr__):
-                    sys.stdout.close()
-            except Exception as e: #pylint: disable=broad-except
-                logger.error("Không thể đóng print đầu ra mặc định: %s", e, exc_info=True)
-            try:
-                if sys.stderr not in (sys.__stdout__, sys.__stderr__):
-                    sys.stderr.close()
-            except Exception as e: #pylint: disable=broad-except
-                logger.error("Không thể error đóng đầu ra mặc định: %s", e, exc_info=True)
+    def _cleanup(self) -> None:
+        try:
+            removed = delete_old_logs()
+        except Exception as e:  # pylint: disable=broad-except
+            self._write_internal(logging.ERROR, f"Không thể xóa thư mục log cũ: {e}")
+            return
+        for path in removed:
+            self._write_internal(logging.INFO, f"Xóa thư mục log cũ: {path}")
 
-            # Trả lại về mặc định trước khi mở file mới
-            sys.stdout = sys.__stdout__
-            sys.stderr = sys.__stderr__
+    def _rollover_if_new_day(self) -> None:
+        day_now = _today()
+        if day_now == self.current_day:
+            return
+        old_path = self.baseFilename
+        self.current_day = day_now
+        if self.stream:
+            self.stream.close()
+            self.stream = None  # FileHandler.emit() sẽ tự mở lại theo baseFilename mới
+        self.baseFilename = _day_file(day_now, LOG_FILE_NAME)
+        self._write_internal(logging.INFO, f"Sang ngày mới, tiếp tục log từ tệp: {old_path}")
+        self._cleanup()
 
-            # Mở file mới cho ngày mới
-            sys.stdout = open(new_log_print_app, encoding="utf-8", mode="a")
-            sys.stderr = open(new_log_print_app, encoding="utf-8", mode="a")
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self._rollover_if_new_day()
+        except Exception:  # pylint: disable=broad-except
+            self.handleError(record)
+        super().emit(record)
 
-            return True
 
-        except Exception as e: #pylint: disable=broad-except
-            logger.error("Không thể thay đổi vị trí lưu tệp log. Lỗi: %s", e)
-            return False
+class DailyFolderStream(io.TextIOBase):
+    """
+    Thay thế sys.stdout / sys.stderr: ghi vào  <log_root_dir>/<DD-MM-YY>/system_out.log
+    và tự chuyển tệp khi sang ngày mới.
 
-    else:
-        # Nếu thư mục này đã tồn tại thì không làm gì cả
+    - Dùng CHUNG 1 tệp cho stdout và stderr (1 handle duy nhất) -> không bị chồng chéo nội dung.
+    - Mọi thao tác nằm trong lock, và tệp mới được mở TRƯỚC khi đóng tệp cũ, nên thread khác
+      đang print() không bao giờ gặp lỗi "I/O operation on closed file".
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._lock = threading.Lock()
+        self._day = _today()
+        self._file = self._open(self._day)
+
+    @staticmethod
+    def _open(day: str):
+        # buffering=1: ghi theo từng dòng -> app crash vẫn không mất các dòng print cuối
+        return open(_day_file(day, PRINT_FILE_NAME), mode="a", encoding="utf-8", buffering=1)  # pylint: disable=consider-using-with
+
+    def _rollover_if_new_day(self) -> None:
+        day_now = _today()
+        if day_now == self._day:
+            return
+        new_file = self._open(day_now)
+        old_file, self._file, self._day = self._file, new_file, day_now
+        try:
+            old_file.close()
+        except OSError:
+            pass
+
+    @property
+    def encoding(self) -> str:  # type: ignore[override]
+        return "utf-8"
+
+    def writable(self) -> bool:
         return True
+
+    def isatty(self) -> bool:
+        return False
+
+    def write(self, s: str) -> int:
+        with self._lock:
+            try:
+                self._rollover_if_new_day()
+            except OSError:
+                pass  # Không mở được tệp mới -> tiếp tục ghi vào tệp cũ
+            return self._file.write(s)
+
+    def flush(self) -> None:
+        with self._lock:
+            self._file.flush()
+
+    def fileno(self) -> int:
+        with self._lock:
+            return self._file.fileno()
+
+    def close(self) -> None:
+        with self._lock:
+            self._file.close()
+        super().close()
+
+
+_configured = False
+
+
+def setup_logging(level: int = logging.INFO, redirect_std: bool = True) -> None:
+    """
+    Cấu hình root logger (thay cho logging.basicConfig). Gọi 1 lần khi khởi động app;
+    gọi lại lần nữa sẽ không làm gì.
+
+    - level: mức log của root logger (logging.DEBUG / INFO / ...).
+    - redirect_std: chuyển print()/traceback sang system_out.log. Khi debug trong IDE
+      có thể đặt False để vẫn thấy print trên terminal.
+    """
+    global _configured  # pylint: disable=global-statement  # chỉ là cờ "đã cấu hình", không đổi sau đó
+    if _configured:
+        return
+    _configured = True
+
+    if redirect_std:
+        stream = DailyFolderStream()
+        sys.stdout = stream
+        sys.stderr = stream
+
+    root = logging.getLogger()
+    # Tương đương force=True của basicConfig: gỡ handler có sẵn do thư viện khác gắn vào
+    for handler in root.handlers[:]:
+        root.removeHandler(handler)
+        handler.close()
+    root.addHandler(DailyFolderFileHandler(logging.Formatter(LOG_FORMAT, datefmt=LOG_DATE_FORMAT)))
+    root.setLevel(level)
