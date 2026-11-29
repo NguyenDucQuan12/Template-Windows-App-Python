@@ -1,7 +1,9 @@
-# Tên phần mềm
+"""
+Các hằng số dùng chung cho ứng dụng.
+"""
 APP_NAME_SYSTEM = "DucQuan"
 APP_TITLE = "Nguyễn Đức Quân"
-APP_FOLDER_LOG = "DucQuan_log"
+APP_FOLDER_LOG = "DucQuan_logs"
 APP_UPDATER = "Updater.exe"
 
 # Màu sắc
