@@ -2045,19 +2045,21 @@ Ta tạo 1 tên mới cho navigation và các icon tương ứng với nó trong
 
 ## 3.2 Thêm nút bấm vào navigation
 
-Sau khi đặt tên và có hình ảnh tương ứng, ta thêm dữ liệu vào biến `self.nav_items` trong hàm `__init__` của `App` [tại đây](src/main.py).  
+Sau khi đặt tên và có hình ảnh tương ứng, ta thêm một `NavItem` vào danh sách trong hàm `build_nav_items()` của tệp [navigation](src/gui/navigation.py). Đây là nơi **duy nhất** khai báo các trang của phần mềm, không cần sửa `main.py`.  
+
+> Hình dưới chụp từ phiên bản cũ (khi danh sách còn nằm trong `main.py`); cấu trúc của mỗi mục vẫn như vậy.  
 
 ![image](assets/github/images/add_new_navigation.png)  
 
 Với cấu trúc cho mỗi navigation như sau:  
 ```python
-DATABASE_NAV: NavItem(
+NavItem(
     name=DATABASE_NAV,
     icon_light="DATABASE_NAVIGATION_LIGHT_IMG",
-    icon_dark ="DATABASE_NAVIGATION_DARK_IMG",
+    icon_dark="DATABASE_NAVIGATION_DARK_IMG",
     required_permissions=(PERMISSION["ADMIN"], PERMISSION["USER"]),
-    frame_class=DatabasePage
-)
+    frame_class=DatabasePage,
+),
 ```
 
 Trong đó:  
@@ -2066,27 +2068,73 @@ Trong đó:
 - `icon_light - icon_dark`: Là 2 hình ảnh nút bấm cho navigation này tương ứng với chế độ sáng và tối  
 - `required_permissions`: Là 1 danh sách các quyền hạn có thể được truy cập vào navigation này, những người có quyền hạn ko nằm ở đây sẽ ko thể truy cập  
 - `frame_class`: Là 1 class chứa toàn bộ nội dung của navigation này, khi người dùng click vào thì nó sẽ hiển thị  
+- `frame_loader` (tùy chọn, dùng thay cho `frame_class`): một hàm trả về class giao diện. Dùng cho trang **nặng** (ví dụ trang có `matplotlib`) để chỉ `import` khi người dùng mở trang, giúp phần mềm khởi động nhanh và đỡ tốn bộ nhớ:  
+
+```python
+def _load_report_page():
+    from gui.report_window import ReportPage    # chỉ import khi người dùng mở trang
+    return ReportPage
+
+NavItem(
+    name=REPORT_NAV,
+    icon_light="...",
+    icon_dark="...",
+    required_permissions=(PERMISSION["ADMIN"],),
+    frame_loader=_load_report_page
+),
+```
+
+Thứ tự khai báo là thứ tự hiển thị; trang đầu tiên mà người dùng có quyền sẽ được mở sau khi đăng nhập.  
 
 ## 3.3 Tạo class hiển thị giao diện  
 
-Để tạo giao diện cho navigation, khi người dùng nhấn vào nút thì ta sẽ tạo tệp tương ứng ở thư mục [gui](src/gui/).  
+Để tạo giao diện cho `navigation`, khi người dùng nhấn vào nút thì ta sẽ tạo tệp tương ứng ở thư mục [gui](src/gui/).  
 Mỗi một class giao diện thì yêu cầu sử dụng cấu trúc như sau:  
 ```python
+from gui.base_page import BasePage
 from services.database_service import MyDatabase
 
-# Tên class Page hiển thị lên giao diện chương trình bắt buộc phải kế thừa class customtkinter.CTkFrame
-class HomePage(customtkinter.CTkFrame):
+# Class Page nên kế thừa BasePage (BasePage kế thừa customtkinter.CTkFrame)
+class HomePage(BasePage):
     """
     Tạo giao diện cho trang chủ của phần mềm
     """
-    def __init__(self, parent, database_service: MyDatabase):
+    def __init__(self, parent, database_service: MyDatabase, app_context=None):
         """
-        parent là frame cha
-        database_service là kết nối chung 
+        `parent` là frame cha
+        `database_service` là kết nối chung (dùng qua self.db)
+        `app_context` (không bắt buộc khai báo): các dịch vụ dùng chung - bộ lập lịch, phiên đăng nhập...
         """
-        # Khởi tạo DB chung
-        self.db = database_service
+        super().__init__(parent, database_service, app_context=app_context)
 ```
+
+`BasePage` cung cấp sẵn các công cụ để trang **không bao giờ làm đơ giao diện** và không phát sinh lỗi luồng:  
+
+| Hàm | Công dụng |
+| --- | --- |
+| `self.run_async(func, on_success=..., on_error=..., on_done=..., loading=True)` | Chạy `func` trong luồng nền (truy vấn CSDL, gọi mạng...). Kết quả được trả về **luồng giao diện** qua các callback. `loading=True` tự hiện/ẩn màn hình chờ. |
+| `self.ui(func, *args)` | Cập nhật giao diện một cách an toàn từ luồng nền. |
+| `self.later(ms, func)` / `self.debounce(key, ms, func)` | Hẹn giờ có theo dõi, tự hủy khi trang bị hủy. |
+| `self.show_info / show_warning / show_error / ask_yes_no` | Hộp thoại gắn đúng cửa sổ cha. |
+| `on_show()` / `on_hide()` / `cleanup()` | Được gọi khi trang hiện ra, bị che đi, hoặc khi đăng xuất/đóng phần mềm. |
+
+Ví dụ nút bấm tải dữ liệu:  
+```python
+def load(self):
+    self.button.configure(state="disabled")
+    self.run_async(
+        self.db.get_information_all_user,                       # luồng nền
+        on_success=self.show_rows,                              # luồng giao diện
+        on_done=lambda: self.button.configure(state="normal"),
+        loading=True,
+    )
+```
+
+> [!IMPORTANT]  
+> **Không** gọi `widget.configure(...)`, `messagebox...` hay `self.after(...)` từ luồng nền - Tkinter chỉ cho phép thao tác giao diện trên luồng chính. Luôn đi qua `run_async` / `self.ui`.  
+> **Không** dùng `widget.grid_remove()` với widget của CustomTkinter: thư viện sẽ tự hiện lại widget đó khi cửa sổ sang màn hình có tỉ lệ DPI khác. Dùng `hide_grid_widget()` / `show_grid_widget()` trong [dpi](src/gui/dpi.py) hoặc `grid_forget()`.  
+
+Class kế thừa trực tiếp `customtkinter.CTkFrame` với `__init__(self, parent, database_service)` như trước đây **vẫn dùng được**.  
 Vì ta sử dụng `semaphore` để giới hạn số connection, nên chỉ cần `một instance MyDatabase duy nhất` cho toàn bộ app.  
 Nếu tạo nhiều instance MyDatabase thì sẽ tạo nhiều semaphore độc lập và tổng giới hạn sẽ tăng theo, dẫn đến việc vượt quá số connection tối đa của SQL Server.  
 Ví dụ: nếu `MyDatabase` có giới hạn `4 connection`, thì tạo 3 instance MyDatabase sẽ cho phép tối đa `12 connection` cùng lúc, vượt quá giới hạn của SQL Server.  
@@ -2096,6 +2144,338 @@ Ví dụ: nếu `MyDatabase` có giới hạn `4 connection`, thì tạo 3 insta
 Tại đây ta tạo tệp tương ứng với `database navigation` sẽ có tên là [database_window](src/gui/database_window.py). Class trong tệp này kế thừa thuộc tính là `CtkFrame` từ `Customtkinter`.  
 
 Tùy theo giao diện mà ta sẽ tạo nó tương ứng với nhu cầu, tuy nhiên cần đúng định dạng là 1 Frame. Có thể tham khảo tại thư mục `gui` các giao diện trước đó.  
+
+# 4. Cấu trúc mã nguồn
+
+```
+src/
+├─ main.py                  Cửa sổ chính (App): ghép các thành phần, đăng nhập/đăng xuất, khay hệ thống
+├─ core/                    Hạ tầng dùng chung, không chứa nghiệp vụ
+│  ├─ paths.py              Xác định thư mục tài nguyên / cài đặt / dữ liệu (không phụ thuộc thư mục đang đứng)
+│  ├─ env.py                Nạp tệp .env, đọc giá trị bí mật (chấp nhận dạng đã mã hóa dpapi:...)
+│  ├─ ui_dispatcher.py      Đưa lời gọi từ luồng nền về luồng giao diện một cách an toàn
+│  ├─ background.py         Chạy tác vụ nền và trả kết quả về luồng giao diện
+│  ├─ tk_finalizers.py      Chống treo khi Python thu gom rác đối tượng Tk ở luồng nền
+│  └─ context.py            AppContext: gói dịch vụ dùng chung truyền cho các trang
+├─ gui/
+│  ├─ navigation.py         Thanh điều hướng + DANH SÁCH CÁC TRANG (thêm trang mới ở đây)
+│  ├─ base_page.py          BasePage: lớp cơ sở của mọi trang
+│  ├─ dpi.py                Xử lý màn hình có tỉ lệ DPI khác nhau (kéo cửa sổ giữa hai màn hình)
+│  ├─ theme.py              Giao diện chung của bảng (Treeview), tự co giãn theo DPI
+│  ├─ images.py             Nạp ảnh tiết kiệm bộ nhớ
+│  ├─ widgets.py            Widget dùng chung: LogBox, create_table...
+│  ├─ tray_icon.py          Biểu tượng khay hệ thống
+│  ├─ login_gui.py          Cửa sổ đăng nhập
+│  ├─ db_setup_dialog.py    Hộp thoại "Cấu hình kết nối cơ sở dữ liệu" (lần chạy đầu tiên / đổi máy chủ)
+│  ├─ home_window.py        Trang chủ (quản lý tài khoản)
+│  ├─ schedule_window.py    Trang "Lập lịch" tác vụ tự động
+│  ├─ database_window.py    Trang "Cơ sở dữ liệu"
+│  └─ backup_page/          Các mục con: kết nối, dashboard, giám sát, quản trị, lịch backup, restore, logs
+├─ schedule_work/
+│  ├─ scheduler.py          Bộ lập lịch (hằng ngày / tuần / tháng / chu kỳ)
+│  ├─ tasks.py              Khai báo tác vụ + lưu lịch do người dùng đặt
+│  ├─ builtin_tasks.py      Các tác vụ có sẵn (thêm tác vụ mới ở đây)
+│  └─ schedule_work.py      Lớp Schedule_Auto giữ cách gọi cũ
+├─ services/
+│  ├─ db_config.py          Cấu hình kết nối CSDL của ứng dụng (DatabaseSettings)
+│  ├─ database_service.py   MyDatabase: truy cập CSDL tài khoản
+│  ├─ sql_server_session.py SqlServerSession: kết nối quản trị cho trang "Cơ sở dữ liệu"
+│  ├─ sql_server_monitor.py Giám sát SQL Server: Agent, job sao lưu, nhật ký lỗi, sức khỏe CSDL (chỉ đọc)
+│  ├─ auth_adapter.py       Xác thực đăng nhập
+│  ├─ email_service.py      Gửi email
+│  └─ update_service.py     Kiểm tra / chạy cập nhật phần mềm
+├─ utils/                   Hằng số, tài nguyên, màn hình chờ, mã hóa mật khẩu trong tệp cấu hình...
+└─ logger/                  Ghi log theo ngày
+tests/                      Kiểm thử tự động (xem mục 8)
+.env.example                Mẫu tệp cấu hình theo máy (sao chép thành .env rồi điền giá trị thật)
+```
+
+Nơi lưu dữ liệu khi chương trình chạy:  
+
+| Vị trí | Nội dung | Lên git? | Vào exe? |
+| --- | --- | --- | --- |
+| `data/` của dự án | Giá trị **mặc định** đi kèm phần mềm (ví dụ `update_information.json`). Chỉ đọc. | Có | Có |
+| `%APPDATA%\DucQuan\data\` | Mọi thứ chương trình **ghi** ra: `database.json`, `email.json`, `scheduled_tasks.json`, `backup\scheduler.json`. Riêng từng tài khoản Windows. | Không | Không |
+| `%APPDATA%\DucQuan_logs\log\` | Nhật ký theo ngày. | Không | Không |
+| `.env` cạnh phần mềm | Giá trị thật theo máy (tùy chọn). | Không (`.gitignore`) | Không |
+
+# 5. Lập lịch tác vụ tự động
+
+Mục `Lập lịch` trên thanh điều hướng (chỉ `Admin` thấy) liệt kê các tác vụ tự động của phần mềm. Với mỗi tác vụ có thể:  
+
+- `Bật / Tắt`, chọn kiểu lịch: `Hằng ngày`, `Hằng tuần` (chọn thứ), `Hằng tháng` (chọn ngày), `Lặp theo chu kỳ` (N phút).  
+- Nhập tham số riêng của tác vụ (ví dụ email người nhận).  
+- `Chạy ngay` để thử mà không phải chờ tới giờ.  
+- Xem lần chạy kế tiếp, lần chạy gần nhất và kết quả.  
+
+Thiết lập được lưu vào `%APPDATA%\DucQuan\data\scheduled_tasks.json`. Tác vụ chạy khi phần mềm đang mở (kể cả lúc ẩn dưới khay hệ thống). Nếu tới giờ mà máy đang tắt/ngủ hoặc phần mềm đang đóng thì tác vụ được **chạy bù một lần** ở lần mở kế tiếp.  
+
+Các tác vụ có sẵn:  
+
+| Tác vụ | Mặc định | Ghi chú |
+| --- | --- | --- |
+| Dọn phiên đăng nhập hết hạn | Tắt, 02:00 hằng ngày | Xóa phiên hết hạn/thu hồi quá 30 ngày trong bảng `AuthSessions`. Cần quyền `DELETE` trên bảng này. |
+| Dọn nhật ký (log) cũ | Bật, 00:30 hằng ngày | Tham số: số ngày lưu log. |
+| Kiểm tra cập nhật phần mềm | Bật, 08:00 hằng ngày | Bỏ qua nếu chưa cấu hình máy chủ cập nhật. |
+| Gửi email thống kê tài khoản | Tắt, 07:30 hằng ngày | Tham số: email người nhận. |
+| Kiểm tra kết nối cơ sở dữ liệu | Tắt, mỗi 30 phút | Kết quả lỗi hiện ngay trong bảng. |
+
+Giá trị mặc định nằm ở biến `SCHEDULE` trong tệp [constants](src/utils/constants.py).  
+
+## 5.1 Thêm một tác vụ mới
+
+Viết một hàm nhận `ctx` rồi thêm `TaskDefinition` vào `builtin_task_definitions()` trong tệp [builtin_tasks](src/schedule_work/builtin_tasks.py):  
+
+```python
+def export_report(ctx):                       # chạy trong LUỒNG NỀN, không chạm vào widget
+    folder = ctx.param("folder")              # tham số do Admin nhập ở trang Lập lịch
+    rows = ctx.database.get_information_all_user()
+    ...
+    return "Đã xuất 3 tệp"                    # dòng kết quả hiển thị trên giao diện (ném lỗi = thất bại)
+
+TaskDefinition(
+    key="report.export_daily",                # định danh cố định, không đổi sau khi phát hành
+    title="Xuất báo cáo hằng ngày",
+    description="Xuất báo cáo ra thư mục chỉ định.",
+    handler=export_report,
+    default_schedule=ScheduleSpec(kind="daily", time="07:30"),
+    parameters=(TaskParameter("folder", "Thư mục lưu", required=True),),
+    max_retries=2, retry_delay_seconds=600,   # tự thử lại khi lỗi (ví dụ mất mạng)
+),
+```
+
+Một trang giao diện cũng có thể tự đăng ký tác vụ của nó: `self.context.task_manager.register(TaskDefinition(...))`.  
+
+## 5.2 Lập lịch trực tiếp trong mã nguồn
+
+Với công việc cố định không cần giao diện, dùng thẳng bộ lập lịch chung:  
+
+```python
+scheduler = self.context.scheduler            # hoặc app.scheduler
+scheduler.add_daily_job(func, "07:30", job_id="report.daily")
+scheduler.add_weekly_job(func, ["MON", "THU"], 8, 0, job_id="data.sync")
+scheduler.add_monthly_job(func, 31, 17, 0, job_id="month.close")   # tháng thiếu ngày -> ngày cuối tháng
+scheduler.add_interval_job(func, minutes=15, job_id="health.check")
+```
+
+Lớp cũ `Schedule_Auto` (`schedule_daily`, `start_schedule`, `stop_schedule`, `restart_schedule`) vẫn gọi được như trước và dùng chung bộ lập lịch mới.  
+
+# 6. Cấu hình kết nối cơ sở dữ liệu và bảo vệ thông tin nhạy cảm
+
+Nguyên tắc: **trong mã nguồn và trong tệp exe không có tài khoản hay mật khẩu nào**. Chúng chỉ tồn tại trên từng máy.  
+
+## 6.1 Thông số kết nối được lấy từ đâu
+
+Tệp [db_config](src/services/db_config.py) nạp thông số theo thứ tự ưu tiên (nguồn trên ghi đè nguồn dưới):  
+
+1. Biến môi trường hoặc tệp `.env` đặt cạnh phần mềm: `DB_SERVER`, `DB_NAME`, `DB_AUTH_MODE` (`sql`/`windows`), `DB_USER`, `DB_PASSWORD`, `DB_DRIVER`, `DB_MAX_CONNECTIONS`... (mẫu: [.env.example](.env.example)).  
+2. Tệp của **từng máy** `%APPDATA%\DucQuan\data\database.json`, do hộp thoại `Cấu hình kết nối cơ sở dữ liệu` ghi ra. Mật khẩu trong tệp được mã hóa bằng Windows DPAPI.  
+3. Tệp **mặc định đi kèm phần mềm** `data/database.json` (tùy chọn) - chỉ dành cho thông tin không bí mật, ví dụ:  
+```json
+{ "server": "MAYCHU\\SQLEXPRESS", "database": "DucQuanApp", "auth_mode": "windows" }
+```
+Mật khẩu ghi trong tệp này luôn **bị bỏ qua** (tệp có thể bị đóng gói vào exe hoặc đưa lên git).  
+
+Chưa có nguồn nào ở trên thì phần mềm mở hộp thoại cấu hình thay cho màn hình đăng nhập.  
+
+## 6.2 Trên máy lập trình
+
+Sao chép `.env.example` thành `.env`, điền `DB_SERVER`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`... Tệp `.env` đã nằm trong `.gitignore`.  
+Không muốn mật khẩu nằm dạng thường trong `.env` thì mã hóa nó rồi dán chuỗi `dpapi:...` nhận được vào sau dấu `=`:  
+
+```python
+python src\utils\secret_box.py
+```
+
+## 6.3 Trên máy người dùng
+
+Không chép `.env` hay bất kỳ tệp chứa mật khẩu nào theo bộ cài. Chọn một trong các cách:  
+
+- **Đăng nhập bằng tài khoản Windows** (khuyến nghị khi máy thuộc domain): cấp quyền trên SQL Server cho nhóm người dùng Windows, rồi đóng gói kèm tệp `data/database.json` như ví dụ ở mục 6.1 (`"auth_mode": "windows"`). Không có mật khẩu nào để lộ.  
+- **Hộp thoại cấu hình**: lần chạy đầu tiên phần mềm hỏi máy chủ, cơ sở dữ liệu, tài khoản, mật khẩu; bấm `Kiểm tra kết nối` rồi `Lưu và tiếp tục`. Thông số chỉ nằm trên máy đó, mật khẩu được mã hóa. Muốn đổi máy chủ/mật khẩu về sau: bấm `⚙ Cấu hình kết nối CSDL` trên màn hình đăng nhập (ẩn liên kết này bằng `ALLOW_DATABASE_SETUP_FROM_LOGIN = False` trong [constants](src/utils/constants.py)).  
+
+- **Cấu hình chung cho cả máy, người dùng không cần biết mật khẩu** (nhiều người dùng, máy không thuộc domain): quản trị viên cấp cấu hình cho từng máy một lần, xem mục 6.3.1.  
+
+Hộp thoại không bao giờ hiển thị lại mật khẩu đã lưu, và chỉ giữ mật khẩu cũ khi máy chủ lẫn tên đăng nhập không đổi.  
+
+### 6.3.0 Hai tùy chọn không cần chạy gì trên máy client
+
+Chọn lúc **đóng gói exe** trên máy lập trình, client chỉ tải exe về và mở:  
+
+| | Tùy chọn 1 - hỏi người dùng | Tùy chọn 2 - nhúng sẵn trong exe |
+|---|---|---|
+| Cách bật | Mặc định (không có `src/core/_embedded_db.py`) | Chạy lệnh `--create` bên dưới trước khi đóng gói |
+| Lần chạy đầu | Hộp thoại hỏi máy chủ, tài khoản, mật khẩu | Tự kết nối, không hỏi gì |
+| Lưu ở đâu | `%APPDATA%\DucQuan\data\database.json`, mật khẩu mã hóa DPAPI theo tài khoản Windows | Bên trong exe, đã mã hóa |
+| Đổi mật khẩu SQL | Người dùng nhập lại | Tạo lại, đóng gói, phát hành exe mới |
+
+Bật tùy chọn 2 (mã nguồn: [db_embedded_config](src/services/db_embedded_config.py)):  
+
+```python
+cd src
+python -m services.db_embedded_config --create ..\data\db_provision.json --lock   # tạo src/core/_embedded_db.py
+python -m services.db_embedded_config --show       # xem lại (che mật khẩu)
+python -m services.db_embedded_config --remove     # quay về tùy chọn 1
+```
+
+Tệp nguồn [data/db_provision.json](data/db_provision.json) có dạng như mục 6.3.1 nhưng **không ghi `password`**: thư mục `data` được đóng gói nguyên vào exe, mật khẩu ghi ở đó sẽ nằm dạng thường trong exe. Thiếu `password` thì lệnh hỏi mật khẩu (không hiện khi gõ). `src/core/_embedded_db.py` đã nằm trong `.gitignore`. `--lock` ngăn người dùng tự cấu hình đè và ẩn liên kết `⚙ Cấu hình kết nối CSDL`; không có `--lock` thì người dùng vẫn có thể tự nhập cấu hình khác.  
+
+> [!WARNING]  
+> Ở tùy chọn 2, khóa giải mã buộc phải nằm trong exe, nên mật khẩu chỉ được **làm rối**: không lộ trên git, không tìm thấy bằng cách tìm chuỗi trong exe, người dùng không nhìn thấy; nhưng người biết dịch ngược exe Python vẫn lấy được. Tài khoản SQL nhúng vào exe **bắt buộc** là tài khoản quyền tối thiểu (mục 2.7). Máy thuộc domain thì dùng `"auth_mode": "windows"` để exe không chứa mật khẩu nào.  
+
+### 6.3.1 Cấp cấu hình kết nối cho cả máy (`--provision-db`)
+
+Cách này cần quản trị viên chạy lệnh trên từng máy client; không cần nếu dùng mục 6.3.0.  
+
+
+Mã nguồn: [db_machine_config](src/services/db_machine_config.py).  
+
+1. Quản trị viên tạo tệp nguồn `db_provision.json` (đã có trong `.gitignore`, **không** đóng gói theo bộ cài):  
+```json
+{ "server": "MAYCHU\\SQL2022", "database": "DucQuanApp", "auth_mode": "sql",
+  "username": "app_runtime", "password": "..." }
+```
+   Không muốn ghi mật khẩu vào tệp thì bỏ trường `password` và đặt biến môi trường `DB_PROVISION_PASSWORD` cho tiến trình chạy lệnh.  
+2. Trên mỗi máy, mở cmd/PowerShell bằng **Run as administrator** (hoặc chạy qua script triển khai/GPO bằng tài khoản SYSTEM):  
+```python
+DucQuanApp.exe --provision-db \\may-chu\trien-khai\db_provision.json --lock
+# chạy mã nguồn: python src\main.py --provision-db D:\db_provision.json --lock
+DucQuanApp.exe --show-machine-db       # xem lại (mật khẩu được che), không cần quyền Admin
+DucQuanApp.exe --remove-machine-db     # gỡ cấu hình chung
+```
+3. Kết quả: `C:\ProgramData\DucQuan\database.json`
+   - Mật khẩu được mã hóa bằng DPAPI **phạm vi máy**: mọi tài khoản Windows trên máy đó mở phần mềm là tự kết nối, không ai phải nhập mật khẩu. Chép tệp sang máy khác thì không giải mã được.
+   - Thư mục được đặt quyền: chủ sở hữu và quyền ghi chỉ thuộc Administrators/SYSTEM, Users chỉ được đọc.
+   - `--lock`: phần mềm bỏ qua cấu hình riêng của từng người dùng (`%APPDATA%`) và biến `DB_*`, đồng thời ẩn liên kết `⚙ Cấu hình kết nối CSDL`. Cấu hình hỏng thì phần mềm báo "liên hệ quản trị viên" thay vì mở hộp thoại.
+
+Thứ tự ưu tiên khi không khóa: biến môi trường/`.env` > tệp của người dùng > **tệp chung của máy** > tệp `data/database.json` đi kèm.  
+
+> [!IMPORTANT]  
+> DPAPI bảo vệ mật khẩu khỏi việc tệp bị sao chép, sao lưu, đưa nhầm lên git hay bị tài khoản Windows khác đọc. Nó **không** chống được chính người đang đăng nhập máy đó (phần mềm chạy dưới quyền của họ thì giải mã được). Vì vậy tài khoản SQL cấp cho máy người dùng phải là tài khoản **quyền tối thiểu** (chỉ `EXECUTE` các procedure cần dùng - xem mục 2.7), không bao giờ là `sa`. Muốn người dùng hoàn toàn không cầm thông tin kết nối thì cần một máy chủ API đứng giữa phần mềm và CSDL.  
+
+## 6.4 Trước khi đẩy mã nguồn lên git
+
+```python
+git status --short            # không được có .env, database.json, email.json, *.bak
+git grep -n -i -E "password *= *['\"][^'\"]+['\"]|pwd=|secret" -- src    # không còn mật khẩu viết cứng
+```
+
+Tệp đã lỡ đưa lên git thì `.gitignore` không có tác dụng, phải gỡ hẳn khỏi kho mã. Ba tệp dưới đây là cấu hình theo máy của các bản cũ; phần mềm hiện tại không còn dùng tới bản nằm trong thư mục dự án (`app_config.json` và `login_information.json` là tệp cũ, cấu hình backup đã chuyển sang `%APPDATA%\DucQuan\data\backup\scheduler.json`):  
+
+```python
+# xóa các tệp khỏi github nhưng vẫn giữ tệp trên máy
+git rm --cached -- app_config.json data/backup/scheduler.json src/config/login_information.json
+# Tải lên .gitignore mới
+git add .gitignore
+# Commit và đẩy lên server
+git commit -m "Gỡ các tệp cấu hình theo máy khỏi kho mã"
+git push origin main
+```
+
+Mật khẩu từng xuất hiện trong lịch sử git phải coi là **đã lộ**: việc đầu tiên là **đổi mật khẩu đó**. Sau đó mới xóa khỏi lịch sử (cần cài `git-filter-repo`; lệnh này viết lại lịch sử nên mọi người phải clone lại kho mã):  
+
+```python
+git filter-repo --invert-paths --path app_config.json --path data/backup/scheduler.json --path src/config/login_information.json
+git push --force --all
+```
+
+> [!WARNING]  
+> Cách "giấu" mật khẩu bằng tệp `.pyc` (ghi trong `src/services/hide_password.txt`) **không an toàn**: tệp `.pyc` dịch ngược lại được trong vài giây. Hãy dùng `.env` hoặc hộp thoại cấu hình như trên.  
+
+## 6.5 Khi đóng gói exe
+
+Cấu hình đóng gói ([exe_config](assets/pyinstaller/exe_config.json)) thêm **cả thư mục `data`** vào exe. Vì chương trình không còn ghi gì vào thư mục `data` của dự án (mọi thứ ghi ra nằm ở `%APPDATA%`). Trước khi đóng gói hãy kiểm tra thư mục `data` chỉ còn các tệp mặc định.  
+
+## 6.6 Các nơi khác có thông tin nhạy cảm
+
+- Trang `Cơ sở dữ liệu` dùng một phiên kết nối riêng ([sql_server_session](src/services/sql_server_session.py)) tới máy chủ do người dùng nhập ở mục `Kết nối`; mật khẩu chỉ nằm trong bộ nhớ.  
+- Mật khẩu Windows/SQL của `Task Scheduler` (mục `Lịch Backup`) được mã hóa bằng DPAPI khi lưu vào `%APPDATA%\DucQuan\data\backup\scheduler.json`.  
+- Tệp log không ghi mật khẩu, không ghi mã xác thực OAuth; dòng lệnh/câu SQL hiển thị ở mục `Giám sát` được che mật khẩu (`***`).  
+- `OTP_HMAC_KEY` (khóa băm mã OTP) nên đặt trong `.env`, dùng cùng giá trị trên mọi máy chạy chung một CSDL.  
+
+# 7. Màn hình có tỉ lệ hiển thị (DPI) khác nhau
+
+Khi kéo cửa sổ giữa hai màn hình đặt tỉ lệ khác nhau (ví dụ 175% và 100%):  
+
+- Giao diện chỉ được vẽ lại **một lần sau khi thả chuột**, không còn vẽ lại liên tục giữa lúc đang kéo.  
+- Bảng (`Treeview`), thanh cuộn và biểu đồ tự co giãn theo màn hình hiện tại.  
+- Chỉ phần đang hiển thị được vẽ lại ngay; các trang đang ẩn được xử lý dần ở nền.  
+
+Khi tạo bảng mới hãy dùng `create_table()` trong [widgets](src/gui/widgets.py) để bảng tự co giãn theo DPI. Với `Canvas`/`Text` thuần Tk, dùng cỡ chữ theo điểm ảnh từ `table_font()` trong [theme](src/gui/theme.py).  
+
+# 8. Kiểm thử
+
+```python
+python -m unittest discover -s tests -t . -v
+```
+
+- `tests/test_scheduler.py`, `tests/test_core.py`: logic lập lịch, đường dẫn, tệp `.env`, cấu hình kết nối CSDL (có mã hóa mật khẩu), CRON → schtasks... (không cần giao diện).  
+- `tests/test_email_service.py`: gửi email với một máy chủ SMTP **giả** chạy ngay trong tiến trình kiểm thử (không cần mạng, không gửi thư thật).  
+- `tests/test_sql_monitor.py`: lớp giám sát SQL Server với phiên kết nối **giả lập** (không cần SQL Server).  
+- `tests/test_gui_smoke.py`, `tests/test_app_smoke.py`: dựng giao diện với CSDL **giả lập** (không cần SQL Server, không đụng tới phiên đăng nhập đã lưu); các cửa sổ sẽ hiện lên vài giây rồi tự đóng.  
+
+# 9. Gửi email
+
+Cấu hình trong tệp `.env` (mẫu: [.env.example](.env.example)) hoặc trong tệp của máy `%APPDATA%\DucQuan\data\email.json`:  
+
+| Biến | Ý nghĩa |
+| --- | --- |
+| `EMAIL_SERVICES` | `gmail`, `outlook` hoặc `internal` (máy chủ mail nội bộ) |
+| `EMAIL_SENDER` | Địa chỉ gửi |
+| `PASSWORD_EMAIL_SENDER` | Mật khẩu. Gmail: **Mật khẩu ứng dụng** 16 ký tự, không phải mật khẩu đăng nhập |
+| `SMTP_HOST`, `SMTP_PORT` | Bắt buộc với `internal`; `gmail`/`outlook` đã có sẵn giá trị chuẩn |
+| `SMTP_SECURITY` | `auto` (mặc định: cổng 465 dùng SSL, còn lại STARTTLS nếu máy chủ hỗ trợ), `starttls`, `ssl`, `none` |
+| `SMTP_VERIFY_TLS` | `0` để chấp nhận chứng chỉ tự ký của máy chủ nội bộ |
+
+Kiểm tra cấu hình mà không cần mở phần mềm:  
+
+```python
+cd src
+python -m services.email_service                      # thử kết nối + đăng nhập
+python -m services.email_service --to ban@congty.com  # gửi một thư thử
+```
+
+Cách dùng trong mã nguồn ([email_service](src/services/email_service.py)):  
+
+```python
+sender = InternalEmailSender()
+result = sender.deliver("a@congty.com; b@congty.com", "Tiêu đề", "<p>Nội dung HTML</p>",
+                        attachment_path=["bao_cao.xlsx"], cc_email="sep@congty.com")
+if not result:
+    print(result.error)        # lý do cụ thể: sai mật khẩu, không kết nối được, người nhận bị từ chối...
+
+sender.send_email_async("a@congty.com", "Tiêu đề", "<p>...</p>", callback=lambda to, ok: ...)   # không chặn giao diện
+```
+
+- `deliver()`/`send_email()` chạy ngay trong luồng đang gọi (không gọi trên luồng giao diện); `send_email_async()` xếp thư vào hàng đợi của một luồng gửi mail duy nhất.  
+- Chỉ lỗi tạm thời (mất kết nối, máy chủ bận) mới được thử lại; sai mật khẩu hay sai địa chỉ thì dừng ngay.  
+- Chưa cấu hình thì các hàm gửi trả về thất bại **ngay lập tức** kèm tên biến còn thiếu (chức năng `Quên mật khẩu` cũng báo cho người dùng thay vì nói "đã gửi").  
+
+# 10. Giám sát SQL Server
+
+Trang `Cơ sở dữ liệu` → mục `Giám sát` (sau khi kết nối ở mục `Kết nối`). Mọi truy vấn đều **chỉ đọc**.  
+
+| Thẻ | Trả lời câu hỏi |
+| --- | --- |
+| `Backup tự động` | Máy chủ có SQL Server Agent không, Agent có đang chạy không, job nào chứa lệnh sao lưu và lịch của nó; từng CSDL có đang được sao lưu theo lịch không (kể cả khi lịch nằm ở Windows Task Scheduler hay phần mềm ngoài); lịch nào **đã ngừng chạy**; tác vụ sao lưu trong Task Scheduler của máy này và kết quả lần chạy gần nhất. |
+| `Lịch sử job` | Các lần chạy job của Agent, lọc theo job / chỉ lần lỗi. |
+| `Nhật ký SQL Server` | Error log của SQL Server và của Agent: chọn tệp lưu trữ, lọc nhanh theo chủ đề (lỗi, sao lưu/khôi phục, đăng nhập thất bại...), tìm theo chữ, xuất CSV. |
+| `Sức khỏe CSDL` | Trạng thái, dung lượng, mức dùng tệp log, DBCC CHECKDB gần nhất, trang hỏng, tùy chọn rủi ro (AUTO_CLOSE...), dung lượng trống của ổ đĩa. |
+| `Đang chạy` | Các yêu cầu đang chạy, tiến độ BACKUP/RESTORE/DBCC, phiên nào đang bị chặn. |
+
+Lưu ý:  
+
+- **SQL Server Express không có SQL Server Agent.** Trên Express, sao lưu tự động phải dùng Windows Task Scheduler (mục `Lịch Backup`); thẻ `Backup tự động` vẫn nhận ra việc đó qua lịch sử sao lưu trong `msdb`.  
+- Máy chủ **có** Agent (Standard/Enterprise/Developer): ở mục `Lịch Backup` xuất hiện nút gạt `Task Scheduler (Windows) | SQL Server Agent`; chọn `SQL Server Agent` rồi bấm `🧩 Tạo job SQL Agent` để tạo 3 job `BK_FULL/DIFF/LOG_<CSDL>` theo đúng 3 dòng CRON đã nhập (cần tài khoản sysadmin; mã nguồn ở [sql_agent_jobs](src/services/sql_agent_jobs.py)). Muốn tạo bằng tay trong SSMS thì dùng script [sql_agent_backup_jobs.sql](assets/sql/sql_agent_backup_jobs.sql). Thẻ `Backup tự động` nhận ra các job này.  
+- Một số thẻ cần quyền: `VIEW SERVER STATE` (dịch vụ, yêu cầu đang chạy), quyền đọc `msdb` (job, lịch sử sao lưu), `sysadmin`/`securityadmin` (nhật ký lỗi). Thiếu quyền ở phần nào thì phần đó hiện ghi chú, các phần khác vẫn hoạt động.  
+- `Dashboard` hiển thị số liệu thật của máy chủ khi đã kết nối; chưa kết nối thì hiện dữ liệu minh họa và ghi rõ điều đó.  
+- Các ngưỡng cảnh báo (số ngày không có bản FULL, số giờ không có bản LOG...) nằm ở đầu tệp [sql_server_monitor](src/services/sql_server_monitor.py).  
+
+# 11. Chương trình chạy nền dưới khay hệ thống
+
+Bấm nút `X` của cửa sổ chính **không thoát** phần mềm mà thu nó xuống khay hệ thống, để các tác vụ đã lập lịch tiếp tục chạy; tiến trình vì thế vẫn có trong Task Manager. Muốn thoát hẳn: bấm chuột phải vào biểu tượng ở khay → `Đóng chương trình`. Muốn nút `X` thoát hẳn luôn: đặt `CLOSE_BUTTON_ACTION = "exit"` trong tệp [constants](src/utils/constants.py).  
+
+Khi lập trình bằng VS Code, mục `Python (n)` trong Task Manager thường **không phải** phần mềm này mà là máy chủ kiểm tra mã của extension Pylint (mỗi thư mục trong workspace chiếm 2 tiến trình, bộ nhớ tăng dần theo số tệp đã mở). Giải phóng bằng lệnh `Pylint: Restart Server` trong Command Palette.  
 
 > [!QUESTION]  
 > ❓ Các câu hỏi thường gặp  
