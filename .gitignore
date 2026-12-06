@@ -21,6 +21,10 @@ assets/config/facebook_app_secret.json
 .env
 .env.*
 !.env.example
+# Tệp nguồn của lệnh --provision-db (chứa mật khẩu dạng thường, chỉ quản trị viên giữ)
+# db_provision*.json
+# Cấu hình CSDL đã mã hóa kèm khóa, sinh bởi services/db_embedded_config.py để nhúng vào exe
+src/core/_embedded_db.py
 
 # Cấu hình RIÊNG CỦA TỪNG MÁY. Chương trình ghi các tệp này vào %APPDATA%\DucQuan\data chứ không ghi
 # vào thư mục dự án; các dòng dưới chỉ để phòng khi ai đó tự tạo chúng trong thư mục data.
