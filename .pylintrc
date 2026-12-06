@@ -1,0 +1,4 @@
+[MASTER]
+# Mã nguồn import theo gốc là thư mục src (from gui..., from utils...). Khai báo cho pylint để các tệp
+# nằm ngoài src (ví dụ thư mục tests) không bị báo sai "Unable to import".
+init-hook='import sys, os; sys.path.insert(0, os.path.join(os.getcwd(), "src"))'
