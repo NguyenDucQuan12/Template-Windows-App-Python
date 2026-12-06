@@ -3,28 +3,37 @@ Dịch vụ OAuth Google trong một worker thread.
 """
 import logging
 import threading
+from functools import lru_cache
 from pathlib import Path
-
-import requests
-from google_auth_oauthlib.flow import InstalledAppFlow
 
 logger = logging.getLogger(__name__)
 class GoogleAuthError(RuntimeError):
     """Thông báo đã làm sạch, có thể hiển thị trên giao diện."""
 
 
-class _DesktopGoogleFlow(InstalledAppFlow):
+@lru_cache(maxsize=1)
+def _desktop_flow_class():
     """
-    Giới hạn thời gian gọi endpoint đổi authorization code lấy token.
-
-    timeout_seconds của run_local_server chỉ giới hạn thời gian chờ
-    trình duyệt trả kết quả, không phải toàn bộ quá trình OAuth.
+    Nạp thư viện OAuth của Google khi thực sự cần đăng nhập.
+    Thư viện này mất khoảng nửa giây để import; nạp trễ giúp ứng dụng khởi động nhanh hơn
+    và không tốn bộ nhớ khi người dùng không dùng đăng nhập Google.
     """
+    from google_auth_oauthlib.flow import InstalledAppFlow  # pylint: disable=import-outside-toplevel
 
-    def fetch_token(self, **kwargs):
-        # timeout = (thời gian kết nối, thời gian chờ đọc dữ liệu).
-        kwargs.setdefault("timeout", (5, 15))
-        return super().fetch_token(**kwargs)
+    class _DesktopGoogleFlow(InstalledAppFlow):
+        """
+        Giới hạn thời gian gọi endpoint đổi authorization code lấy token.
+
+        timeout_seconds của run_local_server chỉ giới hạn thời gian chờ
+        trình duyệt trả kết quả, không phải toàn bộ quá trình OAuth.
+        """
+
+        def fetch_token(self, **kwargs):
+            # timeout = (thời gian kết nối, thời gian chờ đọc dữ liệu).
+            kwargs.setdefault("timeout", (5, 15))
+            return super().fetch_token(**kwargs)
+
+    return _DesktopGoogleFlow
 
 
 class GoogleAuthService:
@@ -36,7 +45,8 @@ class GoogleAuthService:
         """
         Thực hiện kết nối tới dịch vụ google
         """
-        self.client_secret_file = Path(client_secret_file)
+        # client_secret_file có thể là None khi không tìm thấy tệp cấu hình (resource_path trả None)
+        self.client_secret_file = Path(client_secret_file) if client_secret_file else None
         self.scopes = list(scopes)
 
         # Một instance service chỉ thực hiện một lần OAuth tại một thời điểm.
@@ -86,12 +96,14 @@ class GoogleAuthService:
         error = None
 
         try:
-            if not self.client_secret_file.is_file():
+            if self.client_secret_file is None or not self.client_secret_file.is_file():
                 raise GoogleAuthError("Không tìm thấy cấu hình đăng nhập Google.")
+
+            import requests  # pylint: disable=import-outside-toplevel
 
             # OAuth Google chỉ được thực hiện trong một thread tại một thời điểm.
             # from_client_secrets_file() sẽ đọc file JSON và tạo một session HTTP để gọi endpoint Google. Nếu nhiều thread cùng gọi, session sẽ bị xung đột.
-            flow = _DesktopGoogleFlow.from_client_secrets_file(
+            flow = _desktop_flow_class().from_client_secrets_file(
                 str(self.client_secret_file),
                 scopes=self.scopes,
                 autogenerate_code_verifier=True,
@@ -146,7 +158,11 @@ class GoogleAuthService:
                 self._login_lock.release()
 
         # Đặt callback ngoài try của OAuth: lỗi trong callback không bị hiểu nhầm là lỗi xác thực.
-        if error is not None:
-            on_error(error)
-        else:
-            on_success(user_info)
+        # LƯU Ý: callback chạy trong luồng OAuth -> nơi nhận phải tự chuyển về luồng giao diện.
+        try:
+            if error is not None:
+                on_error(error)
+            else:
+                on_success(user_info)
+        except Exception:  # pylint: disable=broad-except
+            logger.exception("Lỗi trong callback sau khi xác thực Google")
