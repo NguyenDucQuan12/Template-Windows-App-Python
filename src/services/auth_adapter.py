@@ -133,6 +133,9 @@ class DatabaseAuthAdapter:
         db = None
         try:
             db = self.database_factory  # Kết nối được tạo và sử dụng trong cùng worker.
+            if db is None:
+                # Thiếu dịch vụ CSDL là lỗi cấu hình: báo rõ thay vì âm thầm trả kết quả sai
+                raise BackendUnavailable("Chưa cấu hình kết nối cơ sở dữ liệu cho xác thực.")
             yield db
         except AuthError:
             raise
@@ -245,13 +248,15 @@ class DatabaseAuthAdapter:
             if not rows:
                 raise InvalidCredentials("Email hoặc mật khẩu không đúng, hoặc tài khoản chưa được phép đăng nhập")
 
-            if len(rows) != 1 or len(rows[0]) < 5:
+            # Cột: PasswordHash, PasswordSalt, IsActivate, ActivatedAt, Privilege, UserId, AuthVersion
+            if len(rows) != 1 or len(rows[0]) < 7:
                 raise BackendUnavailable("Dữ liệu tài khoản không đúng cấu trúc")
 
             # Lấy dữ liệu và xác thực mật khẩu
             row = rows[0]
             stored_hash = row[0]
             stored_salt = row[1]
+            stored_user_id = row[5]
             stored_auth_version = row[6]
 
             # Khi đăng nhập bằng google/facebook thì 2 trường này Null
@@ -272,9 +277,9 @@ class DatabaseAuthAdapter:
                 raise InvalidCredentials("Email hoặc mật khẩu không đúng, hoặc tài khoản chưa được phép đăng nhập")
 
             session = AuthSession(email, role(row[4]))
-            # Cập nhật thông tin đăng nhập mới nhất
+            # Cập nhật thời điểm đăng nhập gần nhất. Phải truyền AuthVersion vừa xác thực
             try:
-                db.update_last_login_at(email)
+                db.record_local_login(stored_user_id, stored_auth_version)
             except Exception:  # pylint: disable=broad-except
                 pass
 

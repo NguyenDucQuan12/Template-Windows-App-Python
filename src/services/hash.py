@@ -1,9 +1,16 @@
-# import bcrypt # pip install bcrypt
-import hashlib
-import os
+"""
+Mã hóa mật khẩu bằng hàm băm Scrypt (một chiều) và AES (có thể giải mã).
+Scrypt (Băm một chiều - không thể giải mã)
+"""
 import base64
+import hashlib
+import hmac
+import logging
+import os
 from Crypto.Cipher import AES   # pip install pycryptodome
 from Crypto.Util.Padding import pad, unpad
+
+logger = logging.getLogger(__name__)
 """
 Sự khác nhau phương thức thể hiện và phương thức tĩnh
 Class Hash đang được coi là phuong thức tĩnh, bởi 
@@ -58,9 +65,9 @@ class Hash:
             
             # Trả về salt và hashed_password dưới dạng hex để lưu trữ
             return salt.hex(), hashed_password.hex()
-        except Exception as e:
-            # Xử lý lỗi nếu có
-            print(f"Error hashing password: {e}")
+        except Exception as e:  # pylint: disable=broad-except
+            # Không ghi nội dung mật khẩu vào log, chỉ ghi loại lỗi
+            logger.error("Không băm được mật khẩu: %s", type(e).__name__)
             return None
 
     @staticmethod
@@ -87,11 +94,10 @@ class Hash:
                 dklen=64
             )
             
-            # So sánh băm đầu ra với băm đã lưu trữ
-            return input_hashed_password == stored_hashed_password
-        except Exception as e:
-            # Xử lý lỗi nếu có
-            print(f"Error verifying password: {e}")
+            # So sánh theo thời gian hằng định để không lộ thông tin qua thời gian phản hồi
+            return hmac.compare_digest(input_hashed_password, stored_hashed_password)
+        except Exception as e:  # pylint: disable=broad-except
+            logger.error("Không kiểm tra được mật khẩu: %s", type(e).__name__)
             return False
     
     @staticmethod
@@ -118,8 +124,8 @@ class Hash:
             aes_key = base64.b64encode(key).decode("utf-8")  # Chuyển khóa AES thành base64 để dễ lưu trữ
             
             return encrypted_data, aes_key  # Trả về cả dữ liệu đã mã hóa và khóa bí mật
-        except Exception as e:
-            print(f"Error encrypting password: {e}")
+        except Exception as e:  # pylint: disable=broad-except
+            logger.error("Không mã hóa được mật khẩu: %s", type(e).__name__)
             return None, None
 
     @staticmethod
@@ -139,8 +145,8 @@ class Hash:
             decrypted_bytes = unpad(cipher.decrypt(encrypted_bytes), AES.block_size)
             
             return decrypted_bytes.decode("utf-8")
-        except Exception as e:
-            print(f"Error decrypting password: {e}")
+        except Exception as e:  # pylint: disable=broad-except
+            logger.error("Không giải mã được mật khẩu: %s", type(e).__name__)
             return None
 
 if __name__ == "__main__":

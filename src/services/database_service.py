@@ -2,12 +2,10 @@
 Lớp truy cập SQL Server cho Users / UserProfiles / UserExternalLogin.
 """
 from __future__ import annotations
-from contextlib import contextmanager
 from datetime import date, datetime, timezone
 import hashlib
 import hmac
 import logging
-import os
 import re
 import secrets
 import uuid
@@ -17,6 +15,7 @@ import pyodbc
 # import os,sys
 # PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # sys.path.append(PROJECT_DIR)
+from core.env import env_secret, env_text
 from services.hash import Hash
 from utils.utils import get_odbc_drivers_for_sql_server
 from utils.db_concurrency import DatabaseConcurrencyMixin, DatabaseCapacityTimeout, DatabaseReentrantCall
@@ -206,7 +205,8 @@ def _odbc_value(value):
     # Bao giá trị trong {} và escape dấu } để mật khẩu chứa ; không phá connection string.
     value = str(value)
     if '\x00' in value:
-        logger.error('Giá trị kết nối không hợp lệ: %s', value)
+        # KHÔNG ghi giá trị vào log: đây có thể là mật khẩu
+        logger.error('Giá trị kết nối không hợp lệ (chứa ký tự NUL)')
         raise ValueError('Giá trị kết nối không hợp lệ')
     return '{' + value.replace('}', '}}') + '}'
 
@@ -217,15 +217,38 @@ def _error(code, message):
     return {'success': False, 'code': code, 'message': message, 'data': [],
             'columns': [], 'records': [], 'result_sets': []}
 
+
+def _otp_hmac_key():
+    """
+    Khóa HMAC dùng để băm mã OTP trước khi lưu vào CSDL.
+    Nên đặt biến môi trường OTP_HMAC_KEY (hoặc khai báo trong tệp .env) GIỐNG NHAU trên mọi máy
+    dùng chung CSDL. Chưa đặt thì dùng khóa mặc định cũ để tương thích.
+    Đổi khóa chỉ làm các mã OTP đang chờ (tối đa 15 phút) hết hiệu lực.
+    Giá trị trong .env có thể viết dạng đã mã hóa "dpapi:..." (xem core/env.py).
+    """
+    return (env_secret('OTP_HMAC_KEY') or '123456').encode('utf-8')
+
+
 class MyDatabase(DatabaseConcurrencyMixin):
     """
     Lớp quản lý kết nối đến cơ sở dữ liệu SQL Server.  
     Kế thừa DatabaseConcurrencyMixin để quản lý đồng thời nhiều thread, tránh quá tải kết nối.
     """
-    def __init__(self, server_name='localhost', database_name="DucQuanApp", user_name="ducquan_user", password="123456789",
-                 *, connect_timeout=5, query_timeout=15, trust_server_certificate=True, max_concurrent_connections=4, acquire_timeout=10):
+    def __init__(self, server_name='localhost', database_name="DucQuanApp", user_name=None, password=None,
+                 *, connect_timeout=5, query_timeout=15, trust_server_certificate=True, max_concurrent_connections=4, acquire_timeout=10,
+                 driver=None, application_name='DucQuanApp.Benchmark'):
         """
         Khởi tạo kết nối đến cơ sở dữ liệu SQL Server.
+
+        Trong ứng dụng, nên tạo từ cấu hình tập trung (xem services/db_config.py):
+            database = MyDatabase.from_settings(DatabaseSettings.load())
+
+        KHÔNG có tài khoản/mật khẩu mặc định trong mã nguồn:
+        - user_name=None, password=None: lấy từ biến môi trường DB_USER / DB_PASSWORD (tệp .env);
+          nếu cũng không có thì đăng nhập bằng tài khoản Windows.
+        - user_name="" (chuỗi rỗng): chủ động đăng nhập bằng tài khoản Windows (Trusted Connection).
+        - driver: tên ODBC Driver cụ thể; None = dùng bản mới nhất đang cài trên máy.
+        - application_name: tên hiển thị ở cột program_name trên SQL Server (dễ theo dõi kết nối).
         """
         # Khởi tạo concurrency để giới hạn số kết nối đồng thời, tránh quá tải SQL Server.
         # Nếu không có slot trong acquire_timeout giây, raise DatabaseCapacityTimeout.
@@ -235,12 +258,17 @@ class MyDatabase(DatabaseConcurrencyMixin):
         self.database_name = database_name
         self._connect_timeout = _positive(connect_timeout, 'Connect timeout')
         self._query_timeout = _positive(query_timeout, 'Query timeout')
-        drivers = get_odbc_drivers_for_sql_server()
-        if not drivers:
-            raise DatabaseError('Chưa cài ODBC Driver for SQL Server')
-        driver = drivers[-1]
-        user_name = user_name if user_name is not None else os.getenv('DB_USER')
-        password = password if password is not None else os.getenv('DB_PASSWORD')
+        if not driver:
+            drivers = get_odbc_drivers_for_sql_server()
+            if not drivers:
+                raise DatabaseError('Chưa cài ODBC Driver for SQL Server')
+            driver = drivers[-1]
+        if user_name == '':
+            # Chuỗi rỗng = chủ động chọn đăng nhập bằng tài khoản Windows: bỏ qua mật khẩu
+            user_name, password = None, None
+        else:
+            user_name = user_name if user_name is not None else env_text('DB_USER')
+            password = password if password is not None else env_secret('DB_PASSWORD')
 
         # Kiểm tra thông tin đăng nhập
         if user_name:
@@ -258,9 +286,50 @@ class MyDatabase(DatabaseConcurrencyMixin):
             f'SERVER={_odbc_value(server_name)};'
             f'DATABASE={_odbc_value(database_name)};'
             f'{auth}Encrypt=yes;'
-            f'APP=DucQuanApp.Benchmark;' # Tên ứng dụng để SQL Server log trace hoặc khi benchmark, có thể dùng 'APP=DucQuanApp.Benchmark;'
+            f'APP={_odbc_value(application_name)};' # Tên ứng dụng để SQL Server log trace hoặc khi benchmark, mặc định 'DucQuanApp.Benchmark'
             f'TrustServerCertificate={"yes" if trust_server_certificate else "no"};'
         )
+
+    @classmethod
+    def from_settings(cls, settings):
+        """
+        Tạo MyDatabase từ services.db_config.DatabaseSettings (cấu hình kết nối tập trung).
+        """
+        return cls(**settings.to_database_kwargs())
+
+    def check_connection(self):
+        """
+        Kiểm tra nhanh kết nối tới cơ sở dữ liệu (SELECT 1). Trả True/False, không ném ngoại lệ.
+        Hàm CHẶN (gọi mạng) -> chỉ gọi trong luồng nền.
+        """
+        try:
+            return bool(self._check_connection())
+        except Exception as exc: # pylint: disable=broad-except
+            logger.error('Không kiểm tra được kết nối cơ sở dữ liệu: %s', type(exc).__name__)
+            return False
+
+    def test_connection(self):
+        """
+        Thử kết nối và trả về thông tin máy chủ: {'server': ..., 'database': ..., 'login': ..., 'version': ...}.
+        Khác check_connection(): hàm này NÉM pyodbc.Error với thông báo gốc của trình điều khiển khi
+        thất bại - dùng cho hộp thoại cấu hình kết nối, nơi người quản trị cần biết lý do cụ thể
+        (sai mật khẩu, không thấy máy chủ, chưa cấp quyền vào CSDL...). Thông báo của ODBC không chứa
+        mật khẩu. Hàm CHẶN (gọi mạng) -> chỉ gọi trong luồng nền.
+        """
+        conn = pyodbc.connect(self._connection_string, timeout=self._connect_timeout, autocommit=True)
+        try:
+            conn.timeout = self._query_timeout
+            cursor = conn.cursor()
+            try:
+                cursor.execute(
+                    "SELECT CAST(SERVERPROPERTY('ServerName') AS nvarchar(256)), DB_NAME(), "
+                    "SUSER_SNAME(), CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(64))")
+                row = cursor.fetchone()
+            finally:
+                cursor.close()
+        finally:
+            conn.close()
+        return {'server': row[0], 'database': row[1], 'login': row[2], 'version': row[3]}
 
     def _connect(self, *, autocommit=True):
         """
@@ -585,6 +654,9 @@ class MyDatabase(DatabaseConcurrencyMixin):
         """
         result = self.get_user(email)
         if result['success']:
+            if not result.get('user'):
+                # Procedure báo thành công nhưng không có dòng nào: coi như không tìm thấy
+                return _error('NOT_FOUND', 'Không tìm thấy tài khoản.')
             result.update(columns=['UserName'], data=[(result['user']['UserName'],)])
         return result
 
@@ -594,8 +666,11 @@ class MyDatabase(DatabaseConcurrencyMixin):
         """
         # Kiểm tra mật khẩu không rỗng, không chứa null, và không vượt quá giới hạn UTF-16 code units.
         password = _text(password, 'Mật khẩu', 1024, strip=False)
-        # Hash mật khẩu bằng hàm hash. Trả về (salt, hashed).
-        salt, hashed = Hash.scrypt(password)
+        # Hash mật khẩu bằng hàm hash. Trả về (salt, hashed); Hash.scrypt trả None nếu băm thất bại.
+        hashed_result = Hash.scrypt(password)
+        if not hashed_result:
+            raise DatabaseError('Không băm được mật khẩu')
+        salt, hashed = hashed_result
         # Kiểm tra salt và hashed không rỗng, không chứa null, và không vượt quá giới hạn UTF-16 code units.
         hashed = _text(hashed, 'PasswordHash', 500, strip=False)
         salt = None if salt is None else _text(salt, 'PasswordSalt', 500, strip=False)
@@ -1177,7 +1252,7 @@ class MyDatabase(DatabaseConcurrencyMixin):
         """
         # UserId/purpose/challenge ngăn dùng mã của người/mục đích/lần phát hành khác.
         payload = '\x00'.join((user_id, purpose, challenge_id, otp)).encode()
-        return hmac.new(b'123456', payload, hashlib.sha256).digest()
+        return hmac.new(_otp_hmac_key(), payload, hashlib.sha256).digest()
 
     def update_otp_and_time_expired(self, email, otp, time_expired, purpose='reset_password'):
         """
@@ -1311,6 +1386,8 @@ class MyDatabase(DatabaseConcurrencyMixin):
 
 if __name__ == '__main__':
     # Chạy một số kiểm tra cơ bản để xác minh chức năng của DatabaseService.
-    service = MyDatabase()
+    # Thông số kết nối lấy từ cấu hình của máy (.env hoặc hộp thoại cấu hình), không viết trong mã nguồn.
+    from services.db_config import DatabaseSettings  # pylint: disable=import-outside-toplevel
+    service = MyDatabase.from_settings(DatabaseSettings.load())
     # Thử đăng nhập cục bộ với email và mật khẩu giả định.
     login_result = service.login_local('test@example.com', 'password123')
