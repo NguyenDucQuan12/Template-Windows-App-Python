@@ -4,7 +4,42 @@ Các hằng số dùng chung cho ứng dụng.
 APP_NAME_SYSTEM = "DucQuan"
 APP_TITLE = "Nguyễn Đức Quân"
 APP_FOLDER_LOG = "DucQuan_logs"
+# Thư mục dữ liệu theo máy/người dùng: %APPDATA%/<APP_FOLDER_DATA> (trạng thái lập lịch, cấu hình dự phòng...)
+APP_FOLDER_DATA = "DucQuan"
 APP_UPDATER = "Updater.exe"
+# Tên mutex nhận diện phiên đang chạy. Giữ cố định giữa các lần mở ứng dụng.
+APP_MUTEX_NAME = r"Local\Quan.SingleInstance"
+
+# Hành vi khi bấm nút X của cửa sổ chính:
+#   "tray": thu xuống khay hệ thống - chương trình VẪN CHẠY NỀN để thực hiện các tác vụ đã lập lịch
+#           (thoát hẳn bằng cách bấm chuột phải vào biểu tượng ở khay -> "Đóng chương trình").
+#   "exit": hỏi xác nhận rồi thoát hẳn chương trình (các tác vụ đã lập lịch sẽ không chạy khi đã thoát).
+CLOSE_BUTTON_ACTION = "tray"
+
+# Cho phép mở hộp thoại "Cấu hình kết nối CSDL" từ màn hình đăng nhập (đổi máy chủ, đổi mật khẩu kết nối).
+# Hộp thoại không bao giờ hiển thị mật khẩu đã lưu. Đặt False nếu chỉ muốn cấu hình ở lần chạy đầu tiên.
+ALLOW_DATABASE_SETUP_FROM_LOGIN = True
+
+# Lịch MẶC ĐỊNH của các tác vụ tự động có sẵn (giờ địa phương, định dạng "HH:MM").
+# Đây chỉ là giá trị ban đầu: người dùng (Admin) đổi giờ/bật/tắt ở trang "Lập lịch" và thiết lập
+# đó được lưu trong data/scheduled_tasks.json. Thêm tác vụ mới: xem schedule_work/builtin_tasks.py.
+SCHEDULE = {
+    # Dọn các phiên đăng nhập đã hết hạn/thu hồi quá lâu trong bảng AuthSessions.
+    # Mặc định TẮT vì tác vụ này xóa dữ liệu trên CSDL dùng chung: Admin chủ động bật ở trang "Lập lịch"
+    # (tài khoản SQL của ứng dụng cần quyền DELETE trên dbo.AuthSessions).
+    "SESSION_CLEANUP_ENABLED": False,
+    "SESSION_CLEANUP_TIME": "02:00",
+    # Xóa các thư mục log cũ
+    "LOG_CLEANUP_ENABLED": True,
+    "LOG_CLEANUP_TIME": "00:30",
+    # Hỏi máy chủ xem có phiên bản phần mềm mới không
+    "UPDATE_CHECK_ENABLED": True,
+    "UPDATE_CHECK_TIME": "08:00",
+    # Gửi email thống kê tài khoản cho quản trị viên (mặc định tắt vì cần nhập người nhận)
+    "ACCOUNT_REPORT_TIME": "07:30",
+    # Kiểm tra kết nối cơ sở dữ liệu định kỳ (phút) - mặc định tắt
+    "DATABASE_HEALTH_INTERVAL_MINUTES": 30,
+}
 
 # Màu sắc
 COLOR = {
@@ -60,6 +95,7 @@ COLOR = {
 HOME_NAV = "Trang chủ"
 CHAT_NAV = "Trò chuyện"
 DATABASE_NAV = "Cơ sở dữ liệu"
+SCHEDULE_NAV = "Lập lịch"
 LOGOUT_NAV = "Đăng xuất"
 
 # Quyền hạn
@@ -74,7 +110,17 @@ LIST_PERMISSION = ["Admin", "User", "Guest"]
 # Đường dẫn tới các tệp tin
 FILE_PATH = {
     "LOGIN_CONFIG": 'src\\config\\login_information.json',
-    "UPDATE_CONFIG": "data\\update_information.json"
+    "UPDATE_CONFIG": "data\\update_information.json",
+    # Các đường dẫn dưới tính từ thư mục `data` (xem core.paths.data_path)
+    "BACKUP_CONFIG": "backup/scheduler.json",
+    # Lịch chạy các tác vụ tự động do người dùng thiết lập ở trang "Lập lịch"
+    "SCHEDULED_TASKS": "scheduled_tasks.json",
+    # Thông số kết nối cơ sở dữ liệu của ứng dụng trên máy này, xem services/db_config.py
+    "DATABASE_CONFIG": "database.json",
+    # (Tùy chọn) thông số gửi email trên máy này, xem services/email_service.py
+    "EMAIL_CONFIG": "email.json",
+    # Tính từ %APPDATA%/<APP_FOLDER_DATA> (xem core.paths.user_data_dir)
+    "SCHEDULER_STATE": "scheduler_state.json",
 }
 
 # Đường dẫn tới các hình ảnh mặc định
@@ -88,9 +134,23 @@ IMAGE = {
     "CHAT_NAVIGATION_DARK_IMG": "assets\\images\\navigation\\chat_dark.png",
     "DATABASE_NAVIGATION_LIGHT_IMG": "assets\\images\\navigation\\database_light.png",
     "DATABASE_NAVIGATION_DARK_IMG": "assets\\images\\navigation\\database_dark.png",
+    "SCHEDULE_NAVIGATION_LIGHT_IMG": "assets\\images\\navigation\\schedule_light.png",
+    "SCHEDULE_NAVIGATION_DARK_IMG": "assets\\images\\navigation\\schedule_dark.png",
     "LOGOUT_LIGHT_IMG": "assets\\images\\navigation\\logout_light.png",
     "LOGOUT_DARK_IMG": "assets\\images\\navigation\\logout_dark.png",
+    "LOADING_GIF": "assets\\images\\loading\\loading_gif.gif",
+    "LOGIN_BACKGROUND_IMG": "assets\\images\\background\\background_login_dark.jpg",
+    "GOOGLE_LOGO_IMG": "assets\\images\\login_img\\google_logo.png",
+    "FACEBOOK_LOGO_IMG": "assets\\images\\login_img\\fb_logo.png",
 }
+
+# Tệp cấu hình OAuth Google (loại Desktop app), không đưa lên git
+GOOGLE_CLIENT_SECRET_FILE = "assets\\config\\google_client_secret.json"
+GOOGLE_OAUTH_SCOPES = [
+    "openid",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/userinfo.profile",
+]
 
 
 # Danh sách các cột trong bảng người dùng

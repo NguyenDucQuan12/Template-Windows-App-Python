@@ -22,6 +22,9 @@ class DPAPIProtector:
     Lớp mã hóa và giải mã session của Window
     """
     ENTROPY = b"Quan.RememberLogin.v1"  # Domain separation; KHÔNG phải khóa bí mật.
+    # Cờ của CryptProtectData: 0x1 = UI_FORBIDDEN (mặc định, phạm vi tài khoản Windows hiện tại).
+    # Lớp con có thể thêm 0x4 = LOCAL_MACHINE để mọi tài khoản trên CÙNG máy giải mã được.
+    FLAGS = 0x1
 
     def _transform(self, data: bytes, decrypt: bool) -> bytes:
         """
@@ -96,7 +99,7 @@ class DPAPIProtector:
             ctypes.byref(entropy),
             None,                           # Không dùng tham số dự phòng
             None,                           # Không dùng hộp thoại
-            0x1,                            # cờ CRYPTPROTECT_UI_FORBIDDEN.
+            self.FLAGS,                     # cờ CRYPTPROTECT_* (mặc định UI_FORBIDDEN).
             ctypes.byref(outgoing)          # nhận kết quả.
         ):  # UI_FORBIDDEN
             # Nếu lỗi thì lấy lỗi và thông báo
