@@ -1,0 +1,13 @@
+{
+  "_ghi_chu": "Tệp nguồn cho: python -m services.db_embedded_config --create ..\\data\\db_provision.json --lock (chạy trong thư mục src).Chạy xong xóa tệp nguồn trước khi đóng gói exe, vì tệp nguồn ghi mật khẩu dạng thường.",
+  "server": "localhost",
+  "database": "DucQuanApp",
+  "auth_mode": "sql",
+  "username": "ducquan_user",
+  "password": "viet_password_cua_ban",
+  "trust_server_certificate": true,
+  "connect_timeout": 5,
+  "query_timeout": 15,
+  "max_concurrent_connections": 4,
+  "application_name": "DucQuanApp"
+}
