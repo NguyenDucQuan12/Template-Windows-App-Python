@@ -12,14 +12,16 @@ from datetime import datetime, timedelta, timezone
 import re
 from tkinter import messagebox, TclError
 import customtkinter as ctk
-from PIL import Image
 
 # Mở comment 3 dòng bên dưới mỗi khi test (Chạy trực tiếp hàm if __main__)
 # import os,sys
 # PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # sys.path.append(PROJECT_DIR)
 
-from utils.constants import FILE_PATH
+from core.paths import app_file
+from gui.dpi import hide_grid_widget, show_grid_widget
+from gui.images import load_ctk_image
+from utils.constants import FILE_PATH, GOOGLE_CLIENT_SECRET_FILE, GOOGLE_OAUTH_SCOPES, IMAGE
 from utils.resource import resource_path
 from utils.secure_session_store import SessionStore, StoreError, scrub_legacy_config
 from services.auth_adapter import DatabaseAuthAdapter, AuthSession, AuthError, InvalidSession, BackendUnavailable, REMEMBER_DAYS
@@ -31,8 +33,11 @@ from auth.google_auth import GoogleAuthService
 
 logger = logging.getLogger(__name__)
 
+# Sau khi gửi OTP, khóa nút "Lấy OTP" bấy nhiêu giây để tránh gửi mail liên tục
+OTP_RESEND_COOLDOWN_SECONDS = 30
 
-class NewAccountError(RuntimeError):
+
+class NewAccountError(AuthError):
     """Thông báo đã làm sạch, có thể hiển thị cho user."""
 
 class LoginWindow(ctk.CTkToplevel):
@@ -41,7 +46,8 @@ class LoginWindow(ctk.CTkToplevel):
     """
     def __init__(self, master, on_success, on_close, software_name="Quan", *,
                  auto_login=True, session_store=None, account_service=None,
-                 oauth_factories=None, database_service: MyDatabase = None):
+                 oauth_factories=None, database_service: MyDatabase = None,
+                 on_configure_database=None):
 
         super().__init__(master)
         # Khởi tạo các trạng thái
@@ -66,6 +72,8 @@ class LoginWindow(ctk.CTkToplevel):
         self.oauth_factories = oauth_factories or {}                            # Cấu hình thông tin đăng nhập bằng Google hoặc Facebook
         self.store = session_store                                              # Lưu phiên đăng nhập
         self._storage_warning = None                                            # Cảnh báo nếu có vấn đề với phiên đăng nhập
+        self._otp_cooldown_until = 0.0                                          # Mốc thời gian được phép lấy OTP lần kế tiếp
+        self.on_configure_database = on_configure_database                      # Mở hộp thoại cấu hình kết nối CSDL (None = không hiện liên kết)
 
         # Kiểm tra nếu chưa truyền store thì tạo store mặc định
         try:
@@ -73,7 +81,8 @@ class LoginWindow(ctk.CTkToplevel):
                 # Mặc định nơi lưu trữ phiên đăng nhập là: AppData\Local\Quan\Auth\remembered-session.bin
                 self.store = SessionStore()
             # Tiến hành dọn các trường quan trọng như password, token khỏi file cấu hình
-            scrub_legacy_config(FILE_PATH["LOGIN_CONFIG"])
+            # (đường dẫn tính từ thư mục cài đặt, không phụ thuộc thư mục đang đứng khi mở chương trình)
+            scrub_legacy_config(app_file(FILE_PATH["LOGIN_CONFIG"]))
         except (OSError, StoreError):
             self._storage_warning = "Chưa xử lý được nơi lưu phiên/cấu hình cũ. Hãy kiểm tra hướng dẫn trước khi dùng ghi nhớ."
 
@@ -93,8 +102,10 @@ class LoginWindow(ctk.CTkToplevel):
         self.password_entry = None
         self.password_confirm_entry = None
 
-        # Gửi thư tự động
+        # Gửi thư tự động (thông số lấy từ cấu hình của máy, không nằm trong mã nguồn)
         self.email_sender = InternalEmailSender()
+        # Người dùng đang ngồi chờ mã OTP: tối đa 2 lượt thử để kết quả về trước mốc 45 giây của _begin()
+        self.email_sender.max_attempts = 2
 
         # Thiết lập thông tin chương trình
         self.title("Đăng nhập phần mềm")
@@ -104,10 +115,9 @@ class LoginWindow(ctk.CTkToplevel):
         # Lắng nghe sự kiện đóng cửa sổ
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
 
-        # Background cho giao diện đăng nhập
-        with Image.open(resource_path("assets\\images\\background\\background_login_dark.jpg")) as image:
-            self._bg_image = ctk.CTkImage(dark_image=image.copy(), size=(500, 500))
-        ctk.CTkLabel(self, image=self._bg_image, text="").grid(row=0, column=0)
+        # Background cho giao diện đăng nhập (ảnh được thu nhỏ về vừa kích thước hiển thị để đỡ tốn bộ nhớ)
+        self._bg_image = self._load_image(IMAGE["LOGIN_BACKGROUND_IMG"], (500, 500))
+        ctk.CTkLabel(self, image=self._bg_image, text="", width=500, height=500).grid(row=0, column=0)
 
         # Tạo frame đăng nhập
         self.create_login_frame()
@@ -123,13 +133,24 @@ class LoginWindow(ctk.CTkToplevel):
             # Thử tiến hành đăng nhập nếu có dữ liệu được lưu
             self._schedule(200, self.try_auto_login_from_session)
 
+    @staticmethod
+    def _load_image(image_path, size):
+        """
+        Nạp ảnh cho giao diện; ảnh thiếu/hỏng thì trả None thay vì làm sập cửa sổ đăng nhập
+        """
+        try:
+            return load_ctk_image(image_path, None, size)
+        except (OSError, ValueError) as error:
+            logger.error("Không nạp được ảnh %s: %s", image_path, error)
+            return None
+
     def _set_icon(self):
         """
         Thiết lập icon cho giao diện đăng nhập
         """
         try:
-            self.iconbitmap(resource_path("assets\\images\\ico\\ico.ico"))
-        except (TclError, OSError):
+            self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))
+        except (TclError, OSError, TypeError):
             logger.error("Không thể thiết lập icon cho chương trình đăng nhập")
 
     def _schedule(self, delay, callback):
@@ -219,14 +240,14 @@ class LoginWindow(ctk.CTkToplevel):
         another_login = ctk.CTkLabel(master=self.login_frame, text="Hoặc đăng nhập bằng:", font=("",15), text_color="black", anchor= "center")
         another_login.grid(row=6,column=0, padx= (0,10))
 
-        # Google login
-        g_logo = ctk.CTkImage(Image.open(resource_path("assets\\images\\login_img\\google_logo.png")).resize((20, 20), Image.Resampling.LANCZOS))
+        # Google login (logo được nạp một lần và dùng lại mỗi khi quay về form đăng nhập)
+        g_logo = self._load_image(IMAGE["GOOGLE_LOGO_IMG"], (20, 20))
         self.g_button = ctk.CTkButton(master=self.login_frame, width=100, image=g_logo, text="Google", corner_radius=6, fg_color="white",
                                       text_color="black", compound="left", hover_color="#f0f0f0", anchor="w", cursor="hand2", command= self.login_with_google_click)
         self.g_button.grid(row=7,column=0,sticky="w",pady=(0,20), padx=35)
 
         # Facebook login
-        fb_logo = ctk.CTkImage(Image.open(resource_path("assets\\images\\login_img\\fb_logo.png")).resize((20, 20), Image.Resampling.LANCZOS))
+        fb_logo = self._load_image(IMAGE["FACEBOOK_LOGO_IMG"], (20, 20))
         self.fb_button = ctk.CTkButton(master=self.login_frame, width=100, image=fb_logo, text="Facebook", corner_radius=6, fg_color="white",
                                        text_color="black", compound="left", hover_color="#f0f0f0", anchor="w", cursor="hand2", command= self.login_with_facebook_click)
         self.fb_button.grid(row=7,column=0,sticky="e",pady=(0,20), padx=35)
@@ -236,7 +257,27 @@ class LoginWindow(ctk.CTkToplevel):
         self.status_label.grid(row=8, column=0, padx=20, pady=5)
         self.progress = ctk.CTkProgressBar(self.login_frame, mode="indeterminate")
         self.progress.grid(row=9, column=0, padx=20, pady=5, sticky="ew")
-        self.progress.grid_remove()
+        # Ẩn bằng hide_grid_widget thay cho grid_remove(): CustomTkinter tự hiện lại widget ẩn bằng
+        # grid_remove() khi cửa sổ sang màn hình có DPI khác (xem gui/dpi.py)
+        hide_grid_widget(self.progress)
+
+        # Liên kết mở hộp thoại cấu hình kết nối CSDL (đổi máy chủ / đổi mật khẩu kết nối trên máy này).
+        # Là nhãn chứ không phải nút nên không bị _set_busy() khóa; bản thân hàm xử lý tự bỏ qua khi bận.
+        if self.on_configure_database is not None:
+            self.database_setup_label = ctk.CTkLabel(
+                master=self.login_frame, text="⚙ Cấu hình kết nối CSDL", font=("", 11),
+                text_color="#404040", cursor="hand2")
+            self.database_setup_label.grid(row=10, column=0, sticky="e", padx=(0, 14), pady=(0, 8))
+            self.database_setup_label.bind("<Button-1>", self._open_database_setup)
+
+    def _open_database_setup(self, _event=None):
+        """
+        Người dùng bấm "Cấu hình kết nối CSDL": báo cho cửa sổ chính mở hộp thoại cấu hình.
+        Bỏ qua khi đang xử lý đăng nhập để không cắt ngang thao tác đang chạy.
+        """
+        if self._closed or self._busy or self._completed or self.on_configure_database is None:
+            return
+        self.on_configure_database()
 
     def open_forgot_password_frame(self, _event=None):
         """
@@ -286,6 +327,9 @@ class LoginWindow(ctk.CTkToplevel):
         back_btn = ctk.CTkButton(self.forgot_password_frame, text="Quay về trang đăng nhập", text_color="black", font=("", 12), cursor="hand2",
                                   fg_color= "transparent", hover_color= "#D9D9D9", command=self.back_to_login_frame)
         back_btn.grid(row=6, column=0, columnspan = 2, pady=5)
+
+        # Nếu vừa gửi OTP ít giây trước rồi quay lại form này thì nút "Lấy OTP" vẫn phải khóa
+        self._apply_otp_cooldown()
 
     def open_create_account_frame(self):
         """
@@ -368,16 +412,38 @@ class LoginWindow(ctk.CTkToplevel):
                 if isinstance(child, (ctk.CTkButton, ctk.CTkEntry, ctk.CTkCheckBox)):
                     child.configure(state="disabled" if busy else "normal")
 
+            # Vừa gửi OTP xong thì nút "Lấy OTP" vẫn phải khóa cho tới hết thời gian chờ
+            if not busy:
+                self._apply_otp_cooldown()
+
         # Nếu đang là form login
         if self.login_frame is not None and self.login_frame.winfo_exists():
             # Hiện thị trạng thái đang xác thực lên màn hình
             self.status_label.configure(text="Đang xác thực…" if busy else "")
             if busy:
-                self.progress.grid()
+                show_grid_widget(self.progress)
                 self.progress.start()        # Cho thanh tiến trình chạy qua lại để nhận biết
             else:
                 self.progress.stop()
-                self.progress.grid_remove()  # Ẩn thanh tiến trình
+                hide_grid_widget(self.progress)  # Ẩn thanh tiến trình
+
+    def _apply_otp_cooldown(self):
+        """
+        Khóa nút "Lấy OTP" nếu còn trong thời gian chờ sau lần gửi trước, và hẹn giờ mở lại.
+        Luôn chạy trên luồng giao diện.
+        """
+        button = self.get_otp_button
+        try:
+            if button is None or not button.winfo_exists():
+                return
+        except TclError:
+            return
+        remaining = self._otp_cooldown_until - time.monotonic()
+        if remaining > 0:
+            button.configure(state="disabled")
+            self._schedule(int(remaining * 1000) + 50, self._apply_otp_cooldown)
+        elif not self._busy:
+            button.configure(state="normal")
 
     def _begin(self):
         """
@@ -516,6 +582,12 @@ class LoginWindow(ctk.CTkToplevel):
 
             # Xử lý thông báo
             elif kind == "message":
+                messagebox.showinfo("Thông báo", str(result), parent=self)
+
+            # Đã gửi OTP: khóa nút "Lấy OTP" một lúc rồi mới thông báo
+            elif kind == "otp_sent":
+                self._otp_cooldown_until = time.monotonic() + OTP_RESEND_COOLDOWN_SECONDS
+                self._apply_otp_cooldown()
                 messagebox.showinfo("Thông báo", str(result), parent=self)
 
             if self._closed:
@@ -711,12 +783,8 @@ class LoginWindow(ctk.CTkToplevel):
             elif provider == "google":
 
                 service = GoogleAuthService(
-                    client_secret_file=resource_path("assets\\config\\google_client_secret.json"),
-                    scopes=[
-                        "openid",
-                        "https://www.googleapis.com/auth/userinfo.email",
-                        "https://www.googleapis.com/auth/userinfo.profile"
-                    ])
+                    client_secret_file=resource_path(GOOGLE_CLIENT_SECRET_FILE),
+                    scopes=GOOGLE_OAUTH_SCOPES)
             else:
                 # Không nhúng FACEBOOK_APP_SECRET thật vào exe.
                 raise AuthError("Đăng nhập Facebook hiện tại chưa thể cấu hình đăng nhập")
@@ -813,10 +881,10 @@ class LoginWindow(ctk.CTkToplevel):
         """
         Lấy mã OTP cho việc đặt lại mật khẩu
         """
-        email = self.email_account.get()
+        email = self.email_account.get().strip()
         # Kiểm tra địa chỉ email có hợp lệ hay không
         if not self.is_valid_email(email):
-            messagebox.showwarning("Cảnh báo","Địa chỉ email không hợp lệ.")
+            messagebox.showwarning("Cảnh báo","Địa chỉ email không hợp lệ.", parent=self)
             return
 
         # Tạo ngẫu nhiên 1 OTP và cập nhật lên CSDL
@@ -827,12 +895,20 @@ class LoginWindow(ctk.CTkToplevel):
         expired_otp_time = current_time + timedelta(minutes=10)
 
         # Backend tự sinh, gửi, hash, giới hạn thử và kiểm tra OTP; exe không đọc OTP DB.
-        self._submit(self.get_otp_for_reset_password_in_thread, gen_otp, expired_otp_time, email, kind="message")
+        # Kết quả loại "otp_sent" được xử lý trên luồng giao diện (khóa nút Lấy OTP 30 giây).
+        self._submit(self.get_otp_for_reset_password_in_thread, gen_otp, expired_otp_time, email, kind="otp_sent")
 
     def get_otp_for_reset_password_in_thread(self, otp, expired_otp_time, email):
         """
         Lưu mã OTP vào CSDL và gửi nó đến email người dùng trong 1 luồng riêng
         """
+        # Chưa cấu hình gửi mail thì báo ngay, không tạo mã OTP mà người dùng sẽ không bao giờ nhận được
+        mail_problem = self.email_sender.configuration_problem()
+        if mail_problem:
+            logger.error("Không gửi được mã OTP: %s", mail_problem)
+            raise NewAccountError("Chương trình chưa được cấu hình gửi email nên không gửi được mã OTP.\n"
+                                  "Vui lòng liên hệ bộ phận IT.")
+
         # Kiểm tra email đã tồn tại hay chưa
         check_mail_result = self.database.get_username(email= email)
 
@@ -842,21 +918,25 @@ class LoginWindow(ctk.CTkToplevel):
             if not check_mail_result["data"]:
                 raise NewAccountError(f"Tài khoản {email} chưa được đăng ký trên CSDL.")
         else:
-            raise NewAccountError(f"Xảy ra lỗi: {check_mail_result["message"]}. \nVui lòng liên hệ bộ phận IT")
+            raise NewAccountError(f"Xảy ra lỗi: {check_mail_result['message']}. \nVui lòng liên hệ bộ phận IT")
 
         # Cập nhật mã OTP lên CSDL
         update_otp_result = self.database.update_otp_and_time_expired(otp= otp, time_expired= expired_otp_time, email= email)
         if update_otp_result["success"]:
-            # Gửi email có chứa mã OTP
-            self.email_sender.send_email_for_password_reset(to_email= email, name= check_mail_result["data"][0][0], website_name= self.software_name,
-                                                                OTP= otp)
+            # Gửi email có chứa mã OTP. Hàm này đang chạy trong luồng nền nên gửi đồng bộ (wait=True) để
+            # biết chắc thư đã đi; bản cũ luôn báo "đã gửi" kể cả khi máy chủ mail từ chối.
+            sent = self.email_sender.send_email_for_password_reset(
+                to_email= email, name= check_mail_result["data"][0][0], website_name= self.software_name,
+                OTP= otp, wait=True)
+            if not sent:
+                # Lý do chi tiết (sai mật khẩu mail, không kết nối được...) đã nằm trong tệp log
+                raise NewAccountError("Không gửi được email chứa mã OTP. Hãy thử lại sau ít phút; "
+                                      "nếu vẫn lỗi, vui lòng liên hệ bộ phận IT.")
         else:
-            raise NewAccountError(f"{update_otp_result["message"]}. \nHãy thử lại sau.")
+            raise NewAccountError(f"{update_otp_result['message']}. \nHãy thử lại sau.")
 
-        # Ẩn nút getOTP và mở lại sau 30s
-        self.after(0, lambda: self.get_otp_button.configure(state = "disabled"))
-        self.after(1000*30, lambda: self.get_otp_button.configure(state = "normal"))
-
+        # Hàm này chạy trong luồng nền nên KHÔNG chạm vào widget ở đây.
+        # Việc khóa nút "Lấy OTP" rồi mở lại sau 30 giây do _poll() xử lý trên luồng giao diện (kind="otp_sent").
         return f"Mã OTP đã được gửi đến email {email}. Hãy kiểm tra hộp thư đến hoặc thư mục spam."
 
     def reset_password(self):
@@ -892,13 +972,10 @@ class LoginWindow(ctk.CTkToplevel):
                 # Thông báo thành công
                 if confirm_change_pw["success"]:
                     return "Mật khẩu của bạn đã được cập nhật thành công!"
-                else:
-                    raise NewAccountError(f"{confirm_change_pw["message"]}, vui lòng thử lại.")
+                raise NewAccountError(f"{confirm_change_pw['message']}, vui lòng thử lại.")
 
-            else:
-                raise NewAccountError(f"{get_otp["message"]}. Không thể cập nhật mật khẩu \nLiên hệ bộ phận IT để xử lý.")
-        else:
-            raise NewAccountError(f"{check_user["message"]} \nVui lòng thử lại sau.")
+            raise NewAccountError(f"{get_otp['message']}. Không thể cập nhật mật khẩu \nLiên hệ bộ phận IT để xử lý.")
+        raise NewAccountError(f"{check_user['message']} \nVui lòng thử lại sau.")
 
     def create_new_account(self):
         """
@@ -919,13 +996,11 @@ class LoginWindow(ctk.CTkToplevel):
         # Thêm thông tin người dùng mới vào CSDL
         # Kiểm tra email đã tồn tại trong CSDL chưa
         check_user = self.database.get_username(email= email)
-        # Kiểm tra kết quả trả về
+        # Truy vấn thành công nghĩa là email đã có tài khoản
         if check_user["success"]:
-            if check_user["data"]:
-                raise NewAccountError(f"Email {email} đã được đăng ký. \nVui lòng sử dụng email khác.")
-            else:
-                raise NewAccountError(f"Có lỗi xảy ra: {check_user['message']} \nVui lòng thử lại sau.")
+            raise NewAccountError(f"Email {email} đã được đăng ký. \nVui lòng sử dụng email khác.")
 
+        # Không tìm thấy (hoặc không kiểm tra được): để procedure đăng ký tự kiểm tra trùng và báo lỗi cụ thể.
         # Lưu thông tin tài khoản mới vào CSDL
         create_new_user_result = self.database.create_new_user(username= username, email= email, password= password)
         if create_new_user_result["success"]:
