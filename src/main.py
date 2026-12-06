@@ -7,42 +7,58 @@ Version: 0.0.1
 Software Name: Tên phần mềm
 Software Description: Miêu tả chi tiết về phần mềm
 Note: Một số lời nói khác
-Khi sử dụng code này, vui lòng tôn trọng chủ sở hữu bằng cách giữ nguyên phần mô tả Author, Date, Description.  
+Khi sử dụng code này, vui lòng tôn trọng chủ sở hữu bằng cách giữ nguyên phần mô tả Author, Date, Description.
 Nếu phát hiện các lỗi liên quan đến code, vui lòng liên hệ tác giả để được hỗ trợ, hoặc bạn có thể tự sửa lỗi và đóng góp cho cộng đồng.
 Mọi hành vi sao chép, sử dụng lại code này mà không ghi rõ nguồn gốc đều không được chấp nhận. Tác giả sẽ rất tức giận và không làm gì.
 =================================================================================
 """
-from typing import Optional, Dict, Type
+from typing import Dict, Optional
 import logging
-from dataclasses import dataclass
-import os
-import threading
-import json
-import queue
-import subprocess
-import sys
 import multiprocessing
-from pathlib import Path
+import sys
+import threading
+import tkinter
 from tkinter import TclError
 from tkinter import messagebox
 import customtkinter as ctk    # pip install customtkinter
-from PIL import Image  # pip install pillow
-import pystray  # pip install pystray
-from pystray import MenuItem
-from packaging import version
-import requests # pip install requests
 
-# Import các frame cho navigation
+# Hạ tầng dùng chung
+from core.context import AppContext
+from core.paths import data_path, user_data_dir
+from core.ui_dispatcher import get_dispatcher
+
+# Giao diện
+from gui.db_setup_dialog import DatabaseSetupDialog
+from gui.dpi import flush_pending_scaling, install_smooth_dpi_scaling
 from gui.login_gui import LoginWindow
-from gui.home_window import HomePage
-from gui.database_window import DatabasePage
+from gui.navigation import NavItem, NavigationBar, build_logout_item, build_nav_items, create_page
+from gui.theme import apply_ttk_theme
+from gui.tray_icon import TrayIcon
 
 # Import các module dịch vụ, cơ sở dữ liệu, xác thực, và tiện ích
+from schedule_work.builtin_tasks import register_builtin_tasks
+from schedule_work.schedule_work import set_default_scheduler
+from schedule_work.scheduler import JobScheduler
+from schedule_work.tasks import ScheduledTaskManager
 from services.auth_adapter import DatabaseAuthAdapter, AuthSession
 from services.database_service import MyDatabase
+from services.db_config import (DatabaseConfigError, DatabaseNotConfiguredError, DatabaseSettings,
+                                configuration_locked)
+from services import db_machine_config
+from services.update_service import UpdateService, launch_updater, load_update_config
 from utils.secure_session_store import SessionStore, StoreError
-from utils.constants import APP_NAME_SYSTEM, APP_TITLE, FILE_PATH, IMAGE, APP_UPDATER, HOME_NAV, CHAT_NAV, DATABASE_NAV, LOGOUT_NAV, PERMISSION
-from utils.check_running import single_instance, AlreadyRunningError
+from utils.constants import (
+    ALLOW_DATABASE_SETUP_FROM_LOGIN,
+    APP_MUTEX_NAME,
+    CLOSE_BUTTON_ACTION,
+    APP_NAME_SYSTEM,
+    APP_TITLE,
+    APP_UPDATER,
+    FILE_PATH,
+    IMAGE,
+    LOGOUT_NAV,
+)
+from utils.check_running import ActivationSignal, single_instance, AlreadyRunningError
 from utils.resource import resource_path
 from logger.logger import setup_logging
 
@@ -60,58 +76,47 @@ logger = logging.getLogger()
 # Chặn log DEBUG không mong muốn từ thư viện PILLOW
 # ví dụ: 2020-12-16 15:21:30,829 - DEBUG - PngImagePlugin - STREAM b'PLTE' 41 768
 logging.getLogger("PIL").setLevel(logging.WARNING)
+# Chặn log của các thư viện OAuth: máy chủ tạm của google_auth_oauthlib ghi nguyên dòng yêu cầu
+# "GET /?state=...&code=..." ở mức INFO - tức là ghi MÃ XÁC THỰC của người dùng vào tệp log.
+# (requests_oauthlib/oauthlib ở mức DEBUG còn ghi cả token.) Chỉ giữ lại cảnh báo và lỗi.
+for _noisy_logger in ("google_auth_oauthlib", "requests_oauthlib", "oauthlib", "urllib3"):
+    logging.getLogger(_noisy_logger).setLevel(logging.WARNING)
 
-# Đường dẫn tới tệp chứa thông tin cập nhật phần mềm
-UPDATE_FILE = FILE_PATH["UPDATE_CONFIG"]
-# Đọc thông tin cập nhật phần mềm từ tệp JSON nếu tồn tại
-APP_NAME = ""
-CURRENT_VERSION = ""
-API_SERVER = None
-# Lỗi đọc cấu hình cập nhật (nếu có) — được ghi log trong run_app() sau khi logging sẵn sàng
-UPDATE_CONFIG_ERROR: Optional[Exception] = None
-try:
-    if os.path.exists(UPDATE_FILE):
-        with open(UPDATE_FILE, encoding="utf-8") as inside:
-            update_config = json.load(inside)["Update_app"]
-        APP_NAME = update_config["app_name"]
-        CURRENT_VERSION = update_config["current_version"]
-        API_SERVER = update_config["server"]
-        if not all(isinstance(value, str) for value in (APP_NAME, CURRENT_VERSION, API_SERVER)):
-            raise ValueError("Cấu hình cập nhật phải chứa chuỗi")
-except (OSError, ValueError, KeyError, TypeError) as config_exc:
-    API_SERVER = None
-    UPDATE_CONFIG_ERROR = config_exc
+# Tên kênh để lần mở thứ hai yêu cầu phiên đang chạy hiện cửa sổ lên
+ACTIVATION_SIGNAL_NAME = APP_MUTEX_NAME + ".Activate"
 
-# Khai báo type cho lớp Frame (CustomTkinter Frame)
-CTkFrameType = ctk.CTkFrame
-# Tạo cấu trúc cho các mục điều hướng
-@dataclass
-class NavItem:
-    """
-    Cấu trúc dữ liệu cho các mục điều hướng trong ứng dụng  
-    Attributes:  
-    - name: Tên hiển thị của mục điều hướng (ví dụ: "Trang chủ", "Trò chuyện", "Cơ sở dữ liệu")
-    - icon_light: Tên khóa của ảnh icon chế độ sáng trong IMAGE[...] ở tệp constants.py
-    - icon_dark: Tên khóa của ảnh icon chế độ tối trong IMAGE[...] ở tệp constants.py
-    - required_permissions: Tuple chứa các quyền được phép truy cập đối với mục này (ví dụ: ("Admin", "User"))
-    - frame_class: Lớp frame sẽ được tạo khi cần (lazy loading). Nếu chưa có frame, có thể để None.
-    """
-    name: str
-    icon_light: str
-    icon_dark: str
-    required_permissions: tuple
-    frame_class: Optional[Type[CTkFrameType]]
+
+def _load_update_service() -> UpdateService:
+    """Đọc thông tin cập nhật phần mềm từ tệp JSON; tệp lỗi thì bỏ qua việc kiểm tra cập nhật."""
+    try:
+        config = load_update_config(FILE_PATH["UPDATE_CONFIG"])
+    except (OSError, ValueError) as config_exc:
+        logger.error("Cấu hình cập nhật không hợp lệ; bỏ qua kiểm tra cập nhật", exc_info=config_exc)
+        config = None
+    return UpdateService(config, APP_NAME_SYSTEM)
+
 class App(ctk.CTk):
     """
     Lớp chính của ứng dụng, kế thừa từ ctk.CTk (CustomTkinter)
     Chứa các phương thức và thuộc tính để quản lý giao diện, điều hướng, đăng nhập, và cập nhật phần mềm.
     """
-    def __init__(self):
+    def __init__(self, database_service: Optional[MyDatabase] = None, *,
+                 database_settings: Optional[DatabaseSettings] = None,
+                 database_problem: Optional[DatabaseConfigError] = None):
+        """
+        - database_service : dịch vụ CSDL đã tạo từ cấu hình của máy. None = máy chưa có cấu hình hợp lệ,
+          khi đó ứng dụng mở hộp thoại "Cấu hình kết nối cơ sở dữ liệu" thay cho màn hình đăng nhập.
+        - database_settings: thông số đã đọc được (kể cả khi chưa đủ) để điền sẵn vào hộp thoại.
+        - database_problem : lý do cấu hình chưa dùng được, hiển thị trong hộp thoại.
+        """
+        # Kéo cửa sổ giữa hai màn hình khác tỉ lệ DPI không còn giật: giao diện chỉ được vẽ lại MỘT lần
+        # sau khi thả chuột (xem gui/dpi.py). Phải cài trước khi tạo cửa sổ đầu tiên.
+        install_smooth_dpi_scaling()
         super().__init__()
 
         # Thiết lập thông tin phần mềm: Tên, icon, kích thước
         self.title(APP_NAME_SYSTEM)
-        self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))
+        self._set_window_icon()
         self.geometry("1600x800")
         self.withdraw() # Ẩn cửa sổ chính trước khi đăng nhập
 
@@ -119,160 +124,139 @@ class App(ctk.CTk):
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(1, weight=1)
 
-        # Khởi tạo Database để dùng chung cho các frame, tránh tạo nhiều connection không cần thiết
-        self.database_service = MyDatabase()
-
-        # Khai báo các button ở mục điều hướng bên trái, khi ấn vào sẽ hiển thị frame tương ứng bên phải
-        self.nav_items: Dict[str, NavItem] = {
-            HOME_NAV: NavItem(
-                name=HOME_NAV,
-                icon_light="HOME_NAVIGATION_LIGHT_IMG",
-                icon_dark ="HOME_NAVIGATION_DARK_IMG",
-                required_permissions=(PERMISSION["ADMIN"],),
-                frame_class=HomePage
-            ),
-            CHAT_NAV: NavItem(
-                name=CHAT_NAV,
-                icon_light="CHAT_NAVIGATION_LIGHT_IMG",
-                icon_dark ="CHAT_NAVIGATION_DARK_IMG",
-                required_permissions=(PERMISSION["ADMIN"], PERMISSION["USER"], PERMISSION["GUEST"]),
-                frame_class=None  # CHƯA có frame Chat -> để None (sau thêm thì nhét class vào đây)
-            ),
-            DATABASE_NAV: NavItem(
-                name=DATABASE_NAV,
-                icon_light="DATABASE_NAVIGATION_LIGHT_IMG",
-                icon_dark ="DATABASE_NAVIGATION_DARK_IMG",
-                required_permissions=(PERMISSION["ADMIN"], PERMISSION["USER"]),
-                frame_class=DatabasePage
-            ),
-        }
-        self.logout_items: Dict[str, NavItem] = {
-            LOGOUT_NAV: NavItem(
-                name=LOGOUT_NAV,
-                icon_light="LOGOUT_LIGHT_IMG",
-                icon_dark="LOGOUT_DARK_IMG",
-                required_permissions=(PERMISSION["ADMIN"], PERMISSION["USER"], PERMISSION["GUEST"]),
-                frame_class=None  # Logout không có frame
-            ),
-        }
-        # Kho chứa: nút điều hướng và frame đã tạo (lazy)
-        self.nav_buttons: Dict[str, ctk.CTkButton] = {}
-        self.frames: Dict[str, CTkFrameType] = {}   # <== chỉ tạo khi show lần đầu
-        self.active_nav: Optional[str] = None       # đang chọn tab nào
-        self.permission = None                # quyền hạn hiện tại của người dùng (Admin / User / Guest)
-        self.current_auth = None
-        self.current_session_token = None
-        self._allow_auto_login = True
-        self.auth_adapter = DatabaseAuthAdapter()
-        try:
-            self.session_store = SessionStore()
-        except StoreError:
-            self.session_store = None
+        # Trạng thái vòng đời
         self._closing = False
         self._logout_in_progress = False
         self._login_generation = 0
         self._login_pending = False
         self._login_window = None
-        self._ui_queue = queue.Queue()
-        self._poll_id = None
-        self._stop_event = threading.Event()
-        self._tray_ready = threading.Event()
-        self._tray_lock = threading.Lock()
-        self._tray_thread = None
-        self._update_thread = None
-        self.tray_icon = None
+        self._allow_auto_login = True
+        self._update_task = None
+        self._database_dialog = None
+        self._tray_hint_shown = False
+
+        # Bộ điều phối: mọi luồng nền gửi việc cần làm trên giao diện qua self.ui.post(...)
+        self.ui = get_dispatcher(self)
+        # Giao diện chung cho các bảng (Treeview) của toàn ứng dụng
+        apply_ttk_theme(self)
+
+        # Khởi tạo Database để dùng chung cho các frame, tránh tạo nhiều connection không cần thiết.
+        # Thông số kết nối KHÔNG nằm trong mã nguồn: chúng được nạp từ biến môi trường/.env hoặc tệp cấu
+        # hình của máy trong %APPDATA% (services/db_config.py). Chưa có cấu hình hợp lệ thì
+        # database_service = None và hộp thoại cấu hình sẽ mở ở cuối hàm khởi tạo.
+        if database_service is None and database_problem is None:
+            database_settings, database_problem = DatabaseSettings.load_draft()
+            if database_problem is None:
+                database_service = MyDatabase.from_settings(database_settings)
+        self.database_service = database_service
+        self._database_settings = database_settings or DatabaseSettings()
+        self._database_problem = database_problem
+        self.auth_adapter = DatabaseAuthAdapter(self.database_service)
+        try:
+            self.session_store = SessionStore()
+        except StoreError:
+            self.session_store = None
+        self.update_service = _load_update_service()
+
+        # Bộ lập lịch công việc tự động dùng chung cho toàn ứng dụng (một luồng duy nhất)
+        self.scheduler = JobScheduler(
+            state_path=user_data_dir() / FILE_PATH["SCHEDULER_STATE"],
+            ui_post=self.ui.post,
+            name="AppScheduler",
+        )
+        set_default_scheduler(self.scheduler)
+
+        # Các dịch vụ dùng chung truyền cho những trang có khai báo tham số `app_context`
+        self.context = AppContext(
+            app=self,
+            database=self.database_service,
+            scheduler=self.scheduler,
+            ui=self.ui,
+            get_session=lambda: self.current_auth,
+        )
+
+        # Trình quản lý tác vụ tự động: ghép các tác vụ đã khai báo với lịch do Admin đặt ở trang "Lập lịch"
+        self.task_manager = ScheduledTaskManager(
+            self.scheduler,
+            config_path=data_path(FILE_PATH["SCHEDULED_TASKS"], for_write=True),
+            app_context=self.context,
+        )
+        self.context.task_manager = self.task_manager
+
+        # Danh sách các trang được khai báo trong gui/navigation.py (hàm build_nav_items)
+        self.nav_items: Dict[str, NavItem] = build_nav_items()
+        self.logout_items: Dict[str, NavItem] = {LOGOUT_NAV: build_logout_item()}
+        # Kho chứa: nút điều hướng và frame đã tạo (lazy)
+        self.nav_buttons: Dict[str, ctk.CTkButton] = {}
+        self.frames: Dict[str, ctk.CTkFrame] = {}   # <== chỉ tạo khi show lần đầu
+        self.active_nav: Optional[str] = None       # đang chọn tab nào
+        self.permission = None                # quyền hạn hiện tại của người dùng (Admin / User / Guest)
+        self.current_auth: Optional[AuthSession] = None
+        self.current_session_token = None
 
         # Tạo navigation ứng dụng phía bên trái của phần mềm
         self.create_navigation()
-        # Khởi tạo hàng đợi (queue) để nhận kết quả từ luồng thực thi khác
-        self.data_update_queue = queue.Queue()
 
-        # Lắng nghe sự kiện đóng cửa sổ
-        self.protocol("WM_DELETE_WINDOW", self.hide_window)
+        # Biểu tượng khay hệ thống: thuộc về ứng dụng, không thuộc người dùng đang đăng nhập
+        self.tray = TrayIcon(
+            name="Quan", title=APP_NAME_SYSTEM, icon_path=resource_path(IMAGE["ICO_IMG"]),
+            post=self.ui.post,
+            on_restore=self.restore_window,
+            on_hide=self.hide_window,
+            on_quit=lambda: self.on_closing(force_close=True),
+            on_failed=self._on_tray_failed,
+        )
 
-        # # Kiểm tra cập nhật phần mềm từ server
-        # self.get_information_from_server()
+        # Lắng nghe sự kiện đóng cửa sổ (nút X): thu xuống khay hay thoát hẳn tùy CLOSE_BUTTON_ACTION
+        self.protocol("WM_DELETE_WINDOW", self._on_close_button)
+
         # Log thông tin khởi động ứng dụng
         logger.info ("-------------------------- Bắt đầu phiên làm việc mới --------------------------")
 
-        # Kiểm tra danh sách nhiệm vụ nếu có trong Queue
-        self._poll_ui_queue()
-        # Mở cửa sổ đăng nhập
-        self.open_window_login()
+        # Đăng ký các công việc tự động hằng ngày rồi khởi động bộ lập lịch
+        self._register_scheduled_jobs()
+        self.scheduler.start()
+
+        if self.database_service is None:
+            # Máy chưa có cấu hình kết nối CSDL hợp lệ: cấu hình trước, đăng nhập sau
+            self.open_database_setup()
+        else:
+            # Mở cửa sổ đăng nhập
+            self.open_window_login()
+
+    # ------------------------------------------------------------------
+    # Khởi tạo
+    # ------------------------------------------------------------------
+    def _set_window_icon(self):
+        """Đặt icon cửa sổ; thiếu/hỏng icon thì bỏ qua chứ không làm sập chương trình."""
+        try:
+            self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))
+        except (TclError, OSError, TypeError):
+            logger.error("Không thể thiết lập icon cho chương trình")
+
+    def report_callback_exception(self, exc, val, tb):
+        """Ghi mọi lỗi chưa được xử lý trong callback giao diện vào log (thay vì chỉ in ra stderr)."""
+        logger.error("Lỗi chưa được xử lý trong giao diện", exc_info=(exc, val, tb))
 
     def create_navigation(self):
         """
-        Tạo thanh navigation bên trái sử dụng cấu hình self.nav_items.
+        Tạo thanh navigation bên trái từ cấu hình self.nav_items (khai báo trong gui/navigation.py).
         - Tự ẩn các nút không đủ quyền (khi đã biết self.permission)
-        - Tạo icon light/dark cho từng nút
         - Gắn cùng một handler: self.show_nav(name)
         """
-        # Khung chứa nav nằm bên trái chương trình
-        self.navigation_frame = ctk.CTkFrame(self, corner_radius=0)
+        self.navigation_frame = NavigationBar(
+            self,
+            title=APP_TITLE,
+            items=self.nav_items,
+            logout_item=self.logout_items[LOGOUT_NAV],
+            on_select=self.show_nav,
+            on_logout=self.logout,
+            on_appearance_change=self.change_appearance_mode_event,
+        )
         self.navigation_frame.grid(row=0, column=0, sticky="nsew")
-
-        # Logo / tiêu đề
-        logo_image = ctk.CTkImage(Image.open(resource_path(IMAGE["NAVIGATION_LOGO_IMG"])), size=(60, 60))
-        navigation_frame_label = ctk.CTkLabel(
-            self.navigation_frame,
-            text=f"  {APP_TITLE}",
-            image=logo_image,
-            compound="left",
-            font=ctk.CTkFont(size=15, weight="bold")
-        )
-        navigation_frame_label.grid(row=0, column=0, padx=20, pady=20)
-
-        # Dòng bắt đầu cho các nút bấm chuyển sang các tab tương ứng
-        row_idx = 1
-        # Tạo nút theo cấu hình
-        for _, item in self.nav_items.items():
-            # Icon tùy chọn theo chế độ tối và sáng
-            light_img = Image.open(resource_path(IMAGE[item.icon_light]))
-            dark_img  = Image.open(resource_path(IMAGE[item.icon_dark]))
-            nav_icon  = ctk.CTkImage(light_image=light_img, dark_image=dark_img, size=(20, 20))
-            # Tạo button
-            btn = ctk.CTkButton(
-                self.navigation_frame,
-                corner_radius=0, height=40, border_spacing=10,
-                text=item.name, image=nav_icon, anchor="w",
-                fg_color="transparent",
-                text_color=("gray10", "gray90"),
-                hover_color=("gray70", "gray30"),
-                command=lambda n=item.name: self.show_nav(n)     # n là tên nav (HOME_NAV / CHAT_NAV / DATABASE_NAV) lấy từ item.name
-            )
-            # Chưa biết quyền vẫn render; sau login sẽ ẩn/hiện (enable/disable)
-            btn.grid(row=row_idx, column=0, sticky="ew")
-            self.nav_buttons[item.name] = btn
-            row_idx += 1
-
-        # Khoảng đệm đẩy option "appearance" xuống cuối
-        self.navigation_frame.grid_rowconfigure(row_idx, weight=1)
-
-        # ---------- Tạo nút Đăng xuất ở gần đáy ----------
-        logout_item = self.logout_items[LOGOUT_NAV]
-        if logout_item:
-            light_img = Image.open(resource_path(IMAGE[logout_item.icon_light]))
-            dark_img  = Image.open(resource_path(IMAGE[logout_item.icon_dark]))
-            logout_icon = ctk.CTkImage(light_image=light_img, dark_image=dark_img, size=(20, 20))
-            self.logout_button = ctk.CTkButton(
-                self.navigation_frame,
-                corner_radius=0, height=40, border_spacing=10,
-                text=LOGOUT_NAV, image=logout_icon, anchor="w",
-                fg_color="transparent",
-                text_color=("gray10", "gray90"),
-                hover_color=("gray70", "gray30"),
-                command=self.logout                        # gọi thẳng hàm logout
-            )
-            # Đặt ở dưới spacer
-            self.logout_button.grid(row=row_idx + 1, column=0, sticky="ew")
-            # self.nav_buttons[LOGOUT_NAV] = self.logout_button     # Không thêm vào nav_buttons vì ko cần highlight, và khi duyệt nav ko cần check quyền, ai cũng có thể thấy
-
-        # Menu đổi theme
-        self.appearance_mode_menu = ctk.CTkOptionMenu(
-            self.navigation_frame, values=["Dark", "Light", "System"],
-            command=self.change_appearance_mode_event
-        )
-        self.appearance_mode_menu.grid(row=row_idx + 2, column=0, padx=20, pady=20, sticky="s")
+        self.nav_buttons = self.navigation_frame.buttons
+        self.logout_button = self.navigation_frame.logout_button
+        self.appearance_mode_menu = self.navigation_frame.appearance_mode_menu
 
         # Mặc định dark
         ctk.set_appearance_mode("dark")
@@ -283,6 +267,23 @@ class App(ctk.CTk):
         """
         ctk.set_appearance_mode(new_appearance_mode)
 
+    # ------------------------------------------------------------------
+    # Công việc tự động hằng ngày
+    # ------------------------------------------------------------------
+    def _register_scheduled_jobs(self):
+        """
+        Đăng ký các công việc tự động của ứng dụng.
+
+        - Tác vụ để Admin bật/tắt, đổi giờ ở trang "Lập lịch": khai báo trong
+          schedule_work/builtin_tasks.py (hoặc gọi self.task_manager.register(...)).
+        - Công việc cố định không cần giao diện: đăng ký thẳng với bộ lập lịch, ví dụ
+              self.scheduler.add_daily_job(self.send_daily_report, "07:30", job_id="report.daily")
+        """
+        register_builtin_tasks(self.task_manager)
+
+    # ------------------------------------------------------------------
+    # Đăng xuất
+    # ------------------------------------------------------------------
     def logout(self, forget_device: bool = True):
         """
         Đổi tài khoản trong cùng App; tray thuộc ứng dụng, không thuộc user.
@@ -300,7 +301,6 @@ class App(ctk.CTk):
                 try:
                     if self.session_store is not None:
                         self.session_store.clear()
-                        # Nhớ thêm bước xóa token ở trên DB
                 except StoreError:
                     messagebox.showerror("Đăng xuất", "Không xóa được phiên đã lưu. Kiểm tra quyền thư mục trước khi tiếp tục.", parent=self)
                     return
@@ -317,23 +317,29 @@ class App(ctk.CTk):
             # Ẩn cửa sổ chính, xóa các frame và ẩn các nút nav
             self.withdraw()
             self._clear_session_frames()
-            for button in self.nav_buttons.values():
-                button.grid_remove()
+            self.navigation_frame.hide_all()
 
             # Mở lại cửa sổ đăng nhập
             self.open_window_login()
             if token:
-                def revoke():
-                    """
-                    Thu hồi token
-                    """
-                    success = self.auth_adapter.revoke(token)
-                    if not self._stop_event.is_set():
-                        self._ui_queue.put(("logout_revoke", success))
-
-                threading.Thread(target=revoke, daemon=True, name="LogoutRevoke").start()
+                # Thu hồi token trên server trong luồng nền; kết quả trả về luồng giao diện
+                self.ui.tasks.submit(
+                    self.auth_adapter.revoke, token,
+                    on_success=self._on_logout_revoked,
+                    on_error=lambda _error: self._on_logout_revoked(False),
+                    name="LogoutRevoke",
+                )
         finally:
             self._logout_in_progress = False
+
+    def _on_logout_revoked(self, success):
+        """Báo cho người dùng nếu chưa xác nhận được việc thu hồi phiên trên server."""
+        if success or self._closing:
+            return
+        parent = self._login_window if self._login_window is not None else self
+        messagebox.showwarning("Đăng xuất",
+            "Đã xóa phiên trên máy này nhưng chưa xác nhận thu hồi phiên trên server. "
+            "Vui lòng kiểm tra kết nối hoặc liên hệ quản trị viên.", parent=parent)
 
     def _clear_session_frames(self):
         """
@@ -362,64 +368,44 @@ class App(ctk.CTk):
         # Cuối cùng cập nhật màu nút nav: không có nút nào được chọn
         self._update_nav_button_colors("")
 
+    # ------------------------------------------------------------------
+    # Cập nhật phần mềm
+    # ------------------------------------------------------------------
     def get_information_from_server(self):
         """
         Lấy thông tin cập nhật phần mềm từ server trong một luồng riêng, tránh treo giao diện.
         """
-        # Kiểm tra điều kiện: nếu đang đóng app, hoặc không có API_SERVER, hoặc APP_NAME không khớp với APP_NAME_SYSTEM thì bỏ qua
-        if self._closing or not API_SERVER or APP_NAME != APP_NAME_SYSTEM:
+        # Bỏ qua nếu đang đóng app, không có server cập nhật, hoặc tên phần mềm trong cấu hình không khớp
+        if self._closing or not self.update_service.enabled:
             return
 
-        # Nếu luồng kiểm tra cập nhật đang chạy, không tạo luồng mới
-        if self._update_thread and self._update_thread.is_alive():
+        # Nếu lượt kiểm tra cập nhật trước chưa xong, không tạo lượt mới
+        if self._update_task is not None and not self._update_task.done:
             return
 
-        # API endpoint để kiểm tra phiên bản mới nhất
-        endpoint = API_SERVER.rstrip("/") + "/update/" + APP_NAME_SYSTEM + "/latest-version"
         generation = self._login_generation
+        self._update_task = self.ui.tasks.submit(
+            self.update_service.fetch_latest,
+            on_success=lambda info: self._on_update_info(generation, info),
+            on_error=lambda _error: None,       # Lỗi mạng đã được ghi log, không làm phiền người dùng
+            name="UpdateCheck",
+        )
 
-        # Tạo luồng riêng để gọi API và nhận thông tin cập nhật, tránh treo giao diện
-        self._update_thread = threading.Thread(
-            target=self.get_information_from_server_in_thread,
-            args=(endpoint, generation), daemon=True, name="UpdateCheck")
-
-        self._update_thread.start()
-
-    def get_information_from_server_in_thread(self, endpoint, generation):
-        """
-        Worker chỉ gửi kết quả qua queue, không gọi Tk/after/messagebox.
-        """
-        try:
-            with requests.get(endpoint, timeout=(5, 10)) as response:
-                if response.status_code == 204:
-                    return
-
-                response.raise_for_status()
-                info = response.json()
-                if not isinstance(info, dict):
-                    raise ValueError("Thông tin cập nhật không phải JSON object")
-
-            if not self._stop_event.is_set():
-                self._ui_queue.put(("update", (generation, info)))
-        except Exception: # pylint: disable=broad-exception-caught
-            logger.exception("Không thể kiểm tra cập nhật")
+    def _on_update_info(self, generation, info):
+        """Nhận thông tin phiên bản từ luồng nền; bỏ qua nếu người dùng đã đăng xuất/đổi tài khoản."""
+        if info and generation == self._login_generation:
+            self.check_for_updates(info)
 
     def check_for_updates(self, version_info=None):
         """
         Kiểm tra và xử lý cập nhật phần mềm.
         """
-        if self._closing or self.permission is None:
+        if self._closing or self.permission is None or not version_info:
             return
 
-        if version_info is None:
-            try:
-                version_info = self.data_update_queue.get_nowait()
-            except queue.Empty:
-                return
-
         try:
-            newer = version.parse(version_info["latest_version"]) > version.parse(CURRENT_VERSION)
-        except (KeyError, TypeError, version.InvalidVersion):
+            newer = self.update_service.is_newer(version_info)
+        except ValueError:
             logger.warning("Dữ liệu phiên bản không hợp lệ")
             return
 
@@ -436,20 +422,11 @@ class App(ctk.CTk):
         """
         Mở trình cập nhật phần mềm.
         """
-        # APP_UPDATER có thể là đường dẫn tuyệt đối do bộ cài cung cấp.
-        # Bản frozen thường dùng sys.executable; launcher tùy biến phải truyền
-        # đường dẫn cài đặt thực tế, không dùng thư mục giải nén tạm.
-        base = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
-        updater = Path(APP_UPDATER)
-        if not updater.is_absolute():
-            updater = base / updater
-
+        # APP_UPDATER có thể là đường dẫn tuyệt đối do bộ cài cung cấp; nếu là tên tệp thì
+        # được tìm trong thư mục cài đặt thực tế (cạnh tệp exe), không dùng thư mục giải nén tạm.
         try:
-            if not updater.is_file():
-                raise FileNotFoundError(str(updater))
-
             # Updater phải chờ app hiện tại thoát trước khi thay file/mở app mới.
-            subprocess.Popen([str(updater)], cwd=str(updater.parent))
+            launch_updater(APP_UPDATER)
         except OSError:
             logger.exception("Không thể mở updater")
             messagebox.showerror("Cập nhật", "Không thể mở updater. Ứng dụng tiếp tục hoạt động.", parent=self)
@@ -457,6 +434,9 @@ class App(ctk.CTk):
 
         self.on_closing(force_close=True)
 
+    # ------------------------------------------------------------------
+    # Điều hướng
+    # ------------------------------------------------------------------
     def _user_can_access(self, nav_name: str) -> bool:
         """
         Lấy ra quyền hạn của người dùng với navigation hiện tại
@@ -468,27 +448,28 @@ class App(ctk.CTk):
 
     def _ensure_frame(self, nav_name: str):
         """
-        Khởi tạo frame nếu chưa có (lazy).  
+        Khởi tạo frame nếu chưa có (lazy).
         Chỉ hiển thị khi người dùng click vào nó, còn chưa click thì chưa khởi tạo
         """
-        # Nếu không tồn tại navigation yêu cầu thì không cần tạo
         if nav_name in self.frames:
             return
-
-        item = self.nav_items[nav_name]
-        if item.frame_class is None:
-            # Nếu chưa có UI cho mục này, tạo placeholder nhẹ để tránh lỗi
-            placeholder = ctk.CTkFrame(self)
-            label = ctk.CTkLabel(placeholder, text=f"{nav_name} đang được phát triển…")
-            label.pack(expand=True, fill="both", padx=16, pady=16)
-            self.frames[nav_name] = placeholder
-        else:
-            self.frames[nav_name] = item.frame_class(parent=self, database_service=self.database_service)  # DatabasePage(parent=self, database_service=self.database_service), v.v
+        # Mọi frame nhận (parent, database_service); frame nào khai báo thêm `app_context` thì được truyền self.context
+        self.frames[nav_name] = create_page(
+            self.nav_items[nav_name], self, self.database_service, self.context)
 
     def _update_nav_button_colors(self, active: str):
         """Tô màu nút đang chọn, các nút khác trong suốt."""
-        for name, btn in self.nav_buttons.items():
-            btn.configure(fg_color=("gray75", "gray25") if name == active else "transparent")
+        self.navigation_frame.set_active(active)
+
+    @staticmethod
+    def _call_page_hook(frame, hook_name: str):
+        """Gọi on_show/on_hide của trang nếu trang có khai báo; lỗi trong hook không làm hỏng điều hướng."""
+        hook = getattr(frame, hook_name, None)
+        if callable(hook):
+            try:
+                hook()
+            except Exception: # pylint: disable=broad-except
+                logger.exception("Lỗi %s của trang %s", hook_name, type(frame).__name__)
 
     def show_nav(self, nav_name: str):
         """Handler duy nhất khi bấm bất kỳ nút nav nào."""
@@ -497,18 +478,34 @@ class App(ctk.CTk):
             logger.warning("Người dùng không có quyền truy cập vào %s", nav_name)
             return self.denied_function()
 
+        # Đang ở đúng trang này rồi thì không cần vẽ lại
+        if nav_name == self.active_nav and nav_name in self.frames:
+            return None
+
+        # Đảm bảo frame đã tồn tại. Tạo trang lỗi thì giữ nguyên trang đang xem.
+        try:
+            self._ensure_frame(nav_name)
+        except Exception: # pylint: disable=broad-except
+            logger.exception("Không tạo được trang %s", nav_name)
+            messagebox.showerror("Lỗi", f"Không mở được trang \"{nav_name}\".\nXem tệp log để biết chi tiết.", parent=self)
+            return None
+
         # Ẩn frame cũ nếu có
-        if self.active_nav and self.active_nav in self.frames:
-            self.frames[self.active_nav].grid_forget()
+        previous = self.frames.get(self.active_nav) if self.active_nav else None
+        if previous is not None:
+            previous.grid_forget()
+            self._call_page_hook(previous, "on_hide")
 
-        # Đảm bảo frame đã tồn tại
-        self._ensure_frame(nav_name)
-
-        # Hiển thị frame
-        self.frames[nav_name].grid(row=0, column=1, sticky="nsew")
+        # Hiển thị frame. Nếu vừa đổi màn hình (DPI) mà trang này còn đang chờ co giãn ở nền thì
+        # hoàn tất ngay để trang không hiện lên với tỉ lệ cũ.
+        flush_pending_scaling(self)
+        frame = self.frames[nav_name]
+        frame.grid(row=0, column=1, sticky="nsew")
         self.active_nav = nav_name
         self._update_nav_button_colors(nav_name)
+        self._call_page_hook(frame, "on_show")
         logger.info("Người dùng đã truy cập vào %s", nav_name)
+        return None
 
     def denied_function(self):
         """
@@ -516,6 +513,9 @@ class App(ctk.CTk):
         """
         messagebox.showwarning("Từ chối truy cập", "Bạn không có quyền truy cập vào chức năng này!", parent=self)
 
+    # ------------------------------------------------------------------
+    # Đóng ứng dụng
+    # ------------------------------------------------------------------
     def on_closing(self, force_close=False):
         """
         Đóng ứng dụng, hỏi xác nhận nếu không phải force_close.
@@ -539,20 +539,126 @@ class App(ctk.CTk):
         self.permission = None
         self.current_auth = None
         self.current_session_token = None
-        self._stop_event.set()
 
-        if self._poll_id is not None:
-            try:
-                self.after_cancel(self._poll_id)
-            except TclError:
-                pass
-            self._poll_id = None
         self._clear_session_frames()
         self._destroy_login_window()
-        self._stop_tray_icon()
+        dialog, self._database_dialog = self._database_dialog, None
+        if dialog is not None:
+            try:
+                dialog.destroy()
+            except TclError:
+                pass
+        # Dừng bộ lập lịch: chờ tối đa 2 giây cho công việc đang chạy dở
+        try:
+            self.scheduler.shutdown(wait=True, timeout=2.0)
+        except Exception: # pylint: disable=broad-except
+            logger.exception("Lỗi khi dừng bộ lập lịch")
+        self.tray.stop()
+        self.ui.stop()
         logger.info("Kết thúc chương trình %s", APP_NAME_SYSTEM)
         super().destroy()
 
+    # ------------------------------------------------------------------
+    # Cấu hình kết nối cơ sở dữ liệu (thông số chỉ lưu trên máy, không nằm trong mã nguồn)
+    # ------------------------------------------------------------------
+    def open_database_setup(self):
+        """
+        Mở hộp thoại "Cấu hình kết nối cơ sở dữ liệu".
+        Được gọi khi máy chưa có cấu hình hợp lệ (lần chạy đầu tiên) hoặc khi người dùng bấm liên kết
+        cấu hình trên màn hình đăng nhập. Chỉ dùng khi CHƯA đăng nhập.
+        """
+        if self._closing or self.permission is not None:
+            return
+        if self._database_dialog is not None:
+            try:
+                self._database_dialog.lift()
+                self._database_dialog.focus_force()
+            except TclError:
+                pass
+            return
+
+        # Đóng màn hình đăng nhập (nếu đang mở) để không có hai cửa sổ cùng chờ nhập liệu
+        self._login_generation += 1
+        self._login_pending = False
+        self._destroy_login_window()
+
+        problem = self._database_problem
+        if configuration_locked():
+            # Cấu hình nhúng trong exe / cấu hình chung của máy đã KHÓA (--lock): người dùng không sửa
+            # được (tệp của họ bị bỏ qua), nên báo lỗi để liên hệ quản trị viên thay vì mở hộp thoại.
+            messagebox.showerror(
+                "Cấu hình kết nối",
+                "Kết nối cơ sở dữ liệu do quản trị viên thiết lập sẵn trong phần mềm"
+                + (f" và hiện chưa dùng được:\n{problem}" if problem else ".")
+                + "\n\nHãy liên hệ quản trị viên.", parent=self)
+            self._on_database_setup_cancelled()
+            return
+        if isinstance(problem, DatabaseNotConfiguredError):
+            message = ("Máy này chưa được cấu hình kết nối cơ sở dữ liệu. Hãy nhập thông số do quản trị "
+                       "viên cung cấp (chỉ cần làm một lần).")
+        elif problem is not None:
+            message = f"Cấu hình kết nối hiện tại chưa dùng được: {problem}"
+        else:
+            message = ""
+        try:
+            self._database_dialog = DatabaseSetupDialog(
+                self,
+                settings=self._database_settings,
+                message=message,
+                on_saved=self._on_database_configured,
+                on_cancel=self._on_database_setup_cancelled,
+            )
+        except Exception: # pylint: disable=broad-except
+            logger.exception("Không mở được hộp thoại cấu hình kết nối cơ sở dữ liệu")
+            self._database_dialog = None
+            self._on_database_setup_cancelled()
+
+    def _on_database_configured(self, settings: DatabaseSettings):
+        """Người dùng đã lưu thông số kết nối mới: tạo lại dịch vụ CSDL rồi mở màn hình đăng nhập."""
+        self._database_dialog = None
+        if self._closing:
+            return
+        try:
+            database = MyDatabase.from_settings(settings)
+        except Exception as exc: # pylint: disable=broad-except
+            logger.exception("Không khởi tạo được dịch vụ cơ sở dữ liệu từ thông số vừa lưu")
+            messagebox.showerror("Cấu hình kết nối", f"Không dùng được thông số vừa lưu:\n{exc}", parent=self)
+            self._database_settings = settings
+            self._database_problem = DatabaseConfigError(str(exc))
+            self.open_database_setup()
+            return
+        self._apply_database(database, settings)
+        logger.info("Đã áp dụng cấu hình kết nối cơ sở dữ liệu mới (máy chủ %s)", settings.server)
+        # Cấu hình vừa đổi: cho phép thử tự đăng nhập lại bằng phiên đã ghi nhớ
+        self._allow_auto_login = True
+        self.open_window_login()
+
+    def _on_database_setup_cancelled(self):
+        """Đóng hộp thoại cấu hình mà không lưu: chưa có CSDL thì không thể dùng tiếp chương trình."""
+        self._database_dialog = None
+        if self._closing:
+            return
+        if self.database_service is None:
+            self.on_closing(force_close=True)
+        else:
+            self.open_window_login()
+
+    def _apply_database(self, database, settings: DatabaseSettings):
+        """Đổi dịch vụ CSDL dùng chung ở mọi nơi đang giữ tham chiếu tới nó."""
+        self.database_service = database
+        self._database_settings = settings
+        self._database_problem = None
+        self.auth_adapter = DatabaseAuthAdapter(database)
+        self.context.database = database
+
+    def _request_database_setup(self, generation):
+        """Liên kết "Cấu hình kết nối CSDL" trên màn hình đăng nhập (bỏ qua nếu thuộc lượt đăng nhập cũ)."""
+        if generation == self._login_generation and self._login_pending:
+            self.open_database_setup()
+
+    # ------------------------------------------------------------------
+    # Đăng nhập
+    # ------------------------------------------------------------------
     def _destroy_login_window(self):
         """
         Đóng cửa sổ đăng nhập nếu đang mở, và đặt self._login_window = None.
@@ -571,26 +677,39 @@ class App(ctk.CTk):
         """
         if self._closing:
             return
+        if self.database_service is None:
+            # Chưa có kết nối CSDL thì chưa thể đăng nhập: quay về bước cấu hình
+            self.open_database_setup()
+            return
         if self._login_pending:
             if self._login_window is not None:
-                self._login_window.deiconify()
-                self._login_window.lift()
+                try:
+                    self._login_window.deiconify()
+                    self._login_window.lift()
+                    self._login_window.focus_force()
+                except TclError:
+                    pass
             return
 
         self._login_generation += 1
         generation = self._login_generation
         self._login_pending = True
 
-        # Callback chỉ đưa vào queue: an toàn cả khi LoginWindow gọi từ worker.
+        # Callback chỉ đưa việc vào hàng đợi giao diện: an toàn cả khi LoginWindow gọi từ worker.
         try:
             self._login_window = LoginWindow(
                 self,
-                lambda permission: self._ui_queue.put(("login", (generation, permission))),
-                lambda: self._ui_queue.put(("login_close", generation)),
+                lambda auth: self.ui.post(self._on_login_result, generation, auth),
+                lambda: self.ui.post(self._on_login_closed, generation),
                 software_name=APP_NAME_SYSTEM,
                 auto_login=self._allow_auto_login,
                 session_store=self.session_store,
-                database_service=self.database_service
+                database_service=self.database_service,
+                # Ẩn liên kết "⚙ Cấu hình kết nối CSDL" khi quản trị viên đã khóa cấu hình chung của máy
+                on_configure_database=(
+                    (lambda: self.ui.post(self._request_database_setup, generation))
+                    if ALLOW_DATABASE_SETUP_FROM_LOGIN
+                    and not configuration_locked() else None),
             )
             # LoginWindow có thể đã khởi tạo store khi main chưa khởi tạo được.
             self.session_store = self._login_window.store
@@ -599,55 +718,15 @@ class App(ctk.CTk):
             self._login_pending = False
             raise
 
-    def _poll_ui_queue(self):
-        """
-        Đọc các sự kiện từ self._ui_queue và xử lý chúng.
-        """
-        self._poll_id = None
-        if self._closing:
-            return
+    def _on_login_result(self, generation, auth):
+        """Kết quả đăng nhập từ LoginWindow; bỏ qua nếu thuộc một lượt đăng nhập cũ."""
+        if generation == self._login_generation and self._login_pending:
+            self.login_success(auth)
 
-        for _ in range(100):
-            try:
-                action, payload = self._ui_queue.get_nowait()
-            except queue.Empty:
-                break
-
-            try:
-                if action == "login":
-                    generation, permission = payload
-                    if generation == self._login_generation and self._login_pending:
-                        self.login_success(permission)
-                elif action == "login_close":
-                    if payload == self._login_generation and self._login_pending:
-                        self.close_login_window()
-                elif action == "restore":
-                    self.restore_window()
-                elif action == "hide":
-                    self.hide_window()
-                elif action == "quit":
-                    self.on_closing(force_close=True)
-                elif action == "update":
-                    generation, info = payload
-                    if generation == self._login_generation:
-                        self.check_for_updates(info)
-                elif action == "logout_revoke":
-                    if not payload:
-                        parent = self._login_window if self._login_window is not None else self
-                        messagebox.showwarning("Đăng xuất",
-                            "Đã xóa phiên trên máy này nhưng chưa xác nhận thu hồi phiên trên server. "
-                            "Vui lòng kiểm tra kết nối hoặc liên hệ quản trị viên.", parent=parent)
-                elif action == "tray_failed":
-                    self.restore_window()
-                    messagebox.showwarning("Khay hệ thống", "Không thể chạy biểu tượng khay. Cửa sổ được giữ mở.", parent=self)
-            except Exception: # pylint: disable=broad-exception-caught
-                logger.exception("Lỗi xử lý sự kiện UI: %s", action)
-
-            if self._closing:
-                return
-
-        # Gọi lại hàm này sau 50ms
-        self._poll_id = self.after(50, self._poll_ui_queue)
+    def _on_login_closed(self, generation):
+        """Người dùng đóng cửa sổ đăng nhập khi chưa đăng nhập."""
+        if generation == self._login_generation and self._login_pending:
+            self.close_login_window()
 
     def login_success(self, auth):
         """
@@ -678,14 +757,7 @@ class App(ctk.CTk):
         self.get_information_from_server()
 
         # Ẩn/hiện nút theo quyền
-        first_allowed: Optional[str] = None
-        for name, btn in self.nav_buttons.items():
-            if self._user_can_access(name):
-                btn.grid()  # đảm bảo hiển thị (phòng khi đã ẩn trước)
-                if first_allowed is None:
-                    first_allowed = name
-            else:
-                btn.grid_remove()  # ẩn nút không đủ quyền
+        first_allowed = self.navigation_frame.apply_permissions(self._user_can_access)
 
         # Mặc định mở tab đầu tiên mà người dùng được vào
         if first_allowed:
@@ -701,11 +773,26 @@ class App(ctk.CTk):
         """
         self.on_closing(force_close=True)
 
+    # ------------------------------------------------------------------
+    # Ẩn/hiện cửa sổ và khay hệ thống
+    # ------------------------------------------------------------------
     def on_quit(self):
         """
         Gọi khi người dùng chọn "Đóng chương trình" từ tray icon.
         """
-        self._ui_queue.put(("quit", None))
+        self.ui.post(self.on_closing, True)
+
+    def _on_close_button(self):
+        """
+        Người dùng bấm nút X của cửa sổ chính.
+        - CLOSE_BUTTON_ACTION = "tray": thu xuống khay hệ thống; chương trình VẪN CHẠY NỀN để thực hiện
+          các tác vụ đã lập lịch (vẫn thấy tiến trình trong Task Manager - đây là chủ ý).
+        - CLOSE_BUTTON_ACTION = "exit": hỏi xác nhận rồi thoát hẳn.
+        """
+        if CLOSE_BUTTON_ACTION == "exit":
+            self.on_closing()
+        else:
+            self.hide_window()
 
     def hide_window(self):
         """
@@ -717,14 +804,22 @@ class App(ctk.CTk):
             self.open_window_login()
             return
         # Không ẩn app khi chưa có icon để mở lại.
-        if not self._tray_ready.is_set():
+        if not self.tray.ready:
             self.create_tray_icon()
             return
         self.withdraw()
+        # Lần đầu thu xuống khay trong phiên: nhắc rằng chương trình vẫn đang chạy và cách thoát hẳn
+        if not self._tray_hint_shown:
+            self._tray_hint_shown = True
+            self.tray.notify(
+                f"{APP_NAME_SYSTEM} vẫn đang chạy ở khay hệ thống để thực hiện các tác vụ đã lập lịch. "
+                "Muốn thoát hẳn: bấm chuột phải vào biểu tượng rồi chọn \"Đóng chương trình\".",
+                APP_NAME_SYSTEM)
 
     def restore_window(self):
         """
-        Khôi phục cửa sổ chính, nếu chưa có tray icon thì tạo tray icon trước.
+        Khôi phục cửa sổ chính (từ khay hệ thống, hoặc khi người dùng mở chương trình lần thứ hai).
+        Chưa đăng nhập thì đưa cửa sổ đăng nhập lên trước.
         """
         if self._closing:
             return
@@ -733,113 +828,121 @@ class App(ctk.CTk):
             return
         self.deiconify()
         self.lift()
+        try:
+            self.focus_force()
+        except TclError:
+            pass
 
     def quit_app_from_tray_icon(self):
         """
         Gọi khi người dùng chọn "Đóng chương trình" từ tray icon.
         """
-        self._ui_queue.put(("quit", None))
-
-    def icon_thread(self, icon):
-        """Dùng tham chiếu icon cố định; chỉ dành cho backend Windows."""
-        def setup(ready_icon):
-            with self._tray_lock:
-                if not self._stop_event.is_set():
-                    ready_icon.visible = True
-                    self._tray_ready.set()
-                    return
-            # stop có thể được yêu cầu trước khi run sẵn sàng.
-            ready_icon.stop()
-        try:
-            icon.run(setup=setup)
-        except Exception: # pylint: disable=broad-except
-            logger.exception("Tray icon gặp lỗi")
-        finally:
-            self._tray_ready.clear()
-            if not self._stop_event.is_set():
-                self._ui_queue.put(("tray_failed", None))
+        self.on_quit()
 
     def create_tray_icon(self):
         """Gọi nhiều lần vẫn chỉ có một icon/thread hoạt động."""
         if self._closing:
             return
-        if self._tray_thread is not None and self._tray_thread.is_alive():
+        self.tray.start()
+
+    def _on_tray_failed(self):
+        """Không chạy được biểu tượng khay: giữ cửa sổ mở để người dùng không mất chương trình."""
+        if self._closing:
             return
-        try:
-            with Image.open(resource_path(IMAGE["ICO_IMG"])) as source:
-                icon_image = source.copy()
+        self.restore_window()
+        messagebox.showwarning("Khay hệ thống", "Không thể chạy biểu tượng khay. Cửa sổ được giữ mở.", parent=self)
 
-            icon = pystray.Icon(
-                "Quan", icon_image, APP_NAME_SYSTEM,
-                menu=pystray.Menu(
-                    MenuItem("Khôi phục", lambda icon, item: self._ui_queue.put(("restore", None)), default=True),
-                    MenuItem("Ẩn", lambda icon, item: self._ui_queue.put(("hide", None))),
-                    MenuItem("Đóng chương trình", lambda icon, item: self._ui_queue.put(("quit", None)))))
-            self.tray_icon = icon
 
-            # Luồng tạo icon tray
-            self._tray_thread = threading.Thread(target=self.icon_thread,
-                args=(icon,), daemon=True, name="SystemTray")
-            self._tray_thread.start()
+def _install_exception_hooks():
+    """Ghi vào log mọi lỗi chưa được bắt ở luồng chính và các luồng nền."""
+    def log_unhandled(exc_type, exc_value, exc_traceback):
+        logger.critical("Lỗi chưa được xử lý", exc_info=(exc_type, exc_value, exc_traceback))
 
-        except Exception: # pylint: disable=broad-except
-            logger.exception("Không tạo được tray icon")
-            self.tray_icon = None
-            self._ui_queue.put(("tray_failed", None))
+    def log_thread_error(args):
+        if args.exc_type is SystemExit:
+            return
+        thread_name = args.thread.name if args.thread is not None else "?"
+        logger.error("Lỗi chưa được xử lý trong luồng %s", thread_name,
+                     exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
 
-    def _stop_tray_icon(self):
-        """
-        Dừng tray icon và thread liên quan.
-        """
-        with self._tray_lock:
-            icon = self.tray_icon
-            ready = self._tray_ready.is_set()
-        if icon is not None and ready:
-            try:
-                icon.stop()
-            except Exception: # pylint: disable=broad-except
-                logger.exception("Không dừng được tray icon")
+    sys.excepthook = log_unhandled
+    threading.excepthook = log_thread_error
 
-        # Nếu chưa ready, setup() sẽ nhận stop_event và tự dừng.
-        thread = self._tray_thread
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=2)
-            if thread.is_alive():
-                logger.warning("Tray thread chưa kết thúc trong 2 giây")
-        self._tray_ready.clear()
-        self.tray_icon = None
+
+def _show_fatal_error(message: str):
+    """Báo lỗi nghiêm trọng lúc khởi động (khi chưa có cửa sổ chính)."""
+    try:
+        root = tkinter.Tk()
+        root.withdraw()
+        messagebox.showerror(APP_NAME_SYSTEM, message, parent=root)
+        root.destroy()
+    except Exception: # pylint: disable=broad-except
+        logger.exception("Không hiển thị được hộp thoại báo lỗi khởi động")
+
 
 def run_app():
     """
     Kiểm tra xem ứng dụng đã chạy chưa, nếu đã chạy thì không mở lại.
     Nếu chưa chạy thì mở ứng dụng.
     """
-    # Giữ tên này cố định giữa các lần mở ứng dụng. Nó giống như ID, nếu mở 1 ID 2 lần là bị chặn
-    mutex_name = r"Local\Quan.SingleInstance"
     try:
-        with single_instance(mutex_name):
+        # APP_MUTEX_NAME giống như ID của ứng dụng, nếu mở 1 ID 2 lần là bị chặn
+        with single_instance(APP_MUTEX_NAME):
             # Chỉ cấu hình logging khi chắc chắn đây là phiên duy nhất.
             # Đổi thành logging.DEBUG khi cần xem log chi tiết.
             setup_logging(logging.INFO)
-            if UPDATE_CONFIG_ERROR is not None:
-                logger.error("Cấu hình cập nhật không hợp lệ; bỏ qua kiểm tra cập nhật",
-                             exc_info=UPDATE_CONFIG_ERROR)
-            app = App()
+            _install_exception_hooks()
+
+            # Thông số kết nối CSDL không nằm trong mã nguồn. Thứ tự nạp (services/db_config.py):
+            #   biến môi trường/.env  >  tệp của máy trong %APPDATA%  >  tệp mặc định đi kèm chương trình
+            # Chưa có cấu hình hợp lệ (lần chạy đầu tiên, đổi máy, mật khẩu không giải mã được...) thì
+            # ứng dụng mở hộp thoại "Cấu hình kết nối cơ sở dữ liệu" thay cho màn hình đăng nhập.
+            database_settings, database_problem = DatabaseSettings.load_draft()
+            database_service = None
+            if database_problem is None:
+                try:
+                    database_service = MyDatabase.from_settings(database_settings)
+                except Exception as exc: # pylint: disable=broad-except
+                    # Lỗi không sửa được bằng hộp thoại cấu hình (ví dụ máy chưa cài ODBC Driver)
+                    logger.exception("Không khởi tạo được dịch vụ cơ sở dữ liệu")
+                    _show_fatal_error(
+                        "Không thể khởi động phần mềm.\n"
+                        f"{exc}\n\n"
+                        "Hãy kiểm tra ODBC Driver for SQL Server và cấu hình kết nối cơ sở dữ liệu.")
+                    return 1
+            else:
+                logger.warning("Chưa có cấu hình kết nối cơ sở dữ liệu dùng được: %s", database_problem)
+
+            app = App(database_service, database_settings=database_settings,
+                      database_problem=database_problem)
+            # Lắng nghe yêu cầu "hiện cửa sổ" từ lần mở chương trình thứ hai
+            activation = ActivationSignal(ACTIVATION_SIGNAL_NAME)
+            activation.listen(lambda: app.ui.post(app.restore_window))
             try:
                 app.mainloop()
             finally:
+                activation.close()
                 app.destroy()
     except AlreadyRunningError as exc:
-        print(exc)
+        # Phiên khác đang chạy (thường đang ẩn dưới khay hệ thống): yêu cầu nó hiện cửa sổ lên
+        if not ActivationSignal.notify(ACTIVATION_SIGNAL_NAME):
+            print(exc)
         return 0
+    return 0
 
 # Ví dụ chạy thử:
 if __name__ == "__main__":
     multiprocessing.freeze_support()
+    # Lệnh quản trị cấu hình kết nối dùng chung cho cả máy (không mở giao diện), ví dụ:
+    #   DucQuanApp.exe --provision-db D:\db_provision.json --lock      (cần Run as administrator)
+    #   DucQuanApp.exe --show-machine-db  |  DucQuanApp.exe --remove-machine-db
+    # Xem services/db_machine_config.py.
+    if db_machine_config.wants_cli(sys.argv[1:]):
+        # redirect_std=False: kết quả phải hiện trên cửa sổ dòng lệnh, không chỉ trong tệp log
+        setup_logging(logging.INFO, redirect_std=False)
+        sys.exit(db_machine_config.run_cli(sys.argv[1:]))
     # Tắt hỗ trợ HIGH DPI của customtkinter, tuy nhiên nếu kích thước màn hình lớn hơn 100% khiến giao diện bị mờ
     # chức năng này tự động bật, và có thể làm co giãn kích thước theo độ phân giải màn hình, cũng gây ra lỗi chữ bé hơn trong các treeview được đặt vào frame
     # ctk.deactivate_automatic_dpi_awareness()
     # Kiểm tra xem ứng dụng đã chạy chưa, nếu đã chạy thì không mở lại
-    run_app()
-    # Khởi động phần mềm mà không cần kiểm tra lại
-    # app = App()
+    sys.exit(run_app())
