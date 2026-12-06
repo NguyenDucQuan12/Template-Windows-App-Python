@@ -42,7 +42,12 @@ src/config/login_information.json
 *.pfx
 *.bak
 
-
+# Thư mục tạm
+sonla_window.py
+power_factories.json
+excel_report.py
+factory_repository.py
+power_service.py
 # Nếu tệp tin đã đẩy lên git rồi thì dùng câu lệnh sau xóa nó khỏi cache trước khi thêm nó vào gitignore :
 
 # Cách 1 (xóa tệp tin cụ thể): git rm --cached filename.ext
