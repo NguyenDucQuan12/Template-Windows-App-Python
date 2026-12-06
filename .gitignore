@@ -16,7 +16,27 @@ output/
 # Tệp cấu hình đăng nhập bằng google và facebook
 assets/config/google_client_secret.json
 assets/config/facebook_app_secret.json
+
+# Tệp chứa giá trị thật theo từng máy (tài khoản CSDL, mật khẩu mail...). Mẫu để lại là .env.example
 .env
+.env.*
+!.env.example
+
+# Cấu hình RIÊNG CỦA TỪNG MÁY. Chương trình ghi các tệp này vào %APPDATA%\DucQuan\data chứ không ghi
+# vào thư mục dự án; các dòng dưới chỉ để phòng khi ai đó tự tạo chúng trong thư mục data.
+# (Thư mục data được đóng gói nguyên vào exe, nên cũng KHÔNG để mật khẩu trong bất kỳ tệp nào ở đó.)
+data/database.json
+data/email.json
+data/scheduled_tasks.json
+data/backup/scheduler.json
+app_config.json
+src/config/login_information.json
+
+# Khóa, chứng chỉ và tệp kết xuất dễ chứa thông tin nhạy cảm
+*.pem
+*.key
+*.pfx
+*.bak
 
 
 # Nếu tệp tin đã đẩy lên git rồi thì dùng câu lệnh sau xóa nó khỏi cache trước khi thêm nó vào gitignore :
