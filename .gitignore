@@ -54,3 +54,6 @@ power_service.py
 # Cách 2 (xóa folder): git rm -r --cached foldername/
 
 # Sau đó sửa lại gitignore và đẩy lên github
+# Claude Code: cài đặt quyền và ghi chú riêng của từng máy (không đưa lên git)
+.claude/settings.local.json
+CLAUDE.local.md
