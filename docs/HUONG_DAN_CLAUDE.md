@@ -68,14 +68,15 @@ Mỗi lần cập nhật skill bằng Claude app sau này cũng làm đúng 3 l�
 1. **Yêu cầu**: VS Code 1.94.0 trở lên, gói Claude trả phí (Pro, Max, Ultra, Team hoặc Enterprise)
    hoặc tài khoản Claude Console. Máy cần có `git` và Python (đã có khi làm việc với mẫu).
 2. **Cài extension**: VS Code → Extensions (`Ctrl+Shift+X`) → tìm **Claude Code** (nhà phát hành Anthropic) → Install.
+3. **Đăng nhập**: chọn **Claude.ai subscription** (dùng gói Claude của bạn), hoàn tất trong trình duyệt.
    Extension đã có sẵn Claude Code bên trong, không cần cài thêm.
-3. **Mở đúng thư mục**: `File > Open Folder...` chọn **thư mục gốc** của repo (ví dụ
+4. **Mở đúng thư mục**: `File > Open Folder...` chọn **thư mục gốc** của repo (ví dụ
    `D:\8. Project\Template-Windows-App-Python` hoặc thư mục app). Claude Code nạp skill trong `.claude/skills/`
    và `CLAUDE.md` tính từ thư mục bắt đầu phiên lên tới gốc repo, nên mở đúng gốc là quan trọng nhất.
-4. **Mở khung chat**: mở một tệp bất kỳ rồi bấm biểu tượng Claude (hình ngôi sao màu cam) ở góc trên bên phải
+5. **Mở khung chat**: mở một tệp bất kỳ rồi bấm biểu tượng Claude (hình ngôi sao màu cam) ở góc trên bên phải
    trình soạn thảo; hoặc bấm **Claude Code** ở thanh trạng thái; hoặc `Ctrl+Shift+P` → **Claude Code: Open in New Tab**.
    Lần đầu có thể chạy `Ctrl+Shift+P` → **Claude Code: Open Walkthrough** để xem hướng dẫn trong VS Code.
-5. **Đăng nhập**: chọn **Claude.ai subscription** (dùng gói Claude của bạn), hoàn tất trong trình duyệt.
+
 
 ### 2.2 Kiểm tra skill và CLAUDE.md đã được nạp
 
@@ -88,12 +89,15 @@ Mỗi lần cập nhật skill bằng Claude app sau này cũng làm đúng 3 l�
 
 1. **Bật chạy code**: gói cá nhân vào **Settings > Capabilities**, bật **Code execution and file creation**
    (giao diện mới gọi là **Create and edit files**). Gói Team/Enterprise: chủ tổ chức bật Skills trong cài đặt tổ chức.
-2. **Tạo tệp zip của skill** (PowerShell, trong thư mục mẫu):
+2. **Tạo tệp zip của skill** (PowerShell, trong thư mục mẫu) bằng `tar` có sẵn trong Windows 10/11:
    ```powershell
-   Compress-Archive -Path .claude\skills\python-windows-app-template `
-                    -DestinationPath "$env:USERPROFILE\Desktop\python-windows-app-template.zip" -Force
+   Remove-Item "$env:USERPROFILE\Desktop\python-windows-app-template.zip" -ErrorAction SilentlyContinue
+   tar -a -c -f "$env:USERPROFILE\Desktop\python-windows-app-template.zip" -C .claude\skills python-windows-app-template
+   tar -t -f "$env:USERPROFILE\Desktop\python-windows-app-template.zip"    # kiểm tra: đường dẫn dùng dấu /
    ```
    Zip phải chứa **thư mục** skill ở cấp ngoài cùng (lệnh trên đã đúng như vậy).
+   **Không dùng `Compress-Archive`** của Windows PowerShell 5.1: nó ghi đường dẫn bằng dấu `\` nên Claude app báo
+   *"Zip file contains path with invalid characters"*.
 3. **Tải lên**: bấm **Plugins** ở thanh bên (hoặc vào claude.ai/plugins) → **Add** → **Upload plugin** → chọn tệp zip.
    Nếu thanh bên vẫn là **Customize**: **Customize > Skills** → **+** → **+ Create skill** → **Upload a skill**.
    (Tên mục có thể thay đổi theo phiên bản ứng dụng.)
@@ -311,6 +315,7 @@ robocopy "D:\8. Project\Template-Windows-App-Python\.claude\skills\python-window
 | Claude không dùng skill, tự đọc nhiều tệp | Gọi rõ: `/python-windows-app-template <yêu cầu>`; kiểm tra đã mở đúng thư mục gốc repo |
 | Không thấy skill trong danh sách `/` | `/reload-skills`; kiểm tra đường dẫn `.claude/skills/python-windows-app-template/SKILL.md` |
 | Tải skill lên Claude app bị từ chối | Mô tả skill phải ≤ 200 ký tự; zip phải chứa thư mục skill ở cấp ngoài cùng |
+| *Zip file contains path with invalid characters* | Zip tạo bằng `Compress-Archive` (dấu `\` trong đường dẫn). Tạo lại bằng lệnh `tar` ở mục 2.3 |
 | `new_app.py` / `template_changes.py` báo lỗi git | Cài Git for Windows và kiểm tra `git --version`; không có mạng thì thêm `--source "<thư mục mẫu>"` |
 | `run_checks.py` báo lỗi test DPAPI/giao diện trong Claude app | Bình thường (máy chủ Linux). Chạy lại trong VS Code trên Windows |
 | `check_sql_conflicts.py` báo LỖI | Đổi tên bảng/ràng buộc/mã lỗi theo gợi ý; không sửa đối tượng của mẫu |
