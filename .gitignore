@@ -22,7 +22,7 @@ assets/config/facebook_app_secret.json
 .env.*
 !.env.example
 # Tệp nguồn của lệnh --provision-db (chứa mật khẩu dạng thường, chỉ quản trị viên giữ)
-# db_provision*.json
+db_provision*.json
 # Cấu hình CSDL đã mã hóa kèm khóa, sinh bởi services/db_embedded_config.py để nhúng vào exe
 src/core/_embedded_db.py
 
@@ -54,3 +54,5 @@ power_service.py
 # Cách 2 (xóa folder): git rm -r --cached foldername/
 
 # Sau đó sửa lại gitignore và đẩy lên github
+# Thư mục làm việc của Updater.exe (gói tải về, bản sao lưu, log cập nhật)
+.updates/
