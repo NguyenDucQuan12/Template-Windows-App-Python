@@ -10,13 +10,22 @@ các quy tắc dưới đây (đặc biệt: không đụng vào đối tượng
 | --- | --- |
 | Bảng | `dbo.Users`, `dbo.UserProfiles`, `dbo.AuthSessions`, `dbo.UserOTP`, `dbo.UserExternalLogin` |
 | Procedure | `dbo.usp_User_*` (Get, List, RegisterLocal, LoginExternal, UpdateProfile, Delete, LinkExternal, UnlinkExternal, Activate, Deactivate, SetStatus, ChangeEmail, GetLocalCredentials, RecordLocalLogin, SetPassword), `dbo.usp_UpdateLastLoginAt`, `dbo.usp_BackupDatabase` (trong `master`) |
-| Index | `UX_Users_Email`, `IX_AuthSession_UserActive`, `IX_AuthSession_Expiry`, `IX_AuthSession_Revoked`, `UX_ExternalLogin_Provider_ProviderUserId` |
+| Index | `IX_AuthSession_UserActive`, `IX_AuthSession_Expiry`, `IX_AuthSession_Revoked`; tên dành riêng (mẫu đã bỏ vì trùng UQ/PK, CSDL cũ có thể còn): `UX_Users_Email`, `UX_ExternalLogin_Provider_ProviderUserId` |
 | Ràng buộc | `PK_/FK_/UQ_/DF_/CK_` của các bảng trên (danh sách đầy đủ trong `scripts/check_sql_conflicts.py`) |
 | Mã lỗi THROW | 50001–50004 (backup), 51100–51118, 51300 – **dải 50000–51999 dành cho mẫu** |
 | Applock | `UserManagement.Write` |
-| Tài khoản SQL mẫu | `ducquan_user` (chỉ là ví dụ trong README) |
+| Tài khoản SQL mẫu | `ducquan_user` (chỉ là ví dụ trong `docs/database/`) |
+| Script gốc | `docs/database/NN_*.sql` – tạo các đối tượng trên; `check_sql_conflicts.py` đọc cả thư mục này |
 
 Cột liên kết người dùng: `UserId VARCHAR(16)` (khóa chính của `dbo.Users`).
+
+Hành vi cần biết của đối tượng có sẵn (đã sửa so với SQL gốc - `docs/database/README.md` mục 9):
+- `usp_User_LoginExternal`: `@AccountEmail` **ngừng dùng** (procedure bỏ qua; chỉ còn khai báo để exe cũ không
+  lỗi). Email tài khoản luôn lấy từ `@ProviderEmail` đã xác thực. Python (`PROCEDURES['external']`) không
+  truyền tham số này - đừng thêm lại. Người dùng mới → `CREATED_PENDING`, `IsActivate = 0`.
+- `usp_UpdateLastLoginAt`: chuẩn hóa email (trim + chữ thường; rỗng → không làm gì), chỉ cập nhật tài khoản
+  `IsActivate = 1`. Luồng đăng nhập mới dùng `usp_User_RecordLocalLogin`.
+- Tìm theo email dùng chỉ mục của ràng buộc `UQ_Users_Email`; tra liên kết ngoài dùng `PK_UserExternalLogin`.
 
 ## 2. Quy tắc đặt tên cho module mới
 
@@ -28,7 +37,7 @@ Tên module không được là `User`, `Auth`, `App` (của mẫu/hạ tầng).
 | Bảng | `dbo.<Module><Thực thể số nhiều>` | `dbo.InventoryItems`, `dbo.InventoryTransactions` |
 | Procedure | `dbo.usp_<Module>_<Hành động>` (bắt buộc schema `dbo` vì `_call` gọi `EXEC dbo.<tên>`) | `dbo.usp_Inventory_List` |
 | Ràng buộc | `PK_<Bảng>`, `FK_<Bảng>_<BảngTham chiếu>`, `UQ_<Bảng>_<Cột>`, `DF_<Bảng>_<Cột>`, `CK_<Bảng>_<Quy tắc>` | `DF_InventoryItems_CreatedAt` |
-| Index | `IX_<Bảng>_<Cột>`, `UX_` nếu unique | `IX_InventoryTransactions_ItemId` |
+| Index | `IX_<Bảng>_<Cột>`, `UX_` nếu unique. **Không** tạo index trùng cột với `PK_`/`UQ_` (ràng buộc đã tự có chỉ mục duy nhất) | `IX_InventoryTransactions_ItemId` |
 | Mã lỗi | Mỗi module một khối 100 mã liên tiếp từ **52000** (52000–52099, 52100–52199…). Xem khối đã dùng: `check_sql_conflicts.py` in ra theo module | `52000` = ITEM_NOT_FOUND |
 | Applock | `N'<Module>.Write'` | `N'Inventory.Write'` |
 | Tệp migration | `assets/sql/migrations/NNN_<module>_<mô tả>.sql`, NNN tăng dần, không sửa tệp đã chạy ở môi trường thật – thêm tệp mới | `010_inventory_tables.sql` |

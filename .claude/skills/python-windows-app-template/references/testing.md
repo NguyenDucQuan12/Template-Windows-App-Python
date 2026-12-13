@@ -99,6 +99,19 @@ if __name__ == "__main__":
 ```
 Kiểm tra đầu vào bằng helper của mẫu (`_text`, `_positive`…) ném `DatabaseError`/`ValueError` trước khi gọi CSDL.
 
+**Test cấu hình kết nối CSDL** (`DatabaseSettings.load/load_draft`, hộp thoại cấu hình, luồng lần chạy đầu
+của `App`): cấu hình nhúng (`src/core/_embedded_db.py`, tạo bằng `db_embedded_config --create [--lock]`) và
+cấu hình chung của máy (`%PROGRAMDATA%\<APP>\database.json`) được ưu tiên hơn tệp đi kèm, và khi bị **khóa**
+thì `App` bỏ qua hộp thoại. Máy lập trình có thể có các tệp này → test phải giả lập máy sạch:
+```python
+with mock.patch.object(db_config.db_embedded_config, "_embedded_module", lambda: None), \
+        mock.patch.object(db_config.db_machine_config, "machine_config_path",
+                          lambda: Path(folder, "machine", "database.json")):
+    settings, problem = DatabaseSettings.load_draft(environ={})
+```
+(Trong `tests/app_smoke_harness.py` chạy ở tiến trình riêng: gán thẳng hai hàm đó trước khi tạo `main.App`.)
+Truyền `config_path=` cho `load_draft` thì cấu hình nhúng đã tự bị bỏ qua.
+
 ## 4. Test tác vụ lập lịch
 
 ```python
@@ -157,4 +170,7 @@ hoặc chạy lại không lỗi), rồi chạy `--live-check` để mọi dòng
 - [ ] Trang "Lập lịch": tác vụ mới hiện ra, "Chạy ngay" cho kết quả đúng.
 - [ ] Đóng gói exe (`exe_config.json` đã sửa đường dẫn), chạy exe trên máy sạch: không lỗi thiếu ảnh/thư viện,
       log ghi vào `%APPDATA%\<APP_FOLDER_LOG>\log\`.
-- [ ] `git status` không có `.env`, `database.json`, `email.json`; thư mục `data/` chỉ có tệp mặc định.
+- [ ] `git status` không có `.env`, `database.json`, `email.json`, `update_app/keys/`; thư mục `data/` chỉ có tệp mặc định.
+- [ ] `<exe> --update-self-test` trả mã 0; `publish.py` không báo bí mật trong bản build.
+- [ ] Máy thử đã cài bản trước: phát hành bản mới → mở phần mềm ~5 phút → thoát hẳn → mở lại là bản mới
+      (log: "Cập nhật tự động: bật (phiên bản đang chạy ...)"). Chi tiết: `references/release.md`.
