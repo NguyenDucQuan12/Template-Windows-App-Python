@@ -137,8 +137,8 @@ class EnvironmentTests(unittest.TestCase):
                      "UNITTEST_ENV_USER_ONLY")
             try:
                 os.environ["UNITTEST_ENV_REAL"] = "tu-he-thong"
+                # core.env chỉ tìm .env ở app_dir() (cạnh chương trình) và user_data_dir()
                 with mock.patch.object(env, "app_dir", lambda: app_folder), \
-                        mock.patch.object(env, "source_root", lambda: app_folder), \
                         mock.patch.object(env, "user_data_dir", lambda: user_folder):
                     loaded = env.load_env_files(force=True)
                     self.assertEqual(len(loaded), 2)
@@ -288,8 +288,13 @@ class DatabaseSettingsTests(unittest.TestCase):
             shipped.write_text(json.dumps({"server": "MAY-CHU-CHUNG", "database": "UngDung",
                                            "username": "app_user", "password": "lo-mat-khau"}),
                                encoding="utf-8")
+            # Cô lập khỏi cấu hình nhúng (src/core/_embedded_db.py, có thể đã tạo trên máy lập trình)
+            # và cấu hình chung của máy (%PROGRAMDATA%): cả hai được ưu tiên hơn tệp đi kèm.
             with mock.patch.object(db_config, "shipped_data_path", lambda _name: shipped), \
-                    mock.patch.object(DatabaseSettings, "local_config_path", staticmethod(lambda: local)):
+                    mock.patch.object(DatabaseSettings, "local_config_path", staticmethod(lambda: local)), \
+                    mock.patch.object(db_config.db_embedded_config, "_embedded_module", lambda: None), \
+                    mock.patch.object(db_config.db_machine_config, "machine_config_path",
+                                      lambda: Path(folder, "machine", "database.json")):
                 settings, problem = DatabaseSettings.load_draft(environ={})
                 self.assertEqual((settings.server, settings.database, settings.username),
                                  ("MAY-CHU-CHUNG", "UngDung", "app_user"))

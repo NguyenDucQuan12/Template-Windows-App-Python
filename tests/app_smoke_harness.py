@@ -254,6 +254,13 @@ def run_database_setup(cancel_first_run: bool = False) -> int:
         for name in ("showinfo", "showwarning", "showerror"):
             setattr(main.messagebox, name, lambda *args, **kwargs: None)
 
+        # Máy lập trình có thể đã tạo cấu hình nhúng (db_embedded_config --create [--lock]) hoặc cấu hình
+        # chung của máy (--provision-db). Khi bị KHÓA, App bỏ qua hộp thoại cấu hình -> kịch bản này sai.
+        # Giả lập máy sạch: không có cả hai.
+        from services import db_embedded_config, db_machine_config  # pylint: disable=import-outside-toplevel
+        db_embedded_config._embedded_module = lambda: None  # pylint: disable=protected-access
+        db_machine_config.machine_config_path = lambda: Path(folder) / "machine" / "database.json"
+
         problem = DatabaseNotConfiguredError("Máy này chưa được cấu hình kết nối cơ sở dữ liệu.")
 
         # ---- Kịch bản 1: cấu hình rồi đăng nhập ----
