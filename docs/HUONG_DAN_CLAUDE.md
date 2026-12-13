@@ -18,6 +18,8 @@ trong một **skill** (~20 KB). Claude chỉ đọc skill, sau đó đọc đún
 | Mẫu vừa đổi code → cập nhật skill | Claude Code, mở thư mục mẫu | `Cập nhật skill template theo các commit mới` |
 | App cũ → lấy code mới của mẫu | Claude Code, mở thư mục app | `Cập nhật app theo mẫu mới (xem TEMPLATE_VERSION.txt)` |
 | Đưa skill mới lên Claude app | PowerShell + Claude app | Xem mục 6.3 |
+| Phát hành phiên bản mới (cập nhật tự động) | Terminal (`update_app`) | `Hướng dẫn tôi phát hành bản 0.0.21` – chi tiết: [HUONG_DAN_CAP_NHAT_PHAN_MEM.md](HUONG_DAN_CAP_NHAT_PHAN_MEM.md) |
+| Tạo/sửa CSDL gốc bằng SSMS | SSMS | Mở các tệp trong [docs/database/](database/README.md), sửa DECLARE đầu tệp, F5 |
 
 ---
 
@@ -27,7 +29,10 @@ trong một **skill** (~20 KB). Claude chỉ đọc skill, sau đó đọc đún
 Template-Windows-App-Python/
 ├─ CLAUDE.md                          Ghi chú ngắn Claude Code nạp ở mọi phiên (trỏ tới skill)
 ├─ docs/
-│  └─ HUONG_DAN_CLAUDE.md             Tài liệu này
+│  ├─ HUONG_DAN_CLAUDE.md             Tài liệu này
+│  ├─ HUONG_DAN_CAP_NHAT_PHAN_MEM.md  Đóng gói, phát hành, cập nhật tự động (Updater.exe)
+│  └─ database/                       SQL tạo CSDL gốc, chạy bằng SSMS (tham số DECLARE đầu tệp)
+├─ update_app/                        Mã nguồn Updater.exe + công cụ phát hành (keys/ KHÔNG commit)
 └─ .claude/
    └─ skills/
       └─ python-windows-app-template/
@@ -35,12 +40,13 @@ Template-Windows-App-Python/
          ├─ references/
          │  ├─ patterns.md            Mẫu code: trang, hàm CSDL, tác vụ lập lịch, cấu hình, test giao diện
          │  ├─ database.md            Quy tắc bảng/procedure mới, mẫu migration, danh sách đối tượng có sẵn
-         │  └─ testing.md             Quy trình test, mẫu test service/tích hợp, danh sách kiểm tra thủ công
+         │  ├─ testing.md             Quy trình test, mẫu test service/tích hợp, danh sách kiểm tra thủ công
+         │  └─ release.md             Đóng gói, phát hành, quy ước của hệ thống cập nhật tự động
          └─ scripts/
-            ├─ new_app.py             Tạo app mới từ mẫu (clone + đổi tên), ghi TEMPLATE_VERSION.txt
+            ├─ new_app.py             Tạo app mới từ mẫu (clone + đổi tên, không chép khóa/bí mật), ghi TEMPLATE_VERSION.txt
             ├─ template_changes.py    Liệt kê thay đổi của mẫu kể từ một commit (để cập nhật skill/app)
             ├─ check_sql_conflicts.py Kiểm tra SQL mới không trùng bảng/procedure/mã lỗi có sẵn
-            └─ run_checks.py          Chạy mọi bước kiểm tra + test, in bảng tổng kết
+            └─ run_checks.py          Chạy mọi bước kiểm tra + test (cả test của update_app), in bảng tổng kết
 ```
 
 Hãy **commit** các tệp này vào git (`.claude/`, `CLAUDE.md`, `docs/`) để skill đi cùng phiên bản mẫu.

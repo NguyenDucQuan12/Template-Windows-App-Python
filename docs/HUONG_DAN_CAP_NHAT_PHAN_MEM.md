@@ -1,0 +1,345 @@
+# Hướng dẫn: đóng gói, phát hành và cập nhật phần mềm tự động
+
+Tài liệu này dành cho **người phát triển / quản trị** phần mềm. Người dùng cuối không phải làm gì:
+phần mềm tự tải bản mới chạy ngầm và tự cài khi họ tắt phần mềm.
+
+- Giải thích chi tiết từng bước phát hành (không cần gõ tham số) và cài lần đầu:
+  [HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md](HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md).
+- Mã nguồn trình cập nhật: [`update_app/`](../update_app/README.md) (tạo ra `Updater.exe`).
+- Phía phần mềm chính: [`src/services/update_service.py`](../src/services/update_service.py) và các hàm
+  `_periodic_update_check`, `_schedule_force_restart`, `restart_for_update`, `_install_update_on_exit`
+  trong [`src/main.py`](../src/main.py).
+
+---
+
+## 1. Bức tranh tổng thể
+
+```
+ MÁY PHÁT HÀNH (bạn)                      NƠI PHÁT HÀNH                         MÁY NGƯỜI DÙNG
+ ┌──────────────────────────┐     (thư mục chia sẻ \\server\releases      %LOCALAPPDATA%\Programs\DucQuan
+ │ 1. Build ducQuan.exe     │      hoặc web tĩnh http(s)://...)          ┌──────────────────────────────┐
+ │ 2. tools\publish.py      │──▶  DucQuan\latest.json         ◀─ đọc ───│ DucQuan.exe   (phần mềm)     │
+ │    - kiểm tra bí mật     │     DucQuan\latest.json.sig                │ Updater.exe  (trình cập nhật)│
+ │    - chạy thử exe        │     DucQuan\packages\DucQuan-x.y.z.zip     │ data\update_information.json │
+ │    - nén + ký số         │     DucQuan\history\x.y.z.json             │ .updates\   (thư mục ẩn)     │
+ └──────────────────────────┘     DucQuan\install.ps1                    └──────────────────────────────┘
+```
+
+Ba thành phần:
+
+| Thành phần | Vai trò |
+|---|---|
+| **Phần mềm chính** (`DucQuan.exe`) | Định kỳ gọi `Updater.exe stage` (tải ngầm). Khi thoát, nếu có gói chờ thì gọi `Updater.exe apply`. Không tự tải hay thay tệp. |
+| **Updater.exe** | Làm mọi việc nặng: tải, kiểm chữ ký, kiểm SHA-256, thay tệp có nhật ký, chạy thử bản mới, khôi phục khi lỗi. |
+| **Công cụ phát hành** (`update_app/tools/`) | `keygen.py` tạo khóa ký (1 lần), `publish.py` đóng gói + ký + đưa lên nơi phát hành, `install.ps1` cài lần đầu cho máy mới. |
+
+### 1.1 Trên máy người dùng, theo thời gian
+
+| Khi nào | Phần mềm chính | Updater.exe |
+|---|---|---|
+| Mở phần mềm được 1–5 phút (ngẫu nhiên), sau đó 4 giờ/lần | Chạy `Updater.exe stage` ở luồng nền | Đọc `latest.json` + kiểm chữ ký. Có bản mới hơn → tải gói zip vào `.updates\packages`, kiểm SHA-256, ghi `.updates\staged.json` |
+| Người dùng tắt phần mềm (menu khay → *Đóng chương trình*) | Thấy có gói chờ → chạy `Updater.exe apply --wait-pid <pid>` rồi thoát | Chờ phần mềm tắt hẳn → thay tệp → chạy thử bản mới → chốt. Lần mở sau là bản mới |
+| Mở phần mềm mà vẫn còn gói chờ (VD lần trước tắt máy ngang) | Chạy `Updater.exe apply --relaunch` rồi thoát ngay (chưa hiện giao diện) | Cài → tự mở lại phần mềm (chậm hơn bình thường vài giây) |
+| Bản vá khẩn (`--force-restart`) | Tải xong → báo bong bóng "sẽ khởi động lại sau 2 phút" → tự khởi động lại | Cài → tự mở lại phần mềm |
+
+Thời gian được đặt trong [`src/utils/constants.py`](../src/utils/constants.py):
+`UPDATE_FIRST_CHECK_MS`, `UPDATE_CHECK_JITTER_MS`, `UPDATE_CHECK_INTERVAL_MS`, `UPDATE_FORCE_RESTART_DELAY_MS`.
+
+### 1.2 Các lớp bảo vệ
+
+| Rủi ro | Cách xử lý |
+|---|---|
+| Ai đó giả mạo máy chủ / sửa tệp trên thư mục chia sẻ | `latest.json` được **ký số Ed25519**; máy người dùng chỉ tin khóa công khai nằm trong `data\update_information.json`. Bản kê khai chứa SHA-256 của gói → ký bản kê khai = bảo vệ cả gói. |
+| Gói tải dở, mạng chập chờn | Tải vào tệp `.part`, đủ kích thước + đúng SHA-256 mới đổi tên. Trước khi cài kiểm tra **lại lần nữa**. |
+| Mất điện giữa lúc thay tệp | Tệp cũ được *đổi tên* sang `.updates\backup` (không xóa), có nhật ký `journal.json` ghi trước. Lần chạy sau Updater đọc nhật ký và tự khôi phục. |
+| Bản build hỏng (thiếu module, thiếu ảnh) | `publish.py` chạy thử `DucQuan.exe --update-self-test` **trước khi phát hành**. Trên máy người dùng, Updater cũng chạy thử ngay sau khi thay tệp; lỗi → trả lại bản cũ và đánh dấu bản đó là lỗi (không tải lại). |
+| Bản mới mở lên rồi chết ngay | Khi Updater tự mở lại phần mềm, nó theo dõi 20 giây; thoát với mã lỗi → quay về bản cũ, đánh dấu lỗi. |
+| Cài thất bại lặp đi lặp lại | Sau 3 lần thất bại bỏ phiên bản đó. Cài lỗi thì Updater mở lại phần mềm kèm `--skip-update` để không lặp vòng cài. |
+| Lỡ đóng gói mật khẩu/khóa vào exe | `publish.py` gọi `tools\audit.py` soi cả các tệp nhúng bên trong exe; thấy bí mật thì **dừng phát hành**. |
+
+---
+
+## 2. Thiết lập một lần
+
+### 2.1 Môi trường ảo cho `update_app`
+
+Dự án cập nhật dùng môi trường ảo riêng (nhẹ, chỉ cần `packaging`, `pycryptodome`, `pyinstaller`, `pytest`):
+
+```powershell
+cd D:\Project\Window_App_Template\update_app
+py -3.12 -m venv .venv_update --prompt="virtual environment update"
+.venv_update\Scripts\activate
+python -m pip install -r requirements.txt
+python -m pytest -q tests          # phải ĐẠT hết
+```
+
+### 2.2 Tạo khóa ký
+
+```powershell
+python tools\keygen.py --passphrase
+```
+
+- `update_app\keys\private_key.pem` — **BÍ MẬT**. Sao lưu vào nơi an toàn (USB/két mật khẩu). Thư mục `keys\`
+  đã nằm trong `.gitignore`; `run_checks.py` của skill báo lỗi nếu nó lọt vào git.
+- **Mất khóa = các máy đã cài không nhận bản mới nữa** (phải cài lại bằng `install.ps1` với khóa mới).
+- Có mật khẩu bảo vệ khóa thì khi phát hành sẽ được hỏi, hoặc đặt biến môi trường `UPDATE_KEY_PASSPHRASE`.
+- Không cần chép khóa công khai bằng tay: `publish.py` tự ghi nó vào gói.
+
+### 2.3 Chọn nơi phát hành
+
+Một trong hai (máy người dùng chỉ cần quyền **đọc**):
+
+**a) Thư mục chia sẻ mạng nội bộ** — đơn giản nhất, ví dụ `\\fileserver\releases`.
+
+**b) Máy chủ web tĩnh** — trỏ vào thư mục phát hành. Ví dụ:
+
+- Thử nhanh trên máy: `python -m http.server 3838 --directory D:\releases`
+- IIS: tạo Site trỏ vào `D:\releases`, thêm MIME type `.sig` → `text/plain` và `.json` (nếu chưa có).
+- Đang có sẵn máy chủ FastAPI (ví dụ `http://10.239.2.63:3838` trong cấu hình hiện tại) thì gắn thêm
+  thư mục tĩnh:
+
+  ```python
+  from fastapi.staticfiles import StaticFiles
+  app.mount("/releases", StaticFiles(directory=r"D:\releases"), name="releases")
+  ```
+
+  khi đó `server` = `http://10.239.2.63:3838/releases`.
+
+> Cơ chế cũ gọi API `/update/<app>/latest-version` **không còn dùng**. Updater chỉ đọc tệp tĩnh theo đường
+> dẫn `<server>/<app_name>/latest.json`.
+
+### 2.4 Sửa `data/update_information.json`
+
+```json
+{
+    "Update_app": {
+        "server": "\\\\fileserver\\releases",
+        "app_name": "DucQuan",
+        "current_version": "0.0.20",
+        "exe_name": "DucQuan.exe",
+        "public_key": ""
+    }
+}
+```
+
+| Trường | Ý nghĩa |
+|---|---|
+| `server` | Nơi phát hành (mục 2.3). JSON phải viết `\\` cho mỗi dấu `\`. |
+| `app_name` | Phải **trùng** `APP_NAME_SYSTEM` trong `src/utils/constants.py`. Khác nhau → cập nhật tự động TẮT. |
+| `current_version` | Phiên bản đang chạy. `publish.py` tự ghi vào gói — không cần sửa tay khi phát hành. |
+| `exe_name` | Tên exe sau khi đóng gói (= `name` trong `assets/pyinstaller/exe_config.json` + `.exe`). |
+| `public_key` | Khóa công khai. `publish.py` tự điền vào gói. Để trống thì Updater **từ chối** cài (trừ khi đặt `"allow_unsigned": true` — chỉ dùng khi thử nghiệm). |
+
+### 2.5 Đóng gói Updater.exe
+
+Cách 1 — script (trong `update_app`, cần `.venv_update`):
+
+```powershell
+.\build_updater.ps1          # -> update_app\dist\Updater.exe
+```
+
+Cách 2 — auto-py-to-exe (dùng `.venv_source` của phần mềm chính, đã có sẵn `pycryptodome`, `packaging`):
+
+1. Mở auto-py-to-exe → *Settings* → *Configuration* → **Import Config From JSON File** → chọn
+   `assets\pyinstaller\exe_config_updater.json` (onefile, không console, tên `Updater`,
+   hidden import `Crypto.Signature.eddsa`).
+2. *Settings* → *Output Directory* đặt `update_app\dist` (nơi `publish.py` tìm `Updater.exe` mặc định;
+   để chỗ khác thì truyền `--updater <đường dẫn>` cho `publish.py`).
+3. Bấm **Convert .py to .exe**.
+
+> Đường dẫn trong tệp cấu hình là tuyệt đối (`D:/Project/Window_App_Template/...`). Đổi thư mục dự án
+> thì sửa lại các dòng `filenames`, `icon_file`, `pathex`.
+
+Chỉ cần làm lại khi bạn sửa mã trong `update_app\updater\`. Mỗi lần phát hành, `publish.py` đưa
+`Updater.exe` mới nhất vào gói, nên Updater trên máy người dùng cũng được cập nhật theo.
+
+---
+
+## 3. Quy trình MỖI LẦN ra phiên bản mới
+
+**Bước 1 — Kiểm tra mã nguồn**
+
+```powershell
+cd D:\Project\Window_App_Template
+.venv_source\Scripts\activate
+python .claude\skills\python-windows-app-template\scripts\run_checks.py
+```
+
+**Bước 2 — Build phần mềm chính** bằng auto-py-to-exe, nạp cấu hình
+`assets\pyinstaller\exe_config.json` (onefile, không console), xuất ra ví dụ `D:\Project\Window_App_Template\output`.
+
+- Thư mục `data` chỉ đóng gói **`update_information.json`** (không đóng gói cả thư mục `data` vì trong đó
+  có thể có `db_provision.json`, `backup\scheduler.json` chứa mật khẩu).
+- Thêm tài nguyên mới (ảnh, tệp mẫu) → thêm `datas` tương ứng, nếu không bước chạy thử sẽ báo thiếu.
+
+Tự chạy thử bản build (không mở giao diện, mã thoát 0 là đạt):
+
+```powershell
+.\output\DucQuan.exe --update-self-test; echo $LASTEXITCODE
+```
+
+**Bước 3 — Phát hành**
+
+```powershell
+cd update_app
+.venv_update\Scripts\activate
+python tools\publish.py --version 0.0.21 --build-dir ..\output --release-root \\fileserver\releases --notes "Sửa lỗi đăng nhập"
+```
+
+`publish.py` lần lượt: kiểm tra số phiên bản lớn hơn bản đang phát hành → soi bí mật trong bản build →
+chạy thử `DucQuan.exe --update-self-test` → nén gói (kèm `Updater.exe` + `data\update_information.json` có
+`current_version` và `public_key` mới) → ký → ghi `latest.json.sig` rồi `latest.json`.
+
+Tùy chọn:
+
+| Tùy chọn | Khi nào dùng |
+|---|---|
+| `--force-restart` | Bản vá khẩn: phần mềm đang mở sẽ báo trước 2 phút rồi tự khởi động lại để cài. |
+| `--no-self-test` | Bản build cũ chưa hỗ trợ cờ `--update-self-test`. Hạn chế dùng. |
+| `--no-updater` | Không kèm Updater.exe vào gói (giữ Updater cũ trên máy người dùng). |
+| `--config <tệp>` | Dùng tệp cấu hình khác thay cho `data\update_information.json` của dự án. |
+| `-y` | Không hỏi xác nhận (chạy tự động/không người trông). |
+
+**Không muốn gõ tham số?** Điền một lần `update_app\publish_settings.json`:
+
+```json
+{
+    "build_dir": "../output",
+    "release_root": "D:/releases",
+    "notes": ""
+}
+```
+
+(đường dẫn tương đối tính từ thư mục `update_app`). Từ đó chỉ cần **nhấp đúp `update_app\publish.cmd`**
+(hoặc chạy `python tools\publish.py`):
+
+- `--version` bỏ trống → tự tăng số cuối của bản đang phát hành trong `latest.json` (`0.0.21` → `0.0.22`);
+  chưa phát hành lần nào thì tăng từ `current_version` của `data\update_information.json`. Bản thử
+  (`1.1.0b1`) hay nhảy số lớn (`1.0.0`) thì vẫn ghi rõ `--version`.
+- Được hỏi ghi chú phát hành, in bảng tóm tắt rồi hỏi `Phát hành? [y/N]`.
+- Khóa ký có mật khẩu thì được hỏi mật khẩu (hoặc đặt biến môi trường `UPDATE_KEY_PASSPHRASE`).
+- Tham số gõ trên dòng lệnh luôn thắng tệp cài đặt, ví dụ `publish.cmd --version 1.0.0 --force-restart`.
+
+**Bước 4 — Kiểm tra trên một máy thử**: mở phần mềm, chờ ~5 phút, tắt hẳn, mở lại → xem phiên bản
+mới trong log (`Cập nhật tự động: bật (phiên bản đang chạy ...)`).
+
+Sau khi phát hành: máy đang mở phần mềm sẽ tải ngầm trong tối đa ~4 giờ và cài khi người dùng tắt phần
+mềm. Máy đang tắt nhận bản mới ở lần mở kế tiếp (tải) và lần mở sau nữa (cài) — hoặc ngay khi họ tắt.
+
+Quy tắc số phiên bản: chuẩn PEP 440, luôn **tăng**: `0.0.21`, `0.1.0`, `1.0.0`, `1.1.0b1` (bản thử).
+
+---
+
+## 4. Thu hồi một bản phát hành lỗi
+
+Updater **không bao giờ hạ phiên bản** theo máy chủ. Muốn đưa mọi máy về bản cũ:
+
+1. Lấy lại mã nguồn bản tốt (`git checkout <tag>`), build lại.
+2. Phát hành với số phiên bản **cao hơn** bản lỗi, ví dụ bản lỗi `0.0.21` → phát hành `0.0.22` (nội dung của `0.0.20`).
+3. Nên kèm `--force-restart` nếu bản lỗi gây hại.
+
+Trên một máy cụ thể, quay về bản liền trước (phần mềm phải đang tắt):
+
+```powershell
+cd $env:LOCALAPPDATA\Programs\DucQuan
+.\Updater.exe rollback --relaunch
+```
+
+Phiên bản vừa gỡ được đánh dấu lỗi trên máy đó, không tự tải lại.
+
+---
+
+## 5. Cài đặt lần đầu cho máy người dùng
+
+Mỗi lần phát hành, `publish.py` chép vào `<release-root>\DucQuan\` hai tệp:
+
+- `install.ps1` — đã **điền sẵn** nguồn mặc định = `server` + `/DucQuan` lấy từ `data\update_information.json`.
+- `install.cmd` — để nhấp đúp (tự gọi `powershell -ExecutionPolicy Bypass -File install.ps1`).
+
+Cách đơn giản nhất: người dùng mở `\\fileserver\releases\DucQuan` và **nhấp đúp `install.cmd`**. Qua web:
+tải `install.cmd` + `install.ps1` về cùng một thư mục rồi nhấp đúp `install.cmd`.
+
+`install.ps1` chọn nguồn theo thứ tự: `-Source` nếu có → thư mục chứa script nếu ở đó có `latest.json` →
+nguồn đã điền sẵn. Gõ lệnh vẫn được:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File \\fileserver\releases\DucQuan\install.ps1
+# hoặc qua web:
+powershell -ExecutionPolicy Bypass -File install.ps1 -Source http://10.239.2.63:3838/releases/DucQuan
+```
+
+- Cài vào `%LOCALAPPDATA%\Programs\DucQuan` (không cần quyền admin, cập nhật không hiện UAC), tạo
+  shortcut ở Start Menu + Desktop, rồi mở phần mềm.
+- Tùy chọn: `-InstallDir`, `-NoDesktopShortcut`, `-NoShortcuts`, `-NoStart`.
+- Triển khai hàng loạt: đặt lệnh trên vào GPO logon script.
+- **Đừng cài vào `C:\Program Files`**: thư mục đó cần quyền admin để ghi, việc cập nhật tự động sẽ thất bại.
+
+Máy đang dùng bản cũ (cơ chế hỏi "Cập nhật ngay?") phải cài lại một lần bằng `install.ps1`; từ đó trở đi
+mọi bản mới đều tự động. (Updater.exe mới chạy không tham số = `update`, nên bản cũ gọi nó vẫn cập nhật được.)
+
+---
+
+## 6. Xử lý sự cố trên máy người dùng
+
+Mọi hoạt động của Updater được ghi vào `<thư mục cài đặt>\.updates\logs\updater.log`:
+
+```powershell
+cd $env:LOCALAPPDATA\Programs\DucQuan
+Get-Content .updates\logs\updater.log -Tail 50 -Encoding UTF8
+```
+
+Log của phần mềm chính (dòng `services.update_service`) nằm ở thư mục log thông thường của phần mềm.
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
+|---|---|---|
+| Không bao giờ cập nhật, log phần mềm không có dòng "Cập nhật tự động: bật" | Đang chạy mã nguồn; thiếu `Updater.exe` cạnh exe; `app_name` ≠ `APP_NAME_SYSTEM`; thiếu `exe_name` | Sửa `data\update_information.json`, đặt Updater.exe cạnh exe |
+| `Thiếu chữ ký` / `Chữ ký bản kê khai KHÔNG hợp lệ` | Tệp trên máy chủ bị sửa tay, hoặc ký bằng khóa khác | Phát hành lại bằng đúng khóa |
+| `Chưa cấu hình 'public_key'` | Máy được cài bằng cách chép tay tệp cấu hình chưa có khóa | Cài lại bằng `install.ps1` |
+| `Máy chủ trả lỗi HTTP 404` | Sai `server`, hoặc máy chủ web không phục vụ đúng thư mục | Mở thử `<server>/<app_name>/latest.json` bằng trình duyệt |
+| `Bỏ qua phiên bản x (đã từng lỗi)` | Bản đó từng không chạy được trên máy này | Phát hành bản mới hơn; hoặc xóa `.updates\bad_versions.json` |
+| `Chạy thử bản mới thất bại` | Bản build thiếu module/tài nguyên trên máy đó | Xem log phần mềm; sửa cấu hình đóng gói, phát hành bản mới |
+| `Phần mềm (pid ...) chưa thoát sau 180 giây` | Phần mềm bị treo khi thoát | Tắt bằng Task Manager; lần mở sau sẽ cài |
+
+Mã thoát của Updater: `0` không có gì mới · `10` có gói chờ / đã cài · `2` lỗi cấu hình · `3` đang bận
+(trình cập nhật khác đang chạy) · `4` lỗi · `5` bản mới lỗi, đã quay về bản cũ.
+
+Updater.exe đóng gói không có console nên `status`/`check` không in ra màn hình. Xem trạng thái bằng mã nguồn:
+
+```powershell
+cd D:\Project\Window_App_Template\update_app
+python -m updater --install-dir "$env:LOCALAPPDATA\Programs\DucQuan" status
+```
+
+Cấu trúc thư mục `.updates` (ẩn) trên máy người dùng:
+
+```
+.updates\
+├─ staged.json          gói đã tải xong, đang chờ cài (phần mềm chính cũng đọc tệp này)
+├─ packages\            gói zip + bản sao latest.json và chữ ký của gói đang chờ
+├─ new\                 nơi giải nén tạm khi đang cài
+├─ backup\              tệp cũ + journal.json TRONG LÚC đang cài (để khôi phục khi mất điện)
+├─ previous\            bản sao phiên bản liền trước (cho lệnh rollback)
+├─ bad_versions.json    các phiên bản không chạy được trên máy này
+└─ logs\updater.log
+```
+
+---
+
+## 7. Bản đồ mã nguồn
+
+| Tệp | Nhiệm vụ |
+|---|---|
+| `src/services/update_service.py` | Đọc cấu hình, kiểm tra điều kiện bật, gọi `Updater.exe stage/apply`, đọc `staged.json`, chạy thử `--update-self-test` |
+| `src/main.py` | Hẹn giờ tải ngầm, báo trước + khởi động lại với bản vá khẩn, giao việc cài khi thoát / khi khởi động, xử lý cờ `--skip-update` và `--update-self-test` |
+| `src/schedule_work/builtin_tasks.py` | Tác vụ "Kiểm tra cập nhật" (mặc định tắt) cho Admin đặt giờ riêng |
+| `update_app/updater/cli.py` | Các lệnh `stage`, `apply`, `update`, `rollback`, `check`, `status`; khóa liên tiến trình; luôn mở lại phần mềm nếu đã hứa |
+| `update_app/updater/stage.py` | Tải bản kê khai, kiểm chữ ký, tải gói, quản lý `staged.json`, đếm lần cài lỗi, danh sách bản lỗi |
+| `update_app/updater/apply.py` | Giải nén, thay tệp có nhật ký, chạy thử, khôi phục, rollback, mở lại + theo dõi |
+| `update_app/updater/manifest.py` | Định dạng `latest.json` và kiểm tra hợp lệ |
+| `update_app/updater/signing.py` | Ký / kiểm chữ ký Ed25519 |
+| `update_app/updater/source.py` | Đọc từ http(s) hoặc thư mục chia sẻ |
+| `update_app/updater/fsutil.py`, `winapi.py` | Ghi tệp nguyên tử, thử lại khi tệp bị khóa, chặn zip-slip; mutex, chờ tiến trình, chạy tách rời |
+| `update_app/tools/publish.py`, `audit.py`, `keygen.py`, `install.ps1` | Công cụ phát hành |
+
+Kiểm thử: `tests/test_update_service.py` (phía phần mềm, `python -m unittest`) và `update_app/tests/`
+(phía Updater, `python -m pytest`). `run_checks.py` của skill chạy cả hai.
