@@ -40,7 +40,8 @@ PROCEDURES = {
     'list'      : ('usp_User_List', ('UserId', 'Email', 'PageNumber', 'PageSize')),
     'register'  : ('usp_User_RegisterLocal', ('Email', 'UserName', 'PasswordHash', 'PasswordSalt',
                 'FullName', 'PhoneNumber', 'DateOfBirth', 'Address', 'AvatarUrl')),
-    'external'  : ('usp_User_LoginExternal', ('Provider', 'ProviderUserId', 'AccountEmail',
+    # @AccountEmail của procedure đã ngừng dùng (bị bỏ qua) nên không truyền.
+    'external'  : ('usp_User_LoginExternal', ('Provider', 'ProviderUserId',
                 'ProviderEmail', 'UserName', 'FullName', 'PhoneNumber', 'DateOfBirth', 'Address', 'AvatarUrl')),
     'profile'   : ('usp_User_UpdateProfile', ('UserId', 'Email', 'UserName', 'FullName',
                 'SetFullName', 'PhoneNumber', 'SetPhoneNumber', 'DateOfBirth', 'SetDateOfBirth',
@@ -890,16 +891,15 @@ class MyDatabase(DatabaseConcurrencyMixin):
 
     def resolve_or_register_external_user(self, provider, provider_user_id,
                                           provider_email=None, display_name=None, *,
-                                          account_email=None, full_name=None,
+                                          full_name=None,
                                           phone_number=None, date_of_birth=None,
                                           address=None, avatar_url=None):
         """
         Giải quyết hoặc đăng ký người dùng bên ngoài.
         - provider: tên nhà cung cấp (ví dụ: 'google', 'facebook').
         - provider_user_id: ID của người dùng từ nhà cung cấp.
-        - provider_email: email từ nhà cung cấp.
+        - provider_email: email từ nhà cung cấp (đã xác thực); là email của tài khoản khi tạo mới.
         - display_name: tên hiển thị.
-        - account_email: email chính đã xác minh.
         - full_name: họ tên đầy đủ.
         - phone_number: số điện thoại.
         - date_of_birth: ngày sinh.
@@ -911,7 +911,7 @@ class MyDatabase(DatabaseConcurrencyMixin):
 
         # Gọi stored procedure 'usp_User_ExternalLogin' với các tham số đã chuẩn hóa. Nếu có lỗi, trả về kết quả lỗi.
         result = self._call('external', provider, provider_user_id,
-            _email(account_email, optional=True), _optional(provider_email, 'ProviderEmail', 320),
+            _optional(provider_email, 'ProviderEmail', 320),
             _optional(display_name, 'Tên hiển thị', 200), _optional(full_name, 'Họ tên', 200),
             _optional(phone_number, 'SĐT', 30), _dob(date_of_birth),
             _optional(address, 'Địa chỉ', 500), _optional(avatar_url, 'Ảnh', 2048))
