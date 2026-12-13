@@ -23,7 +23,7 @@
   },
   {
    "optionDest": "name",
-   "value": "LamSon"
+   "value": "DucQuan"
   },
   {
    "optionDest": "clean_build",
@@ -63,7 +63,7 @@
   },
   {
    "optionDest": "datas",
-   "value": "D:/Project/Window_App_Template/data;data/"
+   "value": "D:/Project/Window_App_Template/data/update_information.json;data/"
   },
   {
    "optionDest": "hiddenimports",
