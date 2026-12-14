@@ -20,7 +20,7 @@ nguồn dưới):
      tệp của từng máy (mục 2).
 
   2b. Tệp DÙNG CHUNG CHO CẢ MÁY:  %PROGRAMDATA%/<APP_FOLDER_DATA>/database.json  (tùy chọn)
-     Do quản trị viên tạo bằng lệnh  DucQuanApp.exe --provision-db <tệp nguồn> [--lock]
+     Do quản trị viên tạo bằng lệnh  DucQuan.exe --provision-db <tệp nguồn> [--lock]
      (xem services/db_machine_config.py). Mật khẩu mã hóa DPAPI phạm vi MÁY nên mọi tài khoản
      Windows trên máy tự kết nối được mà KHÔNG cần biết mật khẩu. Có "locked": true thì tệp của
      từng người dùng (mục 2) bị bỏ qua.

@@ -82,6 +82,14 @@ class InventoryPage(BasePage):
         replace_rows(self.tree, result["data"])
 ```
 
+Khi trang có tham số tải (trang, ô tìm kiếm) — ví dụ đầy đủ trong README mục 3.3 (`UserListPage`):
+- Đọc widget trên luồng giao diện **trước**, truyền vào hàm nền qua `run_async(func, arg1, arg2, ...)`;
+  hàm nền không chạm widget, nên chuẩn bị luôn giá trị hiển thị ở đó.
+- Người dùng bấm liên tục: tăng `self._request_id` mỗi lần tải, `on_success=lambda r: self._show(rid, r)`
+  và bỏ kết quả có `rid` cũ.
+- Lỗi nghiệp vụ = `result["success"] is False` (xử lý trong `on_success`, hiện `result["message"]`);
+  `on_error` chỉ nhận ngoại lệ bất ngờ.
+
 ### 1.3 `src/gui/navigation.py` → `build_nav_items()`
 ```python
 from gui.inventory_window import InventoryPage

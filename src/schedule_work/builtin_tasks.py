@@ -78,15 +78,16 @@ def cleanup_old_logs(ctx: TaskRunContext) -> str:
 
 
 def check_for_update(ctx: TaskRunContext) -> str:
-    """Hỏi máy chủ cập nhật xem có phiên bản mới không (chạy trên luồng giao diện)."""
+    """
+    Yêu cầu tải ngầm phiên bản mới ngay (chạy trên luồng giao diện). Bình thường phần mềm đã tự
+    kiểm tra định kỳ; tác vụ này dùng khi Admin muốn đặt lịch riêng.
+    """
     app = ctx.app
     update_service = getattr(app, "update_service", None)
     if app is None or update_service is None or not update_service.enabled:
-        return "Chưa cấu hình máy chủ cập nhật - bỏ qua"
-    if getattr(app, "permission", None) is None:
-        return "Chưa đăng nhập - bỏ qua"
+        return "Chưa cấu hình cập nhật tự động (hoặc đang chạy mã nguồn) - bỏ qua"
     app.get_information_from_server()
-    return "Đã gửi yêu cầu kiểm tra phiên bản mới"
+    return "Đã yêu cầu tải ngầm phiên bản mới (nếu có), bản mới được cài khi phần mềm thoát"
 
 
 def check_database_health(ctx: TaskRunContext) -> str:

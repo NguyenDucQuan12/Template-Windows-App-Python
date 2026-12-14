@@ -31,7 +31,18 @@ def git(args, cwd):
                           text=True, encoding="utf-8", errors="replace").stdout
 
 
+
+def _utf8_console() -> None:
+    """Console Windows mặc định cp1252/cp437: chuyển sang UTF-8 để in được tiếng Việt."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
 def main() -> int:
+    _utf8_console()
     parser = argparse.ArgumentParser()
     parser.add_argument("--since", required=True, help="Commit đã dùng để tóm tắt skill")
     parser.add_argument("--source", default=DEFAULT_SOURCE, help="URL git hoặc thư mục mẫu (có .git)")

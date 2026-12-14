@@ -1,16 +1,16 @@
 ---
 name: python-windows-app-template
-description: Dùng khi tạo hoặc mở rộng phần mềm Windows Python (CustomTkinter + SQL Server) theo mẫu Template-Windows-App-Python: trang, nghiệp vụ, bảng CSDL, test, cập nhật skill/mẫu.
+description: Dùng khi tạo hoặc mở rộng phần mềm Windows Python (CustomTkinter + SQL Server) theo mẫu Template-Windows-App-Python: thêm trang, nghiệp vụ, bảng/procedure CSDL, script SQL cho SSMS, test, đóng gói exe, phát hành phiên bản và cập nhật tự động (Updater.exe, update_app), cập nhật app theo mẫu, cập nhật skill.
 ---
 
 # Xây dựng app Windows theo dự án mẫu Template-Windows-App-Python
 
 Dự án mẫu: https://github.com/NguyenDucQuan12/Template-Windows-App-Python (nhánh `main`)
-Bản sao trên máy người dùng: `D:\8. Project\Template-Windows-App-Python`
+Bản sao trên máy người dùng: `D:\Project\Window_App_Template` (máy khác có thể là `D:\8. Project\Template-Windows-App-Python`)
 Skill nằm trong repo mẫu tại `.claude/skills/python-windows-app-template/` (Claude Code tự nạp);
 bản `.zip` của cùng thư mục được tải lên Claude app. Hướng dẫn cho người: `docs/HUONG_DAN_CLAUDE.md`.
 
-**Skill này được tóm tắt từ commit: `a42c35f7a98ea57f1ae9a18a23afcc90b7b556a8` (2026-12-06).**
+**Skill này được tóm tắt từ commit: `09a66ee897a6c2cb709a38607e75e957d04c59a9` (2026-12-13).**
 Dòng trên là mốc để biết mẫu đã thay đổi gì kể từ lần tóm tắt (xem mục "Cập nhật skill").
 
 Đường dẫn script: `${CLAUDE_SKILL_DIR}/scripts/...` (trong Claude Code, biến trỏ tới thư mục chứa SKILL.md;
@@ -21,9 +21,12 @@ trong Claude app, dùng thư mục `scripts/` nằm cạnh SKILL.md).
 - **KHÔNG đọc lại toàn bộ dự án mẫu.** Mọi quy ước cần biết nằm trong tệp này và `references/`.
 - Lấy bộ khung bằng `new_app.py` (sao chép bằng git/copy, không đọc nội dung).
 - Chỉ mở một tệp cụ thể khi cần sửa chính tệp đó; đọc đúng đoạn cần (grep/đọc theo dòng). Tệp lớn:
-  `main.py`, `database_service.py`, `sql_server_monitor.py`, `schedule_frame.py`, `README.md` (> 40 KB).
+  `main.py`, `database_service.py`, `sql_server_monitor.py`, `schedule_frame.py`, `README.md`.
 - Đọc thêm khi cần: `references/patterns.md` (mẫu code trang/CSDL/tác vụ/cấu hình),
-  `references/database.md` (bảng & procedure mới), `references/testing.md` (quy trình test).
+  `references/database.md` (bảng & procedure mới), `references/testing.md` (quy trình test),
+  `references/release.md` (đóng gói, phát hành, Updater/cập nhật tự động).
+- Tài liệu cho người trong repo (chỉ trỏ người dùng tới, không cần đọc): `docs/database/` (SQL tạo CSDL gốc),
+  `docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md`, `docs/HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md`, `docs/HUONG_DAN_CLAUDE.md`, `update_app/README.md`.
 
 ## Quy trình tạo app mới
 
@@ -36,7 +39,9 @@ trong Claude app, dùng thư mục `scripts/` nằm cạnh SKILL.md).
    # Không có mạng / repo riêng tư: --source "D:/8. Project/Template-Windows-App-Python"
    # Bỏ trang demo khỏi thanh điều hướng (mã nguồn trang vẫn giữ): --hide-nav database,chat
    ```
-   Script đổi tên app trong `utils/constants.py`, tên CSDL mặc định, tên exe; bỏ `.git` cũ, `__pycache__`,
+   Script đổi tên app trong `utils/constants.py`, tên CSDL mặc định, tên exe, `update_information.json`
+   (xóa `public_key` của mẫu – app mới phải tự tạo khóa ký); `--source` là repo git thì clone (chỉ tệp đã
+   commit, không chép khóa/.env/cấu hình nhúng); bỏ `.git` cũ, `__pycache__`,
    README dài + ảnh minh họa của mẫu (giữ bằng `--keep-readme`); ghi `TEMPLATE_VERSION.txt` (commit mẫu);
    `git init`. Cần `git` và Python 3.9+. Không xóa module demo (`database_window`, `backup_page/`,
    `sql_server_*`): `db_config`, `db_setup_dialog` và tests có tham chiếu. Ẩn bằng `--hide-nav` là đủ.
@@ -49,7 +54,8 @@ trong Claude app, dùng thư mục `scripts/` nằm cạnh SKILL.md).
 
 - Python ≥ 3.12, Windows. GUI: **customtkinter** (+ `ttk.Treeview` cho bảng). CSDL: **SQL Server qua pyodbc**
   (ODBC Driver 17/18). Lập lịch: bộ lập lịch riêng trong `schedule_work/`. Khay hệ thống: `pystray`.
-  Đóng gói: PyInstaller/auto-py-to-exe (`assets/pyinstaller/exe_config.json`, onefile, không console).
+  Đóng gói: PyInstaller/auto-py-to-exe (`assets/pyinstaller/exe_config.json`, onefile, không console;
+  `Updater.exe`: `exe_config_updater.json` hoặc `update_app/build_updater.ps1` — xem `references/release.md`).
 - Môi trường ảo: `python -m venv .venv_source`; chạy: `python src/main.py`.
 - Import tính từ gốc `src/` (`from gui.base_page import BasePage`, `from utils.constants import ...`).
   `.pylintrc` đã thêm `src` vào `sys.path`.
@@ -76,6 +82,10 @@ src/
 └─ logger/logger.py   setup_logging() gọi 1 lần trong main.py
 tests/                unittest; CSDL giả lập (FakeDatabase) – không cần SQL Server
 assets/sql/migrations/ Script SQL của nghiệp vụ mới (NNN_<module>_<mô tả>.sql)
+docs/database/        SQL tạo CSDL GỐC của mẫu (bảng Users..., usp_User_*), chạy bằng SSMS, tham số DECLARE đầu tệp
+update_app/           Updater.exe (venv riêng .venv_update, pytest) + tools/publish.py, keygen.py, install.ps1,
+                      publish_settings.json + publish.cmd (phát hành không gõ tham số)
+                      keys/ = khóa ký BÍ MẬT, không bao giờ commit
 data/                 Giá trị MẶC ĐỊNH đi kèm phần mềm (chỉ đọc, được đóng gói vào exe)
 assets/images/...     Ảnh; icon navigation có 2 bản *_light.png / *_dark.png
 ```
@@ -136,8 +146,14 @@ assets/images/...     Ảnh; icon navigation có 2 bản *_light.png / *_dark.pn
 - Hằng số, tên hiển thị, màu (`COLOR[...]`), quyền, đường dẫn ảnh → `utils/constants.py`.
 - Bắt lỗi cụ thể; `except Exception` chỉ khi có `# pylint: disable=broad-except` và ghi log.
 - Gửi email: `services.email_service` (`deliver()` đồng bộ trong luồng nền, `send_email_async()`).
+  Không đưa mật khẩu email vào exe hay `data/email.json` đi kèm; triển khai không dùng `.env` → xem
+  `docs/HUONG_DAN_GUI_EMAIL.md` (ưu tiên relay nội bộ không mật khẩu, rồi SQL Server Database Mail).
 
 ## Nghiệp vụ & CSDL mới (chi tiết: `references/database.md`)
+
+SQL tạo CSDL gốc của mẫu nằm ở `docs/database/NN_*.sql` (không còn trong README). Script SQL viết cho người
+chạy bằng SSMS: tham số (tên CSDL, login, mật khẩu, giá trị thử) khai báo bằng `DECLARE` ở đầu tệp, có chốt
+`IF DB_NAME() <> @DatabaseName ... SET NOEXEC ON`, chạy lại được; mật khẩu chỉ là chuỗi giữ chỗ.
 
 Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới, không cần hỏi, với điều kiện:
 - **Không tạo trùng, không ALTER/DROP** đối tượng có sẵn: `dbo.Users`, `UserProfiles`, `AuthSessions`,
@@ -149,11 +165,30 @@ Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới,
 - Bắt buộc chạy `python "${CLAUDE_SKILL_DIR}/scripts/check_sql_conflicts.py"` → `OK` trước khi báo xong.
 - Không tự chạy migration lên CSDL thật; chỉ lên CSDL thử nghiệm (`..._Test`) khi người dùng đồng ý.
 
+## Đóng gói & cập nhật tự động (chi tiết: `references/release.md`)
+
+- Phần mềm tự tải ngầm bản mới (`Updater.exe stage`) và cài khi thoát; người dùng không thao tác.
+  Đừng thêm hộp thoại "Cập nhật ngay?" hay gọi API phiên bản – cơ chế cũ đã bỏ.
+- Tài nguyên mới: khai báo trong `constants.py` **và** thêm `datas` vào `assets/pyinstaller/exe_config.json`.
+  Chỉ đóng gói `data/update_information.json`, không đóng gói cả thư mục `data/`.
+- `publish.py` chạy `<exe> --update-self-test` trước khi phát hành (kiểm tra ảnh trong `IMAGE` + mọi `frame_loader`);
+  Updater chạy lại bước đó trên máy người dùng, lỗi thì trả bản cũ.
+- Phát hành: nhấp đúp `update_app\publish.cmd` (đọc `update_app\publish_settings.json`: `build_dir`, `release_root`,
+  `notes`; thiếu `--version` = tự tăng số cuối) hoặc gõ đủ `publish.py --version X --build-dir ..\output --release-root <nơi>`.
+  Phiên bản luôn tăng; thu hồi bản lỗi = phát hành lại mã cũ với số cao hơn.
+- Cài máy mới: `publish.py` chép `install.ps1` (điền sẵn nguồn `<server>/<app_name>`) + `install.cmd` ra nơi phát hành;
+  người dùng nhấp đúp `install.cmd` → cài vào `%LOCALAPPDATA%\Programs\<app_name>` (không admin).
+
 ## Kiểm thử (chi tiết: `references/testing.md`)
 
 - Một chức năng chỉ "xong" khi có: test service (không cần SQL Server), test giao diện cho trang mới,
   test tác vụ (nếu có), test tích hợp `*_integration.py` (nếu có procedure mới), và
   `python "${CLAUDE_SKILL_DIR}/scripts/run_checks.py"` ĐẠT (Windows: `full`; Claude app/Linux: `quick`).
+- `run_checks.py` cũng chạy `pytest update_app/tests` nếu có `update_app/.venv_update`.
+- Test đụng tới `DatabaseSettings.load*` hoặc luồng cấu hình CSDL của `App` phải cô lập khỏi cấu hình nhúng
+  (`src/core/_embedded_db.py`, bị .gitignore, có thể tồn tại trên máy lập trình) và cấu hình chung của máy
+  (`%PROGRAMDATA%`): patch `db_embedded_config._embedded_module` → `None` và
+  `db_machine_config.machine_config_path` → tệp tạm (xem `references/testing.md` mục 3).
 - Báo người dùng lệnh đã chạy, kết quả, và phần nào cần họ tự chạy (giao diện, CSDL thử nghiệm, kiểm tra thủ công).
 
 ## Cập nhật app đã tạo khi mẫu có code mới
@@ -173,7 +208,7 @@ Khi người dùng nói đã cập nhật mẫu ("cập nhật skill template", 
 1. `python "${CLAUDE_SKILL_DIR}/scripts/template_changes.py" --since <commit ở đầu tệp này>`
    (trong repo mẫu trên máy: thêm `--source .` sau khi `git pull`). Script bỏ qua `.claude/`, ảnh, pycache.
 2. Chỉ đọc diff đó; mở thêm tệp nào thì đọc đúng đoạn liên quan. Không đọc lại cả dự án.
-3. Sửa những mục bị ảnh hưởng trong `SKILL.md` / `references/*.md`. Nếu diff có SQL mới (README/`.sql`):
+3. Sửa những mục bị ảnh hưởng trong `SKILL.md` / `references/*.md`. Nếu diff có SQL mới (`docs/database/`, `.sql`):
    chạy `check_sql_conflicts.py --dump-baseline` ở thư mục mẫu và cập nhật `BASELINE*` trong script đó
    cùng bảng ở `references/database.md`. Cập nhật dòng "Skill này được tóm tắt từ commit" thành commit mới nhất.
 4. Trong Claude Code (repo mẫu): sửa trực tiếp `.claude/skills/python-windows-app-template/`, cho người dùng xem

@@ -1,0 +1,141 @@
+"""
+Kiểm tra bản build TRƯỚC khi phát hành: không để tệp chứa mật khẩu/khóa lọt vào gói.
+
+Gói cập nhật được phát tán tới mọi máy (và công khai nếu dùng web tĩnh như GitHub Pages), nên mọi
+thứ nằm trong gói coi như ai cũng đọc được. Hàm này soi:
+- các tệp thường trong thư mục build (bản PyInstaller nhiều tệp / thư mục _internal);
+- các tệp NHÚNG BÊN TRONG mỗi .exe đóng gói bằng PyInstaller (bản một tệp).
+
+Chạy riêng:  python tools/audit.py <thư mục build>
+"""
+from __future__ import annotations
+
+import fnmatch
+import json
+import sys
+from pathlib import Path, PurePosixPath
+from typing import Iterator, List, Tuple
+
+# Tên tệp không bao giờ được nằm trong gói (so khớp không phân biệt hoa thường)
+FORBIDDEN_NAMES = (
+    "db_provision*.json",       # nguồn cấu hình CSDL của quản trị viên (có mật khẩu)
+    "database.json",            # cấu hình CSDL theo máy
+    "email.json",               # cấu hình gửi mail theo máy
+    "scheduler.json",           # cấu hình backup (tài khoản Windows + mật khẩu)
+    "scheduled_tasks.json",
+    "app_config.json",
+    "login_information.json",
+    "*client_secret*.json", "*app_secret*.json",
+    ".env", ".env.*",
+    "*.pem", "*.key", "*.pfx", "*.p12",
+)
+ALLOWED_NAMES = (".env.example",)
+# Khóa JSON mà có giá trị khác rỗng thì coi là bí mật
+SECRET_KEYS = {"password", "pass", "passwd", "pwd", "sql_pass", "secret", "client_secret",
+               "app_secret", "private_key", "api_key", "token"}
+# Module Python nhúng cấu hình CSDL (thiết kế có chủ đích, xem src/services/db_embedded_config.py)
+EMBEDDED_DB_MODULE = "core._embedded_db"
+
+
+def _is_forbidden(name: str) -> bool:
+    """Tên tệp có thuộc danh sách cấm đưa vào gói không."""
+    base = PurePosixPath(name.replace("\\", "/")).name.lower()
+    if base in ALLOWED_NAMES:
+        return False
+    return any(fnmatch.fnmatch(base, pattern) for pattern in FORBIDDEN_NAMES)
+
+
+def _json_secrets(data: bytes) -> List[str]:
+    """Đường dẫn các khóa bí mật có giá trị trong một tệp JSON (bỏ qua nếu không phải JSON)."""
+    try:
+        value = json.loads(data.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError):
+        return []
+    found: List[str] = []
+
+    def walk(node, path: str) -> None:
+        """Duyệt đệ quy JSON, ghi lại đường dẫn các khóa bí mật có giá trị."""
+        if isinstance(node, dict):
+            for key, child in node.items():
+                child_path = f"{path}.{key}" if path else str(key)
+                if str(key).lower() in SECRET_KEYS and child not in (None, "", [], {}):
+                    found.append(child_path)
+                walk(child, child_path)
+        elif isinstance(node, list):
+            for index, child in enumerate(node):
+                walk(child, f"{path}[{index}]")
+
+    walk(value, "")
+    return found
+
+
+def _exe_entries(exe: Path) -> Iterator[Tuple[str, bytes | None, str]]:
+    """(tên, nội dung nếu là tệp dữ liệu, mã loại) của các mục nhúng trong exe PyInstaller."""
+    try:
+        from PyInstaller.archive.readers import CArchiveReader  # pylint: disable=import-outside-toplevel
+        reader = CArchiveReader(str(exe))
+    except Exception:  # pylint: disable=broad-except
+        return      # Không phải exe PyInstaller
+    for name, entry in reader.toc.items():
+        typecode = entry[-1]
+        data = None
+        if typecode in ("x", "b") and name.lower().endswith(".json"):
+            try:
+                data = reader.extract(name)
+            except Exception:  # pylint: disable=broad-except
+                data = None
+        yield name, data, typecode
+        if typecode == "z":     # Kho module Python (PYZ)
+            try:
+                for module in reader.open_embedded_archive(name).toc:
+                    yield module, None, "module"
+            except Exception:  # pylint: disable=broad-except
+                pass
+
+
+def audit_build(build_dir: Path) -> Tuple[List[str], List[str]]:
+    """Trả (lỗi - phải sửa trước khi phát hành, cảnh báo - nên biết)."""
+    errors: List[str] = []
+    warnings: List[str] = []
+    for path in sorted(p for p in build_dir.rglob("*") if p.is_file()):
+        rel = path.relative_to(build_dir).as_posix()
+        if _is_forbidden(rel):
+            errors.append(f"{rel}: tệp nhạy cảm nằm trong thư mục build")
+        elif path.suffix.lower() == ".json":
+            for key in _json_secrets(path.read_bytes()):
+                errors.append(f"{rel}: có giá trị bí mật ở '{key}'")
+        if path.suffix.lower() != ".exe":
+            continue
+        for name, data, typecode in _exe_entries(path):
+            where = f"{rel} -> {name}"
+            if typecode == "module":
+                if name == EMBEDDED_DB_MODULE:
+                    warnings.append(
+                        f"{rel} nhúng cấu hình CSDL ({EMBEDDED_DB_MODULE}): mật khẩu SQL chỉ được LÀM "
+                        "RỐI, người dịch ngược exe vẫn lấy được. Tài khoản SQL phải có quyền tối thiểu.")
+                continue
+            if _is_forbidden(name):
+                errors.append(f"{where}: tệp nhạy cảm bị nhúng trong exe")
+            elif data is not None:
+                for key in _json_secrets(data):
+                    errors.append(f"{where}: có giá trị bí mật ở '{key}'")
+    return errors, warnings
+
+
+def main() -> int:
+    """Dòng lệnh: in lỗi/cảnh báo, mã thoát 1 nếu có lỗi."""
+    if len(sys.argv) != 2:
+        print(__doc__)
+        return 2
+    errors, warnings = audit_build(Path(sys.argv[1]))
+    for item in warnings:
+        print("CẢNH BÁO:", item)
+    for item in errors:
+        print("LỖI:", item)
+    print("Không phát hiện tệp nhạy cảm." if not errors else f"{len(errors)} lỗi.")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(main())

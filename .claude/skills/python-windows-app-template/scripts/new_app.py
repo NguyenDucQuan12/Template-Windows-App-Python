@@ -8,9 +8,12 @@ Ví dụ:
     python new_app.py ... --hide-nav database,chat      # bỏ các trang demo khỏi thanh điều hướng
 
 Việc script làm:
-  1. Lấy mẫu: git clone --depth 1 từ GitHub (mặc định) hoặc sao chép từ thư mục --source.
+  1. Lấy mẫu: git clone --depth 1 từ GitHub (mặc định) hoặc từ thư mục --source. Thư mục --source là
+     repo git thì cũng `git clone` (chỉ lấy tệp ĐÃ COMMIT -> không bao giờ chép nhầm khóa ký, .env,
+     cấu hình CSDL nhúng... đang nằm trên máy); không phải repo git thì sao chép rồi xóa các tệp bí mật.
   2. Bỏ .git, __pycache__, .venv*, .env, ảnh minh họa README (assets/github) và README dài của mẫu.
-  3. Đổi tên app trong utils/constants.py, tên CSDL mặc định, tên exe, update_information.json.
+  3. Đổi tên app trong utils/constants.py, tên CSDL mặc định, tên exe, update_information.json
+     (app_name, exe_name, phiên bản 0.0.1, XÓA public_key của mẫu: app mới phải tự tạo khóa ký riêng).
   4. (Tùy chọn) bỏ các trang demo khỏi build_nav_items() – mã nguồn của trang vẫn giữ nguyên.
   5. Ghi TEMPLATE_VERSION.txt (commit của mẫu), git init (trừ khi --no-git-init).
 """
@@ -27,6 +30,14 @@ from pathlib import Path
 DEFAULT_SOURCE = "https://github.com/NguyenDucQuan12/Template-Windows-App-Python.git"
 IGNORE_NAMES = {".git", "__pycache__", ".venv", ".venv_source", ".env", ".vscode", "output", "build", "dist",
                 "settings.local.json", "CLAUDE.local.md", "_claude_skill_setup"}
+# Tệp/thư mục bí mật hoặc theo máy, có thể nằm trong thư mục mẫu trên máy (bị .gitignore nhưng vẫn ở đó).
+# Chỉ cần khi --source là thư mục KHÔNG phải repo git (repo git thì clone, không chép các tệp này).
+SECRET_PATHS = ("update_app/keys", "update_app/build", "update_app/dist", "update_app/releases",
+                "update_app/.pytest_cache", "src/core/_embedded_db.py", "data/database.json",
+                "data/email.json", "data/scheduled_tasks.json", "data/backup/scheduler.json",
+                "app_config.json", "src/config/login_information.json",
+                "assets/config/google_client_secret.json", "assets/config/facebook_app_secret.json")
+SECRET_GLOBS = ("data/db_provision*.json", "**/*.pem", "**/*.key", "**/*.pfx", "**/*.bak")
 # Không đổi tên trong các thư mục này (skill + tài liệu Claude giữ nguyên để còn đối chiếu với mẫu)
 NO_RENAME_DIRS = {".claude", "docs"}
 TEXT_SUFFIXES = {".py", ".json", ".md", ".txt", ".example", ".sql", ".cfg", ".ini"}
@@ -46,14 +57,21 @@ def run(cmd, cwd=None):
 
 def fetch_template(source: str, ref: str, workdir: Path) -> tuple[Path, str]:
     """Trả về (thư mục mẫu, commit). Không đọc nội dung tệp."""
+    dest = workdir / "template"
     if os.path.isdir(source):
         src = Path(source)
         try:
             commit = run(["git", "rev-parse", "HEAD"], cwd=src)
         except (subprocess.CalledProcessError, FileNotFoundError):
-            commit = "(không xác định - thư mục không phải git)"
-        return src, commit
-    dest = workdir / "template"
+            return src, "(không xác định - thư mục không phải git)"
+        # Repo git trên máy: clone để chỉ lấy tệp đã commit (thay đổi chưa commit KHÔNG được lấy)
+        if run(["git", "status", "--porcelain"], cwd=src):
+            print("Lưu ý: thư mục mẫu có thay đổi chưa commit - app mới chỉ lấy phần đã commit.")
+        cmd = ["git", "clone", "-q", "--no-hardlinks"]
+        if ref:
+            cmd += ["--branch", ref]
+        run(cmd + [str(src.resolve()), str(dest)])
+        return dest, run(["git", "rev-parse", "HEAD"], cwd=dest)
     cmd = ["git", "clone", "-q", "--depth", "1"]
     if ref:
         cmd += ["--branch", ref]
@@ -66,6 +84,21 @@ def copy_tree(src: Path, out: Path) -> None:
         return [n for n in names if n in IGNORE_NAMES or n.startswith(".venv") or
                 (n.startswith(".env") and n != ".env.example")]
     shutil.copytree(src, out, ignore=ignore)
+    remove_secrets(out)
+
+
+def remove_secrets(out: Path) -> None:
+    """Xóa tệp bí mật/theo máy lỡ được chép theo (khóa ký phát hành, cấu hình CSDL nhúng...)."""
+    for rel in SECRET_PATHS:
+        target = out / rel
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+        elif target.exists():
+            target.unlink()
+    for pattern in SECRET_GLOBS:
+        for target in out.glob(pattern):
+            if target.is_file() and ".claude" not in target.parts:
+                target.unlink()
 
 
 def sub_file(path: Path, pattern: str, repl: str, *, count: int = 0, flags: int = 0) -> int:
@@ -105,10 +138,10 @@ def rename_app(out: Path, name: str, title: str, db: str) -> list[str]:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        new = (text.replace("DucQuanApp.exe", f"{name}.exe")
+        new = (text.replace("DucQuan.exe", f"{name}.exe")
                    .replace("DucQuanApp.Backup", f"{name}.Backup")
                    .replace("DucQuanApp.Benchmark", f"{name}.Benchmark")
-                   .replace('prog="DucQuanApp"', f'prog="{name}"')
+                   .replace('prog="DucQuan"', f'prog="{name}"')
                    .replace("DucQuanApp", db))
         if new != text:
             path.write_text(new, encoding="utf-8")
@@ -119,8 +152,13 @@ def rename_app(out: Path, name: str, title: str, db: str) -> list[str]:
         block = info.get("Update_app", {})
         block["app_name"] = name
         block["current_version"] = "0.0.1"
+        block["exe_name"] = f"{name}.exe"
+        # Khóa công khai của MẪU không được dùng cho app mới: ai giữ khóa bí mật của mẫu sẽ đẩy được
+        # bản cập nhật xuống máy cài app mới. Tạo khóa riêng: update_app/tools/keygen.py
+        block["public_key"] = ""
         update.write_text(json.dumps(info, ensure_ascii=False, indent=4), encoding="utf-8")
-        notes.append("data/update_information.json: kiểm tra lại địa chỉ máy chủ cập nhật")
+        notes.append("data/update_information.json: sửa 'server' (nơi phát hành), rồi tạo khóa ký riêng "
+                     "(update_app/tools/keygen.py) - xem docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md")
 
     exe = out / "assets" / "pyinstaller" / "exe_config.json"
     if exe.exists():
@@ -130,6 +168,9 @@ def rename_app(out: Path, name: str, title: str, db: str) -> list[str]:
                 option["value"] = name
         exe.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
         notes.append("assets/pyinstaller/exe_config.json: sửa các đường dẫn tuyệt đối D:/Project/... theo máy đóng gói")
+    if (out / "assets" / "pyinstaller" / "exe_config_updater.json").exists():
+        notes.append("assets/pyinstaller/exe_config_updater.json (đóng gói Updater.exe): sửa đường dẫn "
+                     "filenames, icon_file, pathex theo thư mục app mới")
     return notes
 
 
@@ -172,7 +213,9 @@ def write_readme(out: Path, title: str, name: str, commit: str) -> None:
         f"# {title}\n\n"
         f"Phần mềm Windows viết bằng Python (CustomTkinter + SQL Server), tạo từ dự án mẫu\n"
         f"[Template-Windows-App-Python](https://github.com/NguyenDucQuan12/Template-Windows-App-Python)"
-        f" (commit `{commit[:7]}`). Hướng dẫn chi tiết (CSDL, đóng gói, cấu hình) xem README của dự án mẫu.\n\n"
+        f" (commit `{commit[:7]}`).\n\n"
+        "Tài liệu: `docs/database/` (tạo CSDL bằng SSMS), `docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md` (đóng gói,\n"
+        "phát hành, cập nhật tự động), `docs/HUONG_DAN_CLAUDE.md` (làm việc với Claude).\n\n"
         "## Chạy mã nguồn\n\n"
         "```\n"
         "python -m venv .venv_source --prompt=\"virtual environment source\"\n"
@@ -186,7 +229,18 @@ def write_readme(out: Path, title: str, name: str, commit: str) -> None:
         encoding="utf-8")
 
 
+
+def _utf8_console() -> None:
+    """Console Windows mặc định cp1252/cp437: chuyển sang UTF-8 để in được tiếng Việt."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
 def main() -> int:
+    _utf8_console()
     parser = argparse.ArgumentParser(description="Tạo app mới từ Template-Windows-App-Python")
     parser.add_argument("--name", required=True, help="Tên hệ thống, không dấu, không cách (vd QLKho)")
     parser.add_argument("--title", required=True, help="Tên hiển thị (vd 'Quản lý kho')")

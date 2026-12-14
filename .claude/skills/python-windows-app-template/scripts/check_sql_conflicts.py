@@ -35,6 +35,8 @@ BASELINE = {
         "dbo.usp_backupdatabase",
     },
     "VIEW": set(), "FUNCTION": set(), "TYPE": set(), "SCHEMA": set(), "TRIGGER": set(),
+    # ux_users_email, ux_externallogin_provider_provideruserid: mẫu đã bỏ (trùng UQ/PK) nhưng CSDL cũ
+    # chưa chạy lại 01/05 vẫn còn -> GIỮ trong danh sách (kể cả khi --dump-baseline không còn thấy).
     "INDEX": {"ux_users_email", "ix_authsession_useractive", "ix_authsession_expiry", "ix_authsession_revoked",
               "ux_externallogin_provider_provideruserid"},
     "CONSTRAINT": set(),          # điền bởi --dump-baseline (xem BASELINE_CONSTRAINTS)
@@ -189,7 +191,18 @@ DROP TABLE #Objects;
 -- Không có dòng nào = chưa có đối tượng trùng tên: an toàn để chạy migration."""
 
 
+
+def _utf8_console() -> None:
+    """Console Windows mặc định cp1252/cp437: chuyển sang UTF-8 để in được tiếng Việt."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
 def main() -> int:
+    _utf8_console()
     parser = argparse.ArgumentParser(description="Kiểm tra xung đột SQL của migration mới")
     parser.add_argument("--root", default=".", help="Thư mục gốc dự án")
     parser.add_argument("--migrations", default="assets/sql/migrations", help="Thư mục migration (tính từ root)")

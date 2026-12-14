@@ -15,6 +15,7 @@ Mọi hành vi sao chép, sử dụng lại code này mà không ghi rõ nguồn
 from typing import Dict, Optional
 import logging
 import multiprocessing
+import random
 import sys
 import threading
 import tkinter
@@ -45,7 +46,8 @@ from services.database_service import MyDatabase
 from services.db_config import (DatabaseConfigError, DatabaseNotConfiguredError, DatabaseSettings,
                                 configuration_locked)
 from services import db_machine_config
-from services.update_service import UpdateService, launch_updater, load_update_config
+from services.update_service import (SELF_TEST_FLAG, UpdateService, apply_on_startup,
+                                     load_update_config, pop_skip_update_flag, run_self_test)
 from utils.secure_session_store import SessionStore, StoreError
 from utils.constants import (
     ALLOW_DATABASE_SETUP_FROM_LOGIN,
@@ -57,6 +59,10 @@ from utils.constants import (
     FILE_PATH,
     IMAGE,
     LOGOUT_NAV,
+    UPDATE_CHECK_INTERVAL_MS,
+    UPDATE_CHECK_JITTER_MS,
+    UPDATE_FIRST_CHECK_MS,
+    UPDATE_FORCE_RESTART_DELAY_MS,
 )
 from utils.check_running import ActivationSignal, single_instance, AlreadyRunningError
 from utils.resource import resource_path
@@ -93,7 +99,7 @@ def _load_update_service() -> UpdateService:
     except (OSError, ValueError) as config_exc:
         logger.error("Cấu hình cập nhật không hợp lệ; bỏ qua kiểm tra cập nhật", exc_info=config_exc)
         config = None
-    return UpdateService(config, APP_NAME_SYSTEM)
+    return UpdateService(config, APP_NAME_SYSTEM, APP_UPDATER)
 
 class App(ctk.CTk):
     """
@@ -132,6 +138,7 @@ class App(ctk.CTk):
         self._login_window = None
         self._allow_auto_login = True
         self._update_task = None
+        self._update_handed_off = False     # Đã giao cho Updater cài + mở lại phần mềm
         self._database_dialog = None
         self._tray_hint_shown = False
 
@@ -157,6 +164,13 @@ class App(ctk.CTk):
         except StoreError:
             self.session_store = None
         self.update_service = _load_update_service()
+        # Tải ngầm bản mới: lần đầu sau khi mở một lúc, sau đó định kỳ (không cần đăng nhập).
+        # Cộng thêm một khoảng ngẫu nhiên để các máy mở cùng giờ không cùng tải một lúc.
+        self._force_restart_pending = False
+        if self.update_service.enabled:
+            logger.info("Cập nhật tự động: bật (phiên bản đang chạy %s)", self.update_service.current_version)
+            first_delay = UPDATE_FIRST_CHECK_MS + random.randint(0, UPDATE_CHECK_JITTER_MS)
+            self.after(first_delay, self._periodic_update_check)
 
         # Bộ lập lịch công việc tự động dùng chung cho toàn ứng dụng (một luồng duy nhất)
         self.scheduler = JobScheduler(
@@ -371,68 +385,78 @@ class App(ctk.CTk):
     # ------------------------------------------------------------------
     # Cập nhật phần mềm
     # ------------------------------------------------------------------
+    # Người dùng không phải thao tác gì (xem services/update_service.py và update_app/README.md):
+    # tải ngầm định kỳ -> cài khi phần mềm thoát hoặc lần khởi động sau.
+    def _periodic_update_check(self):
+        """Tải ngầm bản mới rồi hẹn lượt sau."""
+        if self._closing:
+            return
+        self.get_information_from_server()
+        self.after(UPDATE_CHECK_INTERVAL_MS, self._periodic_update_check)
+
     def get_information_from_server(self):
         """
-        Lấy thông tin cập nhật phần mềm từ server trong một luồng riêng, tránh treo giao diện.
+        Gọi Updater tải ngầm bản mới (nếu có) trong luồng nền, không làm treo giao diện.
+        Tên hàm giữ nguyên vì tác vụ lập lịch "Kiểm tra cập nhật" gọi tới.
         """
-        # Bỏ qua nếu đang đóng app, không có server cập nhật, hoặc tên phần mềm trong cấu hình không khớp
-        if self._closing or not self.update_service.enabled:
+        # Bỏ qua nếu đang đóng app, chạy mã nguồn/không có Updater, hoặc cấu hình không khớp phần mềm
+        if self._closing or self._update_handed_off or not self.update_service.enabled:
             return
 
-        # Nếu lượt kiểm tra cập nhật trước chưa xong, không tạo lượt mới
+        # Nếu lượt tải trước chưa xong, không tạo lượt mới
         if self._update_task is not None and not self._update_task.done:
             return
 
-        generation = self._login_generation
         self._update_task = self.ui.tasks.submit(
-            self.update_service.fetch_latest,
-            on_success=lambda info: self._on_update_info(generation, info),
-            on_error=lambda _error: None,       # Lỗi mạng đã được ghi log, không làm phiền người dùng
+            self.update_service.run_stage,
+            on_success=self._on_update_staged,
+            on_error=lambda _error: None,       # Lỗi đã được ghi log, không làm phiền người dùng
             name="UpdateCheck",
         )
 
-    def _on_update_info(self, generation, info):
-        """Nhận thông tin phiên bản từ luồng nền; bỏ qua nếu người dùng đã đăng xuất/đổi tài khoản."""
-        if info and generation == self._login_generation:
-            self.check_for_updates(info)
-
-    def check_for_updates(self, version_info=None):
-        """
-        Kiểm tra và xử lý cập nhật phần mềm.
-        """
-        if self._closing or self.permission is None or not version_info:
+    def _on_update_staged(self, staged):
+        """Nhận kết quả tải ngầm (trên luồng giao diện)."""
+        if self._closing or staged is None:
             return
+        if staged.force_restart:
+            # Bản vá khẩn: báo trước rồi mới khởi động lại để người dùng kịp lưu công việc.
+            # Updater cài xong tự mở lại phần mềm.
+            self._schedule_force_restart(staged)
+        else:
+            logger.info("Bản %s đã tải xong, sẽ cài khi phần mềm thoát", staged.version)
 
+    def _schedule_force_restart(self, staged):
+        """Báo người dùng (bong bóng khay hệ thống) và hẹn giờ khởi động lại để cài bản vá khẩn."""
+        if self._force_restart_pending:
+            return              # Đã hẹn ở lượt kiểm tra trước
+        self._force_restart_pending = True
+        minutes = max(1, round(UPDATE_FORCE_RESTART_DELAY_MS / 60000))
+        logger.info("Bản %s yêu cầu khởi động lại: sẽ khởi động lại sau %d phút", staged.version, minutes)
+        message = (f"Đã tải bản cập nhật quan trọng {staged.version}. Phần mềm sẽ tự khởi động lại sau "
+                   f"{minutes} phút, hãy lưu công việc đang làm.")
+        if not self.tray.notify(message, APP_NAME_SYSTEM) and self.state() != "withdrawn":
+            # Chưa có biểu tượng khay (ví dụ đang ở màn hình đăng nhập): báo bằng hộp thoại.
+            # Hộp thoại chặn giao diện cho tới khi bấm OK, nhưng đồng hồ vẫn tính từ lúc này.
+            self.after(0, lambda: messagebox.showinfo("Cập nhật phần mềm", message, parent=self))
+        self.after(UPDATE_FORCE_RESTART_DELAY_MS, self.restart_for_update)
+
+    def restart_for_update(self):
+        """Giao cho Updater cài bản đã tải rồi mở lại phần mềm; phần mềm này thoát ngay."""
+        if self._closing or self._update_handed_off:
+            return
+        if self.update_service.spawn_apply(relaunch=True, app_args=sys.argv[1:]):
+            self._update_handed_off = True
+            self.on_closing(force_close=True)
+
+    def _install_update_on_exit(self):
+        """Phần mềm đang thoát mà có bản mới đã tải: Updater cài sau khi phần mềm tắt hẳn."""
+        if self._update_handed_off:
+            return
         try:
-            newer = self.update_service.is_newer(version_info)
-        except ValueError:
-            logger.warning("Dữ liệu phiên bản không hợp lệ")
-            return
-
-        if newer and self.permission == version_info.get("update_for"):
-            accepted = messagebox.askyesno("Cập nhật phần mềm",
-                f"Đã có phiên bản {version_info['latest_version']}. Cập nhật ngay?", parent=self)
-
-            if accepted:
-                self.launch_updater()
-            else:
-                self.on_closing(force_close=True)
-
-    def launch_updater(self):
-        """
-        Mở trình cập nhật phần mềm.
-        """
-        # APP_UPDATER có thể là đường dẫn tuyệt đối do bộ cài cung cấp; nếu là tên tệp thì
-        # được tìm trong thư mục cài đặt thực tế (cạnh tệp exe), không dùng thư mục giải nén tạm.
-        try:
-            # Updater phải chờ app hiện tại thoát trước khi thay file/mở app mới.
-            launch_updater(APP_UPDATER)
-        except OSError:
-            logger.exception("Không thể mở updater")
-            messagebox.showerror("Cập nhật", "Không thể mở updater. Ứng dụng tiếp tục hoạt động.", parent=self)
-            return
-
-        self.on_closing(force_close=True)
+            if self.update_service.staged_update() is not None:
+                self._update_handed_off = self.update_service.spawn_apply(relaunch=False)
+        except Exception: # pylint: disable=broad-except
+            logger.exception("Không giao được việc cài bản mới khi thoát")
 
     # ------------------------------------------------------------------
     # Điều hướng
@@ -555,6 +579,8 @@ class App(ctk.CTk):
             logger.exception("Lỗi khi dừng bộ lập lịch")
         self.tray.stop()
         self.ui.stop()
+        # Có bản mới đã tải sẵn -> Updater cài ngay sau khi phần mềm tắt hẳn
+        self._install_update_on_exit()
         logger.info("Kết thúc chương trình %s", APP_NAME_SYSTEM)
         super().destroy()
 
@@ -753,8 +779,7 @@ class App(ctk.CTk):
         self.deiconify()
         # Tạo tray_icon cho phần mềm nếu đã login thành công
         self.create_tray_icon()
-        # Kiểm tra cập nhật phần mềm từ server
-        self.get_information_from_server()
+        # Cập nhật phần mềm chạy ngầm định kỳ từ lúc mở ứng dụng (xem _periodic_update_check)
 
         # Ẩn/hiện nút theo quyền
         first_allowed = self.navigation_frame.apply_permissions(self._user_can_access)
@@ -885,6 +910,8 @@ def run_app():
     Kiểm tra xem ứng dụng đã chạy chưa, nếu đã chạy thì không mở lại.
     Nếu chưa chạy thì mở ứng dụng.
     """
+    # Cờ nội bộ do Updater thêm vào; gỡ khỏi sys.argv để không truyền tiếp cho lần mở lại sau
+    skip_update = pop_skip_update_flag(sys.argv)
     try:
         # APP_MUTEX_NAME giống như ID của ứng dụng, nếu mở 1 ID 2 lần là bị chặn
         with single_instance(APP_MUTEX_NAME):
@@ -892,6 +919,12 @@ def run_app():
             # Đổi thành logging.DEBUG khi cần xem log chi tiết.
             setup_logging(logging.INFO)
             _install_exception_hooks()
+
+            # Có bản mới đã tải sẵn (ví dụ lần trước máy bị tắt ngang) -> cài trước khi mở giao diện.
+            # Updater chờ tiến trình này thoát, cài xong tự mở lại phần mềm. Khi Updater cài lỗi, nó
+            # mở lại phần mềm kèm --skip-update để không lặp lại vòng này.
+            if apply_on_startup(_load_update_service(), sys.argv[1:], skip=skip_update):
+                return 0
 
             # Thông số kết nối CSDL không nằm trong mã nguồn. Thứ tự nạp (services/db_config.py):
             #   biến môi trường/.env  >  tệp của máy trong %APPDATA%  >  tệp mặc định đi kèm chương trình
@@ -934,9 +967,15 @@ def run_app():
 if __name__ == "__main__":
     multiprocessing.freeze_support()
     # Lệnh quản trị cấu hình kết nối dùng chung cho cả máy (không mở giao diện), ví dụ:
-    #   DucQuanApp.exe --provision-db D:\db_provision.json --lock      (cần Run as administrator)
-    #   DucQuanApp.exe --show-machine-db  |  DucQuanApp.exe --remove-machine-db
+    #   DucQuan.exe --provision-db D:\db_provision.json --lock      (cần Run as administrator)
+    #   DucQuan.exe --show-machine-db  |  DucQuan.exe --remove-machine-db
     # Xem services/db_machine_config.py.
+    # Updater chạy thử bản mới ngay sau khi thay tệp (xem services/update_service.py): chỉ kiểm tra
+    # mọi module/trang/ảnh nạp được rồi thoát, KHÔNG mở giao diện, không chạm CSDL.
+    if SELF_TEST_FLAG in sys.argv[1:]:
+        sys.exit(run_self_test(
+            resources=[path for path in IMAGE.values() if isinstance(path, str)],
+            loaders=[item.frame_loader for item in build_nav_items().values() if item.frame_loader]))
     if db_machine_config.wants_cli(sys.argv[1:]):
         # redirect_std=False: kết quả phải hiện trên cửa sổ dòng lệnh, không chỉ trong tệp log
         setup_logging(logging.INFO, redirect_std=False)

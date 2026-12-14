@@ -14,6 +14,8 @@ Quy ước tên tệp test:
   tests/test_*gui*.py, tests/test_app_smoke.py   -> test giao diện (level full)
   tests/test_*integration*.py                    -> test tích hợp CSDL (level db)
   các tests/test_*.py còn lại                     -> test nhanh (level quick)
+  update_app/tests (pytest)                      -> test trình cập nhật (mọi level trừ db), chạy bằng
+                                                    update_app/.venv_update nếu có, không thì bỏ qua.
 Mã thoát 0 khi mọi bước đạt.
 """
 import argparse
@@ -29,7 +31,8 @@ SECRET_RE = re.compile(r"""(password|passwd|pwd|secret)\s*=\s*['"]([^'"\s]{3,})[
 SECRET_ALLOW = ("hide_password.txt", "test_database_load.py", "hash.py")
 PLACEHOLDERS = re.compile(r"^(x+|\*+|\.+|<.*>|your.*|viet_.*)$", re.I)
 TRACKED_FORBIDDEN = (".env", "data/database.json", "data/email.json", "data/scheduled_tasks.json",
-                     "src/core/_embedded_db.py")
+                     "src/core/_embedded_db.py", "update_app/keys", "*.pem", "*.key", "*.pfx",
+                     "data/db_provision*.json")
 
 
 def run(cmd, cwd, env=None):
@@ -71,7 +74,29 @@ def check_secrets(root: Path) -> bool:
     return ok
 
 
+def updater_python(root: Path):
+    """Python dùng để chạy test của update_app (môi trường ảo riêng của nó), None nếu không có."""
+    app = root / "update_app"
+    if not (app / "tests").is_dir():
+        return None
+    for candidate in (app / ".venv_update" / "Scripts" / "python.exe", app / ".venv_update" / "bin" / "python"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+
+def _utf8_console() -> None:
+    """Console Windows mặc định cp1252/cp437: chuyển sang UTF-8 để in được tiếng Việt."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
 def main() -> int:
+    _utf8_console()
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default=".")
     parser.add_argument("--level", choices=["quick", "full", "db"],
@@ -115,6 +140,18 @@ def main() -> int:
                         run([py, "-m", "unittest", *[f"tests.{n}" for n in selected], "-v"], root, env)))
     else:
         print("\nKhông có module test nào phù hợp.")
+
+    if args.level != "db" and not args.only and (root / "update_app" / "tests").is_dir():
+        updater_py = updater_python(root)
+        if updater_py is None:
+            print("\nBỏ qua test update_app: chưa có update_app/.venv_update (xem update_app/README.md).")
+        else:
+            results.append(("pytest update_app", run([str(updater_py), "-m", "pytest", "-q", "tests"],
+                                                      root / "update_app", env)))
+
+    if (root / "src" / "core" / "_embedded_db.py").exists() and args.level == "full":
+        print("\nLưu ý: máy này có src/core/_embedded_db.py (cấu hình CSDL nhúng, có thể đã khóa). Các test "
+              "test_app_smoke (setup) và DatabaseSettingsTests có thể LỖI vì tệp này chứ không phải vì mã nguồn.")
 
     print("\n================ TỔNG KẾT ================")
     for title, ok in results:

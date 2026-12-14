@@ -7,6 +7,15 @@ APP_FOLDER_LOG = "DucQuan_logs"
 # Thư mục dữ liệu theo máy/người dùng: %APPDATA%/<APP_FOLDER_DATA> (trạng thái lập lịch, cấu hình dự phòng...)
 APP_FOLDER_DATA = "DucQuan"
 APP_UPDATER = "Updater.exe"
+# Cập nhật tự động (xem docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md, services/update_service.py):
+# lần tải ngầm đầu tiên sau khi mở phần mềm 1 phút (+ ngẫu nhiên tới 4 phút nữa, để hàng trăm máy
+# mở lúc đầu giờ không cùng tải một lúc), sau đó cứ 4 giờ một lần.
+UPDATE_FIRST_CHECK_MS = 60 * 1000
+UPDATE_CHECK_JITTER_MS = 4 * 60 * 1000
+UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
+# Bản vá khẩn (publish.py --force-restart): báo người dùng rồi chờ chừng này mới tự khởi động lại,
+# đủ để lưu dở công việc. Người dùng tự tắt phần mềm trước thì bản mới được cài ngay lúc đó.
+UPDATE_FORCE_RESTART_DELAY_MS = 2 * 60 * 1000
 # Tên mutex nhận diện phiên đang chạy. Giữ cố định giữa các lần mở ứng dụng.
 APP_MUTEX_NAME = r"Local\Quan.SingleInstance"
 
@@ -32,8 +41,9 @@ SCHEDULE = {
     # Xóa các thư mục log cũ
     "LOG_CLEANUP_ENABLED": True,
     "LOG_CLEANUP_TIME": "00:30",
-    # Hỏi máy chủ xem có phiên bản phần mềm mới không
-    "UPDATE_CHECK_ENABLED": True,
+    # Tác vụ "Kiểm tra cập nhật" trên trang Lập lịch. Mặc định TẮT vì phần mềm đã tự tải ngầm định kỳ
+    # (UPDATE_CHECK_INTERVAL_MS); chỉ bật khi Admin muốn thêm một giờ kiểm tra cố định.
+    "UPDATE_CHECK_ENABLED": False,
     "UPDATE_CHECK_TIME": "08:00",
     # Gửi email thống kê tài khoản cho quản trị viên (mặc định tắt vì cần nhập người nhận)
     "ACCOUNT_REPORT_TIME": "07:30",

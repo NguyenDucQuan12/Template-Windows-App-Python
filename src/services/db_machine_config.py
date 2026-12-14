@@ -10,7 +10,7 @@ Cách làm
 --------
 Quản trị viên "cấp cấu hình" (provision) cho từng MÁY một lần, bằng quyền Administrator:
 
-    DucQuanApp.exe --provision-db \\\\may-chu\\trien-khai\\db_provision.json --lock
+    DucQuan.exe --provision-db \\\\may-chu\\trien-khai\\db_provision.json --lock
     (chạy mã nguồn:  python src\\main.py --provision-db D:\\db_provision.json --lock)
 
 Lệnh trên đọc tệp nguồn (dạng thường, chỉ quản trị viên giữ) rồi ghi ra
@@ -329,7 +329,7 @@ def run_cli(argv: Sequence[str]) -> int:
     """Xử lý các lệnh --provision-db / --show-machine-db / --remove-machine-db. Trả về mã thoát."""
     _attach_console()
     parser = argparse.ArgumentParser(
-        prog="DucQuanApp", description="Cấu hình kết nối CSDL dùng chung cho mọi người dùng trên máy")
+        prog="DucQuan", description="Cấu hình kết nối CSDL dùng chung cho mọi người dùng trên máy")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--provision-db", metavar="TEP_NGUON",
                        help="tệp JSON chứa thông số kết nối (server, database, auth_mode, username, password)")

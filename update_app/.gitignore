@@ -1,0 +1,15 @@
+# Môi trường ảo riêng của dự án cập nhật
+.venv_update/
+
+# KHÓA KÝ PHÁT HÀNH - tuyệt đối không đưa lên git
+keys/
+
+# Kết quả đóng gói Updater.exe
+build/
+dist/
+
+# Thư mục phát hành thử nghiệm trên máy
+releases/
+
+__pycache__/
+.pytest_cache/
