@@ -314,18 +314,34 @@ class FakeAuthDatabase(FakeDatabase):
         self.calls.append(("record_local_login", user_id, expected_auth_version))
         return self._ok([(user_id,)])
 
+    def create_session_by_email(self, email, days, device_info, expected_auth_version):
+        self.calls.append(("create_session", email, days, expected_auth_version))
+        result = self._ok()
+        result["token"] = "token-phien-ngan"
+        return result
+
+    def get_user_by_session(self, token):
+        self.calls.append(("get_user_by_session", token))
+        # User_Name, Email, IsActive, Privilege, Status, ExpiresAt
+        return self._ok([("Quản trị", "admin@example.com", True, "Admin", 1, datetime(2099, 1, 1))])
+
+    def revoke_session(self, token):
+        self.calls.append(("revoke_session", token))
+        return self._ok()
+
 
 class FakeSessionStore:
     """Thay SessionStore thật: không đọc/ghi phiên đăng nhập đã lưu trên máy."""
 
     def __init__(self):
         self.cleared = 0
+        self.saved = 0
 
     def load(self):
         return None
 
     def save(self, _record):
-        return None
+        self.saved += 1
 
     def clear(self):
         self.cleared += 1
@@ -340,9 +356,10 @@ class LoginWindowTests(GuiTestCase):
         login_gui.messagebox.showwarning = lambda title, message, **kwargs: warnings.append((title, message))
         database = FakeAuthDatabase("mat-khau-dung")
         results = []
+        store = FakeSessionStore()
         window = login_gui.LoginWindow(
             self.root, results.append, lambda: results.append("closed"), software_name="Kiểm thử",
-            auto_login=False, session_store=FakeSessionStore(), database_service=database)
+            auto_login=False, session_store=store, database_service=database)
         try:
             self.settle(0.5)
             # Sai mật khẩu -> cảnh báo, không đăng nhập
@@ -359,8 +376,11 @@ class LoginWindowTests(GuiTestCase):
             window.check_login()
             self.assertTrue(self.pump(lambda: len(results) == 1))
             session = results[0]
-            self.assertEqual((session.email, session.permission, session.token),
-                             ("admin@example.com", "Admin", None))
+            # Không tích "ghi nhớ": vẫn có token phiên ngắn (cho trang Trò chuyện) nhưng KHÔNG lưu ra đĩa
+            self.assertEqual((session.email, session.permission, session.token, session.remembered),
+                             ("admin@example.com", "Admin", "token-phien-ngan", False))
+            self.assertEqual(store.saved, 0)
+            self.assertIn(("create_session", "admin@example.com", 1, 3), database.calls)
             self.assertIn(("record_local_login", "U001", 3), database.calls)
             self.settle(0.3)
             self.assert_no_tk_errors()
@@ -391,6 +411,240 @@ class LoginWindowTests(GuiTestCase):
         self.settle(0.3)
         self.assertEqual(events, ["closed"])
         self.assert_no_tk_errors()
+
+
+class FakeChatbotClient:
+    """Giả lập services.chatbot_client.ChatbotClient (không gọi mạng)."""
+
+    def __init__(self, admin_view=False):
+        self.calls = []
+        self.admin_view = admin_view
+        self.items = [{"id": "c1", "title": "Lỗi tem", "last_activity_at": "2026-12-17T09:30:00",
+                       "user_id": "app:U001"}]
+        # Hội thoại của người khác (U002) – chỉ admin xem được
+        self.others = [{"id": "c9", "title": "Hỏi của U002", "last_activity_at": "2026-12-17T08:00:00",
+                        "user_id": "app:U002", "is_active": True}]
+
+    def me(self):
+        self.calls.append("me")
+        return {"mode": "app_session", "admin_view": self.admin_view,
+                "user": {"user_id": "U001", "email": "admin@example.com", "name": "Quản trị",
+                         "privilege": "Admin", "owner": "app:U001"}}
+
+    def admin_list_conversations(self, include_disabled=True, limit=300, owner=None):  # pylint: disable=unused-argument
+        self.calls.append("admin_list")
+        return list(self.items) + list(self.others)
+
+    def admin_get_conversation(self, conversation_id):
+        self.calls.append(("admin_get", conversation_id))
+        return {"conversation": {"id": conversation_id, "title": "Hỏi của U002", "is_active": True,
+                                 "user_id": "app:U002"},
+                "messages": [{"turn": 1, "role": "user", "content": "Bí mật của U002"},
+                             {"turn": 1, "role": "assistant", "content": "**Trả lời** cho U002"}]}
+
+    def list_conversations(self, include_disabled=False, limit=100):  # pylint: disable=unused-argument
+        self.calls.append("list")
+        return list(self.items)
+
+    def get_conversation(self, conversation_id, last_turns=None):  # pylint: disable=unused-argument
+        self.calls.append(("get", conversation_id))
+        return {"conversation": {"id": conversation_id, "title": "Lỗi tem", "is_active": True},
+                "messages": [{"turn": 1, "role": "user", "content": "Tem lỗi?"},
+                             {"turn": 1, "role": "assistant", "content": "Có 3 lỗi [1].",
+                              "sources": [{"n": 1, "type": "document", "cited": True, "file_name": "a.pdf",
+                                           "location": "trang 2"}], "warnings": []}]}
+
+    def create_conversation(self, title=None):
+        self.calls.append(("create", title))
+        conv = {"id": "c2", "title": title, "last_activity_at": "2026-12-17T10:00:00"}
+        self.items.insert(0, conv)
+        return conv
+
+    def ask_stream(self, conversation_id, question, on_event, should_stop=lambda: False):
+        self.calls.append(("ask", conversation_id, question))
+        on_event("status", {"text": "Đang tìm..."})
+        time.sleep(0.05)
+        on_event("delta", {"text": "Trả "})
+        on_event("delta", {"text": "lời"})
+        final = {"answer": "Trả lời đầy đủ [1].", "warnings": [],
+                 "sources": [{"n": 1, "type": "database", "cited": True, "database": "LabelInspection", "rows": 3}]}
+        on_event("done", final)
+        return None if should_stop() else final
+
+
+class ChatPageTests(GuiTestCase):
+    def test_list_open_and_ask_in_new_conversation(self):
+        from gui import chat_window
+
+        context = SimpleNamespace(session=SimpleNamespace(token="tok"))
+        page = chat_window.ChatPage(self.root, FakeDatabase(), app_context=context)
+        page.pack(fill="both", expand=True)
+        client = FakeChatbotClient()
+        page.client = client
+        page._set_busy(False)       # pylint: disable=protected-access
+        dialogs = []
+        page.show_error = lambda title, message: dialogs.append(("error", message))
+        page.show_warning = lambda title, message: dialogs.append(("warning", message))
+        try:
+            page.on_show()
+            self.assertTrue(self.pump(lambda: len(page._buttons) == 1))   # pylint: disable=protected-access
+
+            page.open_conversation("c1")
+            self.assertTrue(self.pump(lambda: "Có 3 lỗi" in page.messages.get("1.0", "end")))
+            self.assertIn("a.pdf – trang 2", page.messages.get("1.0", "end"))
+
+            # Cuộc trò chuyện mới: gửi câu hỏi -> tạo trên server rồi stream câu trả lời
+            page.new_conversation()
+            page.input_box.insert("1.0", "Hôm nay bao nhiêu tem NG?")
+            page.send()
+            self.assertTrue(self.pump(lambda: "Trả lời đầy đủ" in page.messages.get("1.0", "end")))
+            self.assertTrue(self.pump(lambda: len(page._buttons) == 2))   # pylint: disable=protected-access
+            text = page.messages.get("1.0", "end")
+            self.assertNotIn("Trả lời\n", text)                           # phần stream đã được thay
+            self.assertIn("CSDL LabelInspection (3 dòng)", text)
+            self.assertEqual(page.current_id, "c2")
+            self.assertIn(("create", "Hôm nay bao nhiêu tem NG?"), client.calls)
+            self.assertEqual(dialogs, [])
+            self.assert_no_tk_errors()
+        finally:
+            page.destroy()
+            self.settle(0.2)
+
+    def test_auth_error_asks_to_login_again(self):
+        from gui import chat_window
+        from services.chatbot_client import ChatbotAuthError
+
+        page = chat_window.ChatPage(self.root, FakeDatabase(),
+                                    app_context=SimpleNamespace(session=SimpleNamespace(token="cu")))
+        page.pack(fill="both", expand=True)
+        client = FakeChatbotClient()
+
+        def expired(*_args, **_kwargs):
+            raise ChatbotAuthError("Phiên đăng nhập đã hết hạn", 401)
+
+        client.list_conversations = expired
+        page.client = client
+        dialogs = []
+        page.show_warning = lambda title, message: dialogs.append(message)
+        try:
+            page.load_conversations()
+            self.assertTrue(self.pump(lambda: dialogs))
+            self.assertIn("hết hạn", dialogs[0])
+            self.assert_no_tk_errors()
+        finally:
+            page.destroy()
+            self.settle(0.2)
+
+
+    def test_admin_view_all_is_read_only(self):
+        """Server bật CHAT_ADMIN_VIEW + tài khoản Admin -> công tắc hiện; hội thoại người khác chỉ đọc."""
+        from gui import chat_window
+
+        context = SimpleNamespace(session=SimpleNamespace(token="tok"), permission="Admin")
+        page = chat_window.ChatPage(self.root, FakeDatabase(), app_context=context)
+        page.pack(fill="both", expand=True)
+        client = FakeChatbotClient(admin_view=True)
+        page.client = client
+        page._set_busy(False)       # pylint: disable=protected-access
+        dialogs = []
+        page.show_error = lambda title, message: dialogs.append(message)
+        try:
+            page.on_show()
+            self.assertTrue(self.pump(lambda: len(page._buttons) == 1))   # pylint: disable=protected-access
+            self.assertTrue(page.admin_allowed)
+            self.assertTrue(page.admin_switch.winfo_ismapped())
+
+            page.admin_switch.select()
+            page._toggle_admin()        # pylint: disable=protected-access
+            self.assertTrue(self.pump(lambda: len(page._buttons) == 2))   # pylint: disable=protected-access
+            # Tên chủ hội thoại lấy từ CSDL của app
+            self.assertIn("Người dùng · ", page._buttons["c9"].cget("text"))  # pylint: disable=protected-access
+
+            page.open_conversation("c9")
+            self.assertTrue(self.pump(lambda: "Bí mật của U002" in page.messages.get("1.0", "end")))
+            self.assertIn("user@example.com", page.status_label.cget("text"))   # email đầy đủ ở thanh trạng thái
+            self.assertIn(("admin_get", "c9"), client.calls)
+            self.assertEqual(page.send_button.cget("state"), "disabled")
+            self.assertEqual(page.rename_button.cget("state"), "disabled")
+            self.assertIn("chỉ đọc", page.status_label.cget("text"))
+            self.assertNotIn("**", page.messages.get("1.0", "end"))
+
+            # Tắt công tắc -> quay về danh sách của mình, hết chế độ chỉ đọc
+            page.admin_switch.deselect()
+            page._toggle_admin()        # pylint: disable=protected-access
+            self.assertTrue(self.pump(lambda: len(page._buttons) == 1))   # pylint: disable=protected-access
+            self.assertFalse(page._read_only)                             # pylint: disable=protected-access
+            self.assertEqual(page.send_button.cget("state"), "normal")
+            self.assertEqual(dialogs, [])
+            self.assert_no_tk_errors()
+        finally:
+            page.destroy()
+            self.settle(0.2)
+
+    def test_admin_switch_hidden_for_normal_user(self):
+        """Server bật admin_view nhưng tài khoản chỉ là User -> không hiện công tắc."""
+        from gui import chat_window
+
+        context = SimpleNamespace(session=SimpleNamespace(token="tok"), permission="User")
+        page = chat_window.ChatPage(self.root, FakeDatabase(), app_context=context)
+        page.pack(fill="both", expand=True)
+        page.client = FakeChatbotClient(admin_view=True)
+        try:
+            page.on_show()
+            self.assertTrue(self.pump(lambda: len(page._buttons) == 1))   # pylint: disable=protected-access
+            self.assertFalse(page.admin_allowed)
+            self.assertFalse(page.admin_switch.winfo_ismapped())
+            self.assert_no_tk_errors()
+        finally:
+            page.destroy()
+            self.settle(0.2)
+
+
+class MarkdownRendererTests(GuiTestCase):
+    SAMPLE = """### Thông tin nhân viên
+
+* **Mã nhân viên (Code):** 10739 [2]
+* *Bộ phận:* `IT`
+  1. Cấp con
+
+> Ghi chú trích dẫn
+
+| Cột A | Cột B |
+|:------|------:|
+| x     | 12    |
+
+Công thức $\\frac{a+b}{2} \\le \\sqrt{x^2}$ và \\(\\alpha_1\\)
+
+$$E = mc^2$$
+
+```python
+print("**giữ nguyên**")
+```
+"""
+
+    def test_render_hides_markdown_syntax(self):
+        from gui.markdown_view import MarkdownRenderer
+
+        box = ctk.CTkTextbox(self.root)
+        box.pack()
+        try:
+            renderer = MarkdownRenderer(box._textbox, scaling=1.25, mode="dark")   # pylint: disable=protected-access
+            renderer.render(self.SAMPLE)
+            text = box.get("1.0", "end")
+            code_free = text.replace('print("**giữ nguyên**")', "")
+            for marker in ("**", "###", "$", "\\frac", "```", "|:---", "> Ghi"):
+                self.assertNotIn(marker, code_free)
+            self.assertIn('print("**giữ nguyên**")', text)           # code giữ nguyên ký tự
+            self.assertIn("Mã nhân viên (Code):", text)
+            self.assertIn("(a+b)/2 ≤ √(x²)", text)
+            self.assertIn("α₁", text)
+            self.assertIn("E = mc²", text)
+            self.assertIn("┌", text)                                  # bảng vẽ bằng ký tự khung
+            self.assertIn("•", text)
+            renderer.apply_style(scaling=1.0, mode="light")           # đổi DPI/sáng tối không lỗi
+            self.assert_no_tk_errors()
+        finally:
+            box.destroy()
 
 
 class AppearanceModeTests(GuiTestCase):

@@ -84,6 +84,12 @@ ERRORS = {
     2812: ('MISSING_PROCEDURE', 'Chưa cài đủ procedure cần thiết.'),
     51300: ('INVALID_OTP_EXPIRY', 'Hạn OTP phải ở tương lai và không quá 15 phút.'),
     1205: ('BUSY', 'Giao dịch bị xung đột; vui lòng thử lại.'),
+    # Module Chatbot (assets/sql/migrations/010_chatbot_resolve_session.sql).
+    # Procedure do server chatbot gọi, app không gọi trực tiếp; khai báo để thông báo lỗi đồng nhất.
+    52000: ('SESSION_INVALID', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.'),
+    52001: ('TOKEN_HASH_REQUIRED', 'Thiếu mã phiên đăng nhập.'),
+    59001: ('MIGRATION_ORDER', 'CSDL chưa cài đủ script; liên hệ quản trị viên.'),
+    59002: ('MIGRATION_CONFLICT', 'CSDL có đối tượng trùng tên; liên hệ quản trị viên.'),
 }
 
 def _text(value, name, maximum, *, strip=True):

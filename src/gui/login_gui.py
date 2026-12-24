@@ -707,11 +707,12 @@ class LoginWindow(ctk.CTkToplevel):
         # Giữ cảnh báo từ adapter, ví dụ xác thực thành công nhưng không tạo được token ghi nhớ.
         warning = session.warning
         try:
-            # Có token và nơi lưu sẵn sàng thì mã hóa/lưu phiên.
-            if session.token and self.store is not None and not self._storage_warning:
+            # Chỉ phiên GHI NHỚ mới mã hóa/lưu ra đĩa. Phiên ngắn (không tích ghi nhớ) vẫn có token
+            # để dùng cho trang Trò chuyện nhưng chỉ giữ trong bộ nhớ.
+            if session.remembered and session.token and self.store is not None and not self._storage_warning:
                 self.store.save(session.record())
             elif self.store is not None:
-                self.store.clear()  # Không có token ghi nhớ thì xóa file cũ.
+                self.store.clear()  # Không ghi nhớ thì xóa file cũ.
 
         except StoreError:
             logger.error("Có lỗi xảy ra khi cố gắng lưu hoặc xóa token khi đăng nhập")

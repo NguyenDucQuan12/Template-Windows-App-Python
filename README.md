@@ -231,6 +231,20 @@ Bốn lệnh trên được thực hiện bằng [31_permissions_grant_deny_revo
 
 Các truy vấn kiểm tra `vai trò` (thêm bởi `ALTER ROLE`) và `quyền` (thêm bởi `GRANT`, `DENY`, `REVOKE`) của một người dùng, của toàn CSDL hoặc trên một đối tượng như bảng `Users`: [32_query_permissions.sql](docs/database/32_query_permissions.sql).  
 
+## 2.8 Module Chatbot: trang "Trò chuyện"
+
+Trang **Trò chuyện** (`src/gui/chat_window.py`, client `src/services/chatbot_client.py`) gọi REST API của Chatbot (dự án `AI_chatbot`). Không cần đăng nhập lần nữa: app gửi token phiên đăng nhập hiện tại (`Authorization: Bearer <token>`); Chatbot băm SHA-256 và tra trong `dbo.AuthSessions` để biết ai đang hỏi, nên **mỗi người chỉ thấy hội thoại của mình**.
+
+- Cấu hình: `CHATBOT_API_URL` trong `.env` (ví dụ `http://172.16.34.250:8090`).
+- Đăng nhập giờ **luôn cấp token**: có tích "Ghi nhớ" thì token 30 ngày, lưu ra đĩa như trước; không tích thì token 1 ngày (`SESSION_DAYS`), chỉ giữ trong bộ nhớ và bị thu hồi khi thoát app.
+- CSDL (khuyên dùng, để Chatbot dùng login quyền tối thiểu), chạy theo thứ tự trên CSDL của app bằng tài khoản DBA:
+  - `assets/sql/migrations/000_app_schema_migrations.sql`: bảng `dbo.AppSchemaMigrations`.
+  - `assets/sql/migrations/010_chatbot_resolve_session.sql`: procedure `dbo.usp_Chatbot_ResolveSession @TokenHash binary(32)` (cùng điều kiện với `get_user_by_session`; THROW `52000` nếu phiên không hợp lệ, `52001` nếu thiếu mã băm) và role `role_chatbot_auth` (chỉ có `EXECUTE` procedure này).
+  - Sau đó chạy `AI_chatbot/scripts/sql/03_app_auth_login.sql` để tạo login `chatbot_auth` và thêm vào role.
+- **Hiển thị câu trả lời** (`src/gui/markdown_view.py`): Markdown được định dạng thật, không lộ ký tự `**`, `#`, `` ` ``, `$`: chữ đậm/nghiêng/gạch, tiêu đề, danh sách nhiều cấp, trích dẫn, bảng (khung kẻ, canh cột), khối code (phông Consolas, nền riêng, nhãn ngôn ngữ), công thức LaTeX `$...$`, `$$...$$`, `\(...\)`, `\[...\]` đổi sang ký hiệu Unicode (`\frac{a}{b}` → a/b, `x^2` → x², `\alpha` → α, `\sqrt{x+1}` → √(x+1)), số trích nguồn `[1]` tô màu, link http/https bấm được. Vẽ lại ngay khi đang stream (tối đa ~8 lần/giây), co giãn theo DPI và đổi màu theo Sáng/Tối. Cần gói `markdown-it-py`, `mdit-py-plugins`, `mdurl` (đã có trong `requirements.txt`).
+- **Chế độ admin xem toàn bộ (chỉ để kiểm thử)**: khi server Chatbot đặt `CHAT_ADMIN_VIEW=true` và tài khoản có quyền Admin, thanh bên hiện công tắc "Xem tất cả (admin – kiểm thử)". Danh sách có tên chủ hội thoại (lấy từ `get_information_all_user`); hội thoại của người khác chỉ xem, không hỏi tiếp/đổi tên/lưu trữ. App không tự bật được chế độ này: server quyết định qua `GET /api/v1/me` (`admin_view`).
+- Hướng dẫn đầy đủ (nơi chạy Chatbot, khởi động, tường lửa, bảo mật): `AI_chatbot/docs/HUONG_DAN.md` (mục 5 "App desktop").
+
 # 3. Tạo 1 navigation mới
 
 Ví dụ thêm 1 navigation có tên là `Cơ sở dữ liệu`, ta sẽ chỉnh sửa như sau.  
