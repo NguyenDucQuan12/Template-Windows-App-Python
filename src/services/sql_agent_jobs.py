@@ -16,7 +16,7 @@ Mỗi job có MỘT bước T-SQL gọi thủ tục master.dbo.usp_BackupDatabas
 BACKUP_PROCEDURE_SQL bên dưới) và MỘT lịch được dịch từ biểu thức CRON mà người dùng nhập.
 
 Mọi hàm có truy vấn ở đây đều CHẶN (gọi mạng) -> chỉ gọi trong luồng nền (BasePage.run_async).
-Tệp assets/sql/sql_agent_backup_jobs.sql là bản để chạy tay trong SSMS với cùng nội dung.
+Toàn bộ câu lệnh SQL tạo thủ tục và job nằm trong tệp này, không có script riêng để chạy tay trong SSMS.
 """
 from __future__ import annotations
 

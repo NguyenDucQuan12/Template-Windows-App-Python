@@ -27,7 +27,8 @@
       sẽ ghi đè giá trị -v.)
 
    KHÔNG gồm 30_/31_/32_ (tài khoản đăng nhập và phân quyền): các tệp đó cần mật khẩu riêng
-   nên chạy tay sau khi xem lại. Bỏ dấu '--' ở cuối tệp nếu muốn gộp.
+   nên chạy tay sau khi xem lại; và 40_/41_ (module Chatbot, tùy chọn).
+   Bỏ dấu '--' ở cuối tệp nếu muốn gộp.
    ============================================================================= */
 
 -- ===== THAM SỐ SQLCMD (sửa ở đây) ===================================================
@@ -78,6 +79,10 @@ PRINT N'===== 10-25 Stored procedure =====';
 
 -- (Tùy chọn) tài khoản đăng nhập cho phần mềm - nhớ đổi @Password trong tệp trước:
 -- :r "$(ScriptDir)\30_create_login_and_user.sql"
+
+-- (Tùy chọn) module Chatbot, khi Chatbot dùng APP_AUTH_METHOD=procedure:
+-- :r "$(ScriptDir)\40_table_app_schema_migrations.sql"
+-- :r "$(ScriptDir)\41_proc_chatbot_resolve_session.sql"
 
 -- Dọn SESSION_CONTEXT để các tệp chạy riêng sau đó trong cùng cửa sổ dùng lại @DatabaseName của chúng.
 EXEC sys.sp_set_session_context @key = N'TemplateApp.TargetDatabase', @value = NULL;
