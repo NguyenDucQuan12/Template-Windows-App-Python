@@ -52,7 +52,7 @@ from services.sql_server_session import (
     quote_literal,
     sql_error_numbers,
 )
-from utils import app_config
+from utils import app_config, constants, secure_session_store
 from utils.resource import resource_path
 from utils.secret_box import (
     ENV_SECRET_PURPOSE,
@@ -248,6 +248,41 @@ class ProtectedJsonTests(unittest.TestCase):
             self.assertEqual(raised.exception.field, "password")
             # Không yêu cầu giải mã thì vẫn đọc được các trường khác
             self.assertIn("password", load_protected_json(foreign, (), "UnitTest", encrypt_in_place=False))
+
+
+class SessionStorePathTests(unittest.TestCase):
+    """Phiên ghi nhớ đăng nhập nằm riêng theo tên app: các app cùng mẫu không ghi đè, không xóa của nhau."""
+
+    RECORD = {"version": 1, "email": "a@example.com", "provider": "local", "session_token": "token-a",
+              "expires_at": "2099-01-01T00:00:00+00:00"}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.local = Path(folder.name)
+        patcher = mock.patch.dict(os.environ, {"LOCALAPPDATA": folder.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def store_of(app_name):
+        """SessionStore mặc định của app có tên `app_name`."""
+        with mock.patch.object(secure_session_store, "APP_NAME_SYSTEM", app_name):
+            return secure_session_store.SessionStore()
+
+    def test_default_path_uses_app_name_from_constants(self):
+        self.assertEqual(secure_session_store.SessionStore().path,
+                         self.local / constants.APP_NAME_SYSTEM / "Auth" / "remembered-session.bin")
+
+    @unittest.skipUnless(os.name == "nt", "DPAPI chỉ có trên Windows")
+    def test_apps_do_not_overwrite_or_clear_each_other(self):
+        first, second = self.store_of("App Mot"), self.store_of("AppHai")
+        first.save(self.RECORD)
+        self.assertIsNone(second.load())
+        second.save({**self.RECORD, "session_token": "token-b"})
+        self.assertEqual(first.load()["session_token"], "token-a")
+        second.clear()
+        self.assertEqual(first.load(), self.RECORD)
 
 
 class DatabaseSettingsTests(unittest.TestCase):
