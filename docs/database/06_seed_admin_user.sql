@@ -24,11 +24,11 @@ SET XACT_ABORT ON;
 -- ===== THAM SỐ (sửa ở đây) ===========================================================
 DECLARE @DatabaseName sysname        = N'DucQuanApp';            -- Tên CSDL đích
 DECLARE @UserId       VARCHAR(16)    = 'D1203F8451E2D547';       -- 16 ký tự HEX (giữ như README hoặc tự đặt)
-DECLARE @UserName     NVARCHAR(200)  = N'Quản trị viên';         -- Tên hiển thị
-DECLARE @FullName     NVARCHAR(200)  = N'Quản trị viên';         -- Họ tên trong UserProfiles
-DECLARE @Email        NVARCHAR(320)  = N'<EMAIL_ADMIN>';         -- Email đăng nhập (viết thường), ĐỔI trước khi chạy
-DECLARE @PasswordHash NVARCHAR(500)  = N'<HASH_TU_hash.py>';     -- HASH sinh bằng lệnh ở trên, ĐỔI trước khi chạy
-DECLARE @PasswordSalt NVARCHAR(500)  = N'<SALT_TU_hash.py>';     -- SALT sinh bằng lệnh ở trên, ĐỔI trước khi chạy
+DECLARE @UserName     NVARCHAR(200)  = N'Nguyễn Đức Quân';         -- Tên hiển thị
+DECLARE @FullName     NVARCHAR(200)  = N'Nguyễn Đức Quân';         -- Họ tên trong UserProfiles
+DECLARE @Email        NVARCHAR(320)  = N'nguyenducquan2001@gmail.com';         -- Email đăng nhập (viết thường), ĐỔI trước khi chạy
+DECLARE @PasswordHash NVARCHAR(500)  = N'152a4a4f24e8481810b9b01c1ef148034f38c17fb40175e29201b767906558f455032735d0f144f052bd10bac553191dbd02c8d3d3c594023c8517ea72f47955';     -- HASH sinh bằng lệnh ở trên, ĐỔI trước khi chạy
+DECLARE @PasswordSalt NVARCHAR(500)  = N'ca5e4c62a549cbe349b5cb78822ad671';     -- SALT sinh bằng lệnh ở trên, ĐỔI trước khi chạy
 DECLARE @Privilege    NVARCHAR(50)   = N'Admin';                 -- Quyền: 'Admin' hoặc 'User'
 DECLARE @Status       NVARCHAR(50)   = N'new account';           -- Thông tin phụ (có thể NULL)
 -- =====================================================================================

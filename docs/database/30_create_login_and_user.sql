@@ -30,7 +30,7 @@ SET NOCOUNT ON;
 
 -- ===== THAM SỐ (sửa ở đây) ===========================================================
 DECLARE @DatabaseName    sysname       = N'DucQuanApp';         -- CSDL mà phần mềm dùng
-DECLARE @LoginName       sysname       = N'ducquan_user';       -- Tên LOGIN cấp máy chủ
+DECLARE @LoginName       sysname       = N'ducquanapp_login';       -- Tên LOGIN cấp máy chủ
 DECLARE @Password        nvarchar(128) = N'DoiMatKhauNay!123';  -- Mật khẩu LOGIN - ĐỔI TRƯỚC KHI CHẠY
 DECLARE @UserName        sysname       = N'ducquan_user';       -- Tên USER trong CSDL (thường trùng LOGIN)
 DECLARE @CheckPolicy     bit           = 1;   -- 1 = áp chính sách mật khẩu của Windows (độ dài/độ phức tạp)

@@ -1,5 +1,5 @@
 ﻿/* =============================================================================
-   Tệp        : 01_table_users.sql   (README cũ mục 2.1)
+   Tệp        : 01_table_users.sql
    Đối tượng  : bảng dbo.Users + ràng buộc UQ_Email (dự phòng); xóa chỉ mục thừa UX_Users_Email (CSDL cũ)
    Mục đích   : Bảng thông tin đăng nhập: UserId (16 ký tự HEX), email, hash/salt mật khẩu,
                 trạng thái kích hoạt, quyền (Privilege), AuthVersion (tăng mỗi khi thông tin

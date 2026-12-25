@@ -270,8 +270,8 @@ Python và `check_sql_conflicts.py` dựa vào chúng). Những điểm đã s�
 ## 10. Liên quan
 
 - **Module Chatbot (trang "Trò chuyện")**: `40_` và `41_`, chạy theo thứ tự rồi chạy tiếp
-  `scripts\sql\03_app_auth_login.sql` của dự án `AI_chatbot` để tạo login cho Chatbot. Chỉ cần khi
-  Chatbot dùng `APP_AUTH_METHOD=procedure`. Xem [README gốc](../../README.md) mục 2.8.
+  `scripts\sql\03_app_auth_login.sql` của dự án `AI_chatbot` để tạo login cho Chatbot. Cần khi
+  Chatbot dùng `APP_AUTH_METHOD=procedure` (mặc định). Xem [HUONG_DAN_CHATBOT.md](../HUONG_DAN_CHATBOT.md) mục 4.
 - **Job sao lưu của SQL Server Agent**: không có script chạy tay. Tạo trong phần mềm ở trang
   `Cơ sở dữ liệu` > `Lịch Backup` > `SQL Server Agent` > `Tạo job SQL Agent`. Phần mềm tự tạo procedure
   `usp_BackupDatabase` (trong `master`) và 3 job; câu lệnh SQL nằm trong
