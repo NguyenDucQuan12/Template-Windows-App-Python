@@ -10,6 +10,10 @@
                 máy chủ; chạy lại khi cần đổi vai trò.
    Chạy lại được không: CÓ - LOGIN/USER đã có thì bỏ qua (KHÔNG đổi mật khẩu login cũ);
                 ALTER ROLE ... ADD MEMBER với thành viên đã có không gây lỗi.
+   CSDL đã tạo bằng bản cũ của tệp này (USER tên ducquan_user): đổi tên USER MỘT lần trong CSDL đó rồi mới
+                chạy lại, các quyền được giữ nguyên:
+                    ALTER USER [ducquan_user] WITH NAME = [ducquanapp_login];
+                Chưa đổi thì CREATE USER báo lỗi 15063 (login đã có USER tên khác).
    Phụ thuộc  : 00_create_database.sql. Cần quyền sysadmin hoặc securityadmin + db_owner.
    Cách chạy  : đứng ở CSDL bất kỳ (không cần chọn CSDL) > sửa khối THAM SỐ > F5.
                 Tệp tự chuyển ngữ cảnh sang @DatabaseName bằng <CSDL>.sys.sp_executesql.
@@ -30,9 +34,9 @@ SET NOCOUNT ON;
 
 -- ===== THAM SỐ (sửa ở đây) ===========================================================
 DECLARE @DatabaseName    sysname       = N'DucQuanApp';         -- CSDL mà phần mềm dùng
-DECLARE @LoginName       sysname       = N'ducquanapp_login';       -- Tên LOGIN cấp máy chủ
+DECLARE @LoginName       sysname       = N'ducquanapp_login';   -- Tên LOGIN cấp máy chủ
 DECLARE @Password        nvarchar(128) = N'DoiMatKhauNay!123';  -- Mật khẩu LOGIN - ĐỔI TRƯỚC KHI CHẠY
-DECLARE @UserName        sysname       = N'ducquan_user';       -- Tên USER trong CSDL (thường trùng LOGIN)
+DECLARE @UserName        sysname       = N'ducquanapp_login';   -- Tên USER trong CSDL (nên trùng LOGIN)
 DECLARE @CheckPolicy     bit           = 1;   -- 1 = áp chính sách mật khẩu của Windows (độ dài/độ phức tạp)
 DECLARE @AddDataReader   bit           = 1;   -- 1 = thêm vào db_datareader (đọc mọi bảng)
 DECLARE @AddDataWriter   bit           = 1;   -- 1 = thêm vào db_datawriter (ghi mọi bảng)
@@ -101,11 +105,11 @@ EXEC @ExecInDb @Sql,
      @AddDataWriter = @AddDataWriter, @GrantExecute = @GrantExecute, @AddDbOwner = @AddDbOwner;
 GO
 
-/* Câu lệnh tương đương trong README cũ (tên cố định, chỉ để tham khảo - ĐỪNG dùng mật khẩu này):
-CREATE LOGIN ducquan_user WITH PASSWORD = '<MAT_KHAU>'
+/* Câu lệnh tương đương (tên cố định, chỉ để tham khảo - ĐỪNG dùng mật khẩu này):
+CREATE LOGIN ducquanapp_login WITH PASSWORD = '<MAT_KHAU>'
 USE DucQuanApp
-CREATE USER ducquan_user FOR LOGIN ducquan_user
-ALTER ROLE db_datareader ADD MEMBER ducquan_user  -- Cấp quyền đọc dữ liệu
-ALTER ROLE db_datawriter ADD MEMBER ducquan_user  -- cấp quyền ghi dữ liệu
-ALTER ROLE db_owner ADD MEMBER ducquan_user       -- Cấp quyền quản trị CSDL (toàn quyền)
+CREATE USER ducquanapp_login FOR LOGIN ducquanapp_login
+ALTER ROLE db_datareader ADD MEMBER ducquanapp_login  -- Cấp quyền đọc dữ liệu
+ALTER ROLE db_datawriter ADD MEMBER ducquanapp_login  -- cấp quyền ghi dữ liệu
+ALTER ROLE db_owner ADD MEMBER ducquanapp_login       -- Cấp quyền quản trị CSDL (toàn quyền)
 */

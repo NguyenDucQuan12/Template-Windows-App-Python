@@ -101,17 +101,17 @@ SELECT
     type_desc,
     is_disabled
 FROM sys.server_principals
-WHERE name = N'ducquan_user';
+WHERE name = N'ducquanapp_login';
 GO
 ```
 Nếu kết quả trả về:  
 
-|name	        |type_desc	|is_disabled  |
-| ---------     | --------: | ----------: |
-|ducquan_user	|SQL_LOGIN	|0            |
+| name             | type_desc | is_disabled |
+| ---------------- | --------: | ----------: |
+| ducquanapp_login | SQL_LOGIN | 0           |
 
-Ta thấy trạng thái `is_disables = 0` có nghĩa là tài khoản `ducquan_user` không có quyền truy cập hệ thống.  
-Ta có thể sử dụng tài khoản có quyền truy cập hệ thống để test bằng cách cung cấp tài khoản vào hai trường `monitor_user_name` và `monitor_password` trong `config`. Hoặc ta có thể cấp quyền cho tài khoản `ducquan_user` bằng cách chạy lệnh sau:  
+`is_disabled = 0` nghĩa là login `ducquanapp_login` đang hoạt động (`1` là đã bị khóa). Login đang hoạt động vẫn chưa chắc xem được thông tin giám sát: việc đó cần quyền `VIEW SERVER STATE`.  
+Ta có thể sử dụng tài khoản có quyền truy cập hệ thống để test bằng cách cung cấp tài khoản vào hai trường `monitor_user_name` và `monitor_password` trong `config`. Hoặc ta có thể cấp quyền cho tài khoản `ducquanapp_login` bằng cách chạy lệnh sau:  
 ```SQL
 USE master;
 GO
@@ -120,7 +120,7 @@ BEGIN
     -- SQL Server 2022 trở lên.
     EXEC(N'
         GRANT VIEW SERVER PERFORMANCE STATE
-        TO [ducquan_user];
+        TO [ducquanapp_login];
     ');
 END
 ELSE
@@ -128,12 +128,12 @@ BEGIN
     -- SQL Server 2019 và các phiên bản trước đó.
     EXEC(N'
         GRANT VIEW SERVER STATE
-        TO [ducquan_user];
+        TO [ducquanapp_login];
     ');
 END;
 GO
 ```
-Sau đó đăng nhập lại tài khoản `ducquan_user` và chạy lệnh kiểm tra người dùng:  
+Sau đó đăng nhập lại tài khoản `ducquanapp_login` và chạy lệnh kiểm tra người dùng:  
 ```SQL
 -- Kiểm tra danh tính của kết nối hiện tại.
 SELECT

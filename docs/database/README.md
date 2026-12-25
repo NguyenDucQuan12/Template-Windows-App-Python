@@ -209,10 +209,10 @@ vai trò (một nhóm quyền có sẵn). Dùng [`31_permissions_grant_deny_revo
 
 | Lệnh | Mục đích | Cú pháp | Ví dụ |
 | --- | --- | --- | --- |
-| `GRANT` | Cấp quyền thực hiện một hành động (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `EXECUTE`...) trên đối tượng | `GRANT <quyền> ON <đối tượng> TO <người dùng>` | `GRANT SELECT, INSERT, UPDATE ON dbo.Users TO ducquan_user;` (không cấp `DELETE`) |
-| `DENY` | Từ chối quyền, dù trước đó đã/chưa cấp | `DENY <quyền> ON <đối tượng> TO <người dùng>` | `DENY SELECT ON dbo.Users TO ducquan_user;` |
-| `REVOKE` | Thu hồi `GRANT` hoặc `DENY` đã đặt trước đó | `REVOKE <quyền> ON <đối tượng> FROM <người dùng>` (`TO` cũng hợp lệ) | `REVOKE SELECT ON dbo.Users FROM ducquan_user;` |
-| `ALTER ROLE` | Thêm/bớt người dùng khỏi vai trò **trong CSDL** (`db_datareader`, `db_datawriter`, `db_owner`...) | `ALTER ROLE <vai trò> ADD MEMBER <người dùng>;` / `... DROP MEMBER ...;` | `ALTER ROLE db_datareader ADD MEMBER ducquan_user;` |
+| `GRANT` | Cấp quyền thực hiện một hành động (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `EXECUTE`...) trên đối tượng | `GRANT <quyền> ON <đối tượng> TO <người dùng>` | `GRANT SELECT, INSERT, UPDATE ON dbo.Users TO ducquanapp_login;` (không cấp `DELETE`) |
+| `DENY` | Từ chối quyền, dù trước đó đã/chưa cấp | `DENY <quyền> ON <đối tượng> TO <người dùng>` | `DENY SELECT ON dbo.Users TO ducquanapp_login;` |
+| `REVOKE` | Thu hồi `GRANT` hoặc `DENY` đã đặt trước đó | `REVOKE <quyền> ON <đối tượng> FROM <người dùng>` (`TO` cũng hợp lệ) | `REVOKE SELECT ON dbo.Users FROM ducquanapp_login;` |
+| `ALTER ROLE` | Thêm/bớt người dùng khỏi vai trò **trong CSDL** (`db_datareader`, `db_datawriter`, `db_owner`...) | `ALTER ROLE <vai trò> ADD MEMBER <người dùng>;` / `... DROP MEMBER ...;` | `ALTER ROLE db_datareader ADD MEMBER ducquanapp_login;` |
 
 Lưu ý quan trọng:
 
@@ -233,7 +233,7 @@ Lưu ý quan trọng:
   hãy đổi ngay: `ALTER LOGIN [ducquan_user] WITH PASSWORD = N'<mật khẩu mạnh>';` và đổi mật khẩu
   Admin trong phần mềm.
 - **Quyền tối thiểu cho tài khoản ứng dụng**: lý tưởng là tài khoản phần mềm **chỉ cần `EXECUTE`**
-  trên các procedure (`GRANT EXECUTE ON SCHEMA::dbo TO [ducquan_user];`), không đọc/ghi bảng trực
+  trên các procedure (`GRANT EXECUTE ON SCHEMA::dbo TO [ducquanapp_login];`), không đọc/ghi bảng trực
   tiếp - mọi nghiệp vụ đi qua procedure có kiểm tra. Hiện tại một số truy vấn trong
   `src/services/database_service.py` (phiên đăng nhập `AuthSessions`, OTP `UserOTP`, `AuthVersion`
   của `Users`) vẫn đọc/ghi bảng trực tiếp, nên `30_` mặc định cấp thêm `db_datareader` +

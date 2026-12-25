@@ -201,7 +201,7 @@ Hủy liên kết (`usp_User_UnlinkExternal`): không cho xóa cách đăng nh�
 
 Để có thể có quyền truy cập vào CSDL bằng tài khoản thì ta cần tạo tài khoản login, tạo người dùng và cấp quyền trong SQL Server. Cả 4 bước dưới đây nằm trong [30_create_login_and_user.sql](docs/database/30_create_login_and_user.sql): sửa `@LoginName`, `@UserName`, `@Password` (bắt buộc đổi mật khẩu giữ chỗ) và các cờ vai trò ở khối `DECLARE` rồi nhấn `F5`.  
 
-Bước 1: Tạo tài khoản login (mặc định `ducquan_user`).  
+Bước 1: Tạo tài khoản login (mặc định `ducquanapp_login`).  
 > [!NOTE]  
 > Đây chỉ là tài khoản để đăng nhập vào SQL Server, không thể truy cập Database.  
 
@@ -225,7 +225,7 @@ Một số lệnh cấp quyền cho người dùng trong SQL Server (Dùng tham 
 ### 2.7.3 REVOKE - Thu hồi quyền của người dùng
 ### 2.7.4 ALTER ROLE
 
-Bốn lệnh trên được thực hiện bằng [31_permissions_grant_deny_revoke.sql](docs/database/31_permissions_grant_deny_revoke.sql): chọn `@Action` (`GRANT`/`DENY`/`REVOKE`/`ADD_ROLE`/`DROP_ROLE`), `@Permissions`, `@ObjectName`, người dùng nhận quyền; mặc định `@DryRun = 1` chỉ in câu lệnh để kiểm tra trước. Các ví dụ gốc (`GRANT SELECT ON dbo.Users TO ducquan_user;`...) nằm ở cuối tệp.  
+Bốn lệnh trên được thực hiện bằng [31_permissions_grant_deny_revoke.sql](docs/database/31_permissions_grant_deny_revoke.sql): chọn `@Action` (`GRANT`/`DENY`/`REVOKE`/`ADD_ROLE`/`DROP_ROLE`), `@Permissions`, `@ObjectName`, người dùng nhận quyền; mặc định `@DryRun = 1` chỉ in câu lệnh để kiểm tra trước. Các ví dụ gốc (`GRANT SELECT ON dbo.Users TO ducquanapp_login;`...) nằm ở cuối tệp.  
 
 ### 2.7.5 Cách truy vấn các quyền đã cấp cho tài khoản người dùng
 

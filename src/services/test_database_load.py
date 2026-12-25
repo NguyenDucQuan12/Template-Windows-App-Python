@@ -34,7 +34,7 @@ from services.database_service import MyDatabase
 CONFIG = {
     "server": "localhost",                  # VD: r"MAYCHU\SQLEXPRESS"
     "database": "DucQuanApp",               # Nên chọn bản DB thử có dữ liệu thật tương đương
-    "user_name": "ducquan_user",            # Thay bằng SQL login có quyền đọc/EXEC
+    "user_name": "ducquanapp_login",        # Thay bằng SQL login có quyền đọc/EXEC
     "password": "123456789",                # Nhập trực tiếp; để rỗng sẽ hỏi khi bấm Run
 
     "capacities": [4, 6, 8],                # Số giới hạn kết nối tới Database đồng thời (semaphore) để thử nghiệm. Có thể đặt nhiều mức, ví dụ [4, 6, 8] hoặc mỗi 4.
