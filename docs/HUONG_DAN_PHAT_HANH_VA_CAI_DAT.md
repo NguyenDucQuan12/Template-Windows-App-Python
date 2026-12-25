@@ -202,7 +202,7 @@ bản lỗi thì phát hành lại mã cũ với số **cao hơn**.
 |---|---|---|
 | 1 | Đọc tham số và `publish_settings.json`; tính số phiên bản; hỏi ghi chú và xác nhận | thiếu `build_dir`/`release_root`; bạn trả lời khác `y` |
 | 2 | Đọc `data\update_information.json` lấy `app_name`, `exe_name`, `server` | thiếu `exe_name`; không thấy `<build_dir>\DucQuan.exe`; không thấy `dist\Updater.exe` hoặc `dist\DucQuan-Setup.exe` |
-| 3 | **Soi bí mật** trong bản build (`tools\audit.py`): `.env`, `db_provision.json`, khóa `*.pem`, mật khẩu... | tìm thấy thông tin nhạy cảm |
+| 3 | **Soi bí mật** trong bản build (`tools\audit.py`): `.env`, `db_provision.json`, khóa bí mật (`*.pem`, `*.key`...), mật khẩu... Tệp `.pem` chỉ gồm chứng chỉ công khai, như `certifi\cacert.pem` của thư viện `requests`, được cho qua | tìm thấy thông tin nhạy cảm |
 | 4 | **Chạy thử** `DucQuan.exe --update-self-test` (nạp mọi trang, kiểm tra ảnh, không mở giao diện) | mã thoát khác 0 — thường do thiếu `datas`/`hiddenimports` |
 | 5 | Đọc khóa bí mật; khóa có mật khẩu thì hỏi (hoặc lấy biến môi trường `UPDATE_KEY_PASSPHRASE`). Khóa khác `public_key` trong cấu hình thì cảnh báo | không thấy khóa; sai mật khẩu |
 | 6 | So số phiên bản với `latest.json` hiện có | số mới không lớn hơn |
