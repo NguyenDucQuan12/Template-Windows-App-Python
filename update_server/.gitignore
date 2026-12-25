@@ -1,0 +1,4 @@
+# Các bản phát hành (gói zip, Setup.exe) và nhật ký: không đưa lên git
+releases/*
+!releases/.gitkeep
+logs/
