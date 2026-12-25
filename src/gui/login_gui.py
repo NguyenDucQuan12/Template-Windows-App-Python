@@ -78,7 +78,7 @@ class LoginWindow(ctk.CTkToplevel):
         # Kiểm tra nếu chưa truyền store thì tạo store mặc định
         try:
             if self.store is None:
-                # Mặc định nơi lưu trữ phiên đăng nhập là: AppData\Local\Quan\Auth\remembered-session.bin
+                # Mặc định nơi lưu trữ phiên đăng nhập là: AppData\Local\<APP_NAME_SYSTEM>\Auth\remembered-session.bin
                 self.store = SessionStore()
             # Tiến hành dọn các trường quan trọng như password, token khỏi file cấu hình
             # (đường dẫn tính từ thư mục cài đặt, không phụ thuộc thư mục đang đứng khi mở chương trình)

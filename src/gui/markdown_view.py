@@ -16,6 +16,9 @@ Cách dùng (luồng giao diện):
     renderer = MarkdownRenderer(text_widget)   # tk.Text (CTkTextbox thì truyền ._textbox)
     renderer.render("**Xin chào**")            # chèn vào cuối widget
     renderer.apply_style(scaling=1.25, mode="dark")   # khi đổi DPI / chế độ sáng tối
+    renderer.truncate("moc")                   # xóa từ mốc tới cuối (vẽ lại câu trả lời đang stream)
+    renderer.action("Sao chép", ham)           # chữ bấm được ngay trong khung
+    renderer.clear()                           # xóa hết, kể cả tag của liên kết/nút
 
 Không dùng phông theo "point" của CustomTkinter vì tag của Text không tự co giãn;
 cỡ chữ tính bằng điểm ảnh (cỡ âm) theo tỉ lệ DPI, giống gui.theme.table_font().
@@ -27,7 +30,7 @@ import re
 import unicodedata
 import webbrowser
 from dataclasses import dataclass, replace
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from markdown_it import MarkdownIt
 from mdit_py_plugins.dollarmath import dollarmath_plugin
@@ -44,10 +47,12 @@ BULLETS = "•◦▪"
 PALETTE = {
     "light": {"muted": "#6b7280", "code_bg": "#eef0f3", "code_fg": "#1f2937", "link": "#1a73e8",
               "math": "#6d28d9", "cite": "#2563eb", "quote": "#4b5563", "border": "#9ca3af",
-              "user": "#2980b9", "warn": "#c0392b", "heading": "#111827"},
+              "user": "#2980b9", "warn": "#c0392b", "heading": "#111827", "bot": "#0f766e",
+              "bubble": "#dcebf9"},
     "dark": {"muted": "#9ca3af", "code_bg": "#2b2d31", "code_fg": "#e5e7eb", "link": "#8ab4f8",
              "math": "#c4b5fd", "cite": "#93c5fd", "quote": "#cbd5e1", "border": "#6b7280",
-             "user": "#5dade2", "warn": "#f1948a", "heading": "#f9fafb"},
+             "user": "#5dade2", "warn": "#f1948a", "heading": "#f9fafb", "bot": "#5eead4",
+             "bubble": "#24394d"},
 }
 
 _CITE = re.compile(r"\[\d+(?:\s*[,–-]\s*\d+)*\]")
@@ -291,7 +296,9 @@ class MarkdownRenderer:
         self.mode = "dark" if str(mode).lower() == "dark" else "light"
         self._fonts: Dict[str, Tuple[str, int, int, bool, bool]] = {}   # tag -> (family, extra px, ...)
         self._margins: Dict[str, Tuple[int, bool, int]] = {}            # tag -> (cấp, treo, thêm px)
-        self._link_count = 0
+        self._links: Dict[str, str] = {}                                # URL -> tag (dùng lại khi vẽ lại)
+        self._dynamic_tags: List[str] = []                              # tag tạo theo nội dung, clear() sẽ xóa
+        self._tag_count = 0
         self._list_stack: List[Dict] = []
         self._quote = 0
         self._pending_prefix: Optional[str] = None
@@ -331,13 +338,20 @@ class MarkdownRenderer:
         t.tag_configure("md_heading", foreground=colors["heading"])
         t.tag_configure("md_user", foreground=colors["user"])
         t.tag_configure("md_warn", foreground=colors["warn"])
+        t.tag_configure("md_bot", foreground=colors["bot"])
+        t.tag_configure("md_action", foreground=colors["link"])
+        # Câu hỏi của người dùng: khối nền màu, lùi vào bên phải để phân biệt với câu trả lời
+        t.tag_configure("md_bubble", background=colors["bubble"], lmargin1=self._px(10), lmargin2=self._px(10),
+                        rmargin=self._px(10), spacing1=self._px(3), spacing3=self._px(3))
         t.tag_configure("md_strike", overstrike=True)
-        t.tag_configure("md_table", wrap="none")
+        # Khung bảng ghép từ ký tự kẻ: khoảng cách dòng phải bằng 0 để nét dọc liền nhau
+        t.tag_configure("md_table", wrap="none", spacing1=0, spacing2=0, spacing3=0)
         t.tag_configure("md_center", justify="center")
         # Tag màu nằm TRÊN tag phông/lề để không bị che
         for tag in ("md_code", "md_codeblock", "md_muted", "md_link", "md_math", "md_cite", "md_quote",
-                    "md_border", "md_user", "md_warn"):
+                    "md_border", "md_user", "md_warn", "md_bot", "md_action", "md_bubble"):
             t.tag_raise(tag)
+        t.tag_raise("sel")          # phần đang bôi đen luôn nhìn thấy, kể cả trên nền màu
 
     def _font_tag(self, style: _Style) -> str:
         if style.mono or style.code:
@@ -388,6 +402,61 @@ class MarkdownRenderer:
         """Khoảng trống thấp giữa hai tin nhắn."""
         self._gap()
 
+    def bubble(self, text: str) -> None:
+        """Câu hỏi của người dùng trong khối nền màu (giữ nguyên chữ, không phân tích Markdown)."""
+        self.insert(f"{text}\n", self._font_tag(_Style()), "md_bubble")
+
+    def action(self, label: str, command: Callable[[], None]) -> None:
+        """Chữ bấm được trong khung (ví dụ "Sao chép", "Thử lại"), không xuống dòng."""
+        tag = self._new_tag("mdact")
+        self._bind_click(tag, lambda _event: command())
+        self.insert(label, self._font_tag(_Style(small=True)), "md_action", tag)
+
+    # ------------------------------------------------------------ xóa / đánh dấu
+    def clear(self) -> None:
+        """Xóa toàn bộ nội dung và các tag gắn với nội dung (liên kết, nút, khối)."""
+        self.text.delete("1.0", "end")
+        if self._dynamic_tags:
+            self.text.tag_delete(*self._dynamic_tags)
+        self._dynamic_tags.clear()
+        self._links.clear()
+        self.text.configure(cursor="")
+
+    def truncate(self, index: str) -> None:
+        """
+        Xóa từ `index` tới cuối.
+        Phải xóa tới "end-1c", KHÔNG phải "end": khi vị trí đầu nằm ở đầu dòng, Tk coi delete(..., "end") là
+        xóa trọn các dòng nên xóa luôn dấu xuống dòng PHÍA TRƯỚC -> chữ vẽ sau đó dính vào dòng trên
+        (lỗi câu trả lời dính liền với chữ "Chatbot").
+        """
+        self.text.delete(index, "end-1c")
+
+    def begin_block(self) -> str:
+        """Vị trí hiện tại, dùng cho end_block()."""
+        return self.text.index("end-1c")
+
+    def end_block(self, start: str) -> str:
+        """Gắn một tag cho đoạn từ `start` tới cuối; trả tên tag (dùng với block_text)."""
+        tag = self._new_tag("mdblock")
+        self.text.tag_add(tag, start, "end-1c")
+        return tag
+
+    def block_text(self, tag: str) -> str:
+        """Chữ đang hiển thị của một khối (đã bỏ ký tự Markdown)."""
+        ranges = self.text.tag_ranges(tag)
+        return self.text.get(ranges[0], ranges[-1]).strip() if ranges else ""
+
+    def _new_tag(self, prefix: str) -> str:
+        self._tag_count += 1
+        tag = f"{prefix}_{self._tag_count}"
+        self._dynamic_tags.append(tag)
+        return tag
+
+    def _bind_click(self, tag: str, handler: Callable) -> None:
+        self.text.tag_bind(tag, "<Button-1>", handler)
+        self.text.tag_bind(tag, "<Enter>", lambda _e: self.text.configure(cursor="hand2"))
+        self.text.tag_bind(tag, "<Leave>", lambda _e: self.text.configure(cursor=""))
+
     def _put(self, text: str, style: _Style, block_tags: Tuple[str, ...] = ()) -> None:
         if not text:
             return
@@ -414,13 +483,12 @@ class MarkdownRenderer:
         self.insert(text[pos:], *tags)
 
     def _link_tag(self, url: str) -> str:
-        self._link_count += 1
-        tag = f"mdlink_{self._link_count}"
-        safe = url if re.match(r"^https?://", url or "", re.I) else None
-        if safe:
-            self.text.tag_bind(tag, "<Button-1>", lambda _e, u=safe: webbrowser.open(u))
-            self.text.tag_bind(tag, "<Enter>", lambda _e: self.text.configure(cursor="hand2"))
-            self.text.tag_bind(tag, "<Leave>", lambda _e: self.text.configure(cursor=""))
+        """Tag bấm mở liên kết. Mỗi URL một tag: câu trả lời đang stream được vẽ lại nhiều lần mỗi giây."""
+        if url in self._links:
+            return self._links[url]
+        tag = self._links[url] = self._new_tag("mdlink")
+        if re.match(r"^https?://", url or "", re.I):
+            self._bind_click(tag, lambda _e, u=url: webbrowser.open(u))
         return tag
 
     # ------------------------------------------------------------ inline

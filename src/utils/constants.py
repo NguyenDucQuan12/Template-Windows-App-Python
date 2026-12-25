@@ -1,6 +1,8 @@
 """
 Các hằng số dùng chung cho ứng dụng.
 """
+# Tên app cũng là tên thư mục lưu phiên ghi nhớ đăng nhập: %LOCALAPPDATA%/<APP_NAME_SYSTEM>/Auth
+# -> phải RIÊNG cho từng app; đổi tên này thì người dùng phải đăng nhập lại một lần.
 APP_NAME_SYSTEM = "DucQuan"
 APP_TITLE = "Nguyễn Đức Quân"
 APP_FOLDER_LOG = "DucQuan_logs"
