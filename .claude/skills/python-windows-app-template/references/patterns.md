@@ -129,7 +129,7 @@ class MyDatabase(DatabaseConcurrencyMixin):
                           _positive(page_size, 'PageSize', 1000))
 
     def set_inventory_quantity(self, item_code, quantity, updated_by):
-        """Cập nhật số lượng. Không tìm thấy -> procedure THROW 52000 -> code ITEM_NOT_FOUND."""
+        """Cập nhật số lượng. Không tìm thấy -> procedure THROW 52100 -> code ITEM_NOT_FOUND."""
         return self._call('inventory_set', _text(item_code, 'ItemCode', 50),
                           quantity, _user_id(updated_by))
 ```

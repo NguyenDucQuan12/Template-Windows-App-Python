@@ -9,12 +9,12 @@ các quy tắc dưới đây (đặc biệt: không đụng vào đối tượng
 | Loại | Tên |
 | --- | --- |
 | Bảng | `dbo.Users`, `dbo.UserProfiles`, `dbo.AuthSessions`, `dbo.UserOTP`, `dbo.UserExternalLogin` |
-| Procedure | `dbo.usp_User_*` (Get, List, RegisterLocal, LoginExternal, UpdateProfile, Delete, LinkExternal, UnlinkExternal, Activate, Deactivate, SetStatus, ChangeEmail, GetLocalCredentials, RecordLocalLogin, SetPassword), `dbo.usp_UpdateLastLoginAt`, `dbo.usp_BackupDatabase` (trong `master`) |
+| Procedure | `dbo.usp_User_*` (Get, List, RegisterLocal, LoginExternal, UpdateProfile, Delete, LinkExternal, UnlinkExternal, Activate, Deactivate, SetStatus, ChangeEmail, GetLocalCredentials, RecordLocalLogin, SetPassword), `dbo.usp_UpdateLastLoginAt`, `dbo.usp_BackupDatabase` (trong `master`), `dbo.usp_Chatbot_ResolveSession` (tùy chọn, `41_`) |
 | Index | `IX_AuthSession_UserActive`, `IX_AuthSession_Expiry`, `IX_AuthSession_Revoked`; tên dành riêng (mẫu đã bỏ vì trùng UQ/PK, CSDL cũ có thể còn): `UX_Users_Email`, `UX_ExternalLogin_Provider_ProviderUserId` |
 | Ràng buộc | `PK_/FK_/UQ_/DF_/CK_` của các bảng trên (danh sách đầy đủ trong `scripts/check_sql_conflicts.py`) |
-| Mã lỗi THROW | 50001–50004 (backup), 51100–51118, 51300 – **dải 50000–51999 dành cho mẫu** |
+| Mã lỗi THROW | 50001–50004 (backup), 51100–51118, 51300, 52000–52001 (Chatbot) – **dải 50000–52099 dành cho mẫu** |
 | Applock | `UserManagement.Write` |
-| Tài khoản SQL mẫu | `ducquan_user` (chỉ là ví dụ trong `docs/database/`) |
+| Tài khoản SQL mẫu | `ducquanapp_login`, cả LOGIN lẫn USER (chỉ là ví dụ trong `docs/database/`) |
 | Script gốc | `docs/database/NN_*.sql` – tạo các đối tượng trên; `check_sql_conflicts.py` đọc cả thư mục này |
 
 Cột liên kết người dùng: `UserId VARCHAR(16)` (khóa chính của `dbo.Users`).
@@ -38,7 +38,7 @@ Tên module không được là `User`, `Auth`, `App` (của mẫu/hạ tầng).
 | Procedure | `dbo.usp_<Module>_<Hành động>` (bắt buộc schema `dbo` vì `_call` gọi `EXEC dbo.<tên>`) | `dbo.usp_Inventory_List` |
 | Ràng buộc | `PK_<Bảng>`, `FK_<Bảng>_<BảngTham chiếu>`, `UQ_<Bảng>_<Cột>`, `DF_<Bảng>_<Cột>`, `CK_<Bảng>_<Quy tắc>` | `DF_InventoryItems_CreatedAt` |
 | Index | `IX_<Bảng>_<Cột>`, `UX_` nếu unique. **Không** tạo index trùng cột với `PK_`/`UQ_` (ràng buộc đã tự có chỉ mục duy nhất) | `IX_InventoryTransactions_ItemId` |
-| Mã lỗi | Mỗi module một khối 100 mã liên tiếp từ **52000** (52000–52099, 52100–52199…). Xem khối đã dùng: `check_sql_conflicts.py` in ra theo module | `52000` = ITEM_NOT_FOUND |
+| Mã lỗi | Mỗi module một khối 100 mã liên tiếp từ **52100** (52100–52199, 52200–52299…; 52000–52099 đã dùng cho Chatbot). Xem khối đã dùng: `check_sql_conflicts.py` in ra theo module | `52000` = ITEM_NOT_FOUND |
 | Applock | `N'<Module>.Write'` | `N'Inventory.Write'` |
 | Tệp migration | `assets/sql/migrations/NNN_<module>_<mô tả>.sql`, NNN tăng dần, không sửa tệp đã chạy ở môi trường thật – thêm tệp mới | `010_inventory_tables.sql` |
 
@@ -120,7 +120,7 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
     IF @@TRANCOUNT<>0 THROW 51102, N'Procedure cần kết nối không có transaction bao ngoài.', 1;
-    IF @Quantity IS NULL OR @Quantity < 0 THROW 52001, N'Số lượng không hợp lệ.', 1;
+    IF @Quantity IS NULL OR @Quantity < 0 THROW 52101, N'Số lượng không hợp lệ.', 1;
     BEGIN TRY
         BEGIN TRANSACTION;
         DECLARE @Lock INT;
@@ -130,7 +130,7 @@ BEGIN
         UPDATE dbo.InventoryItems
            SET Quantity=@Quantity, UpdatedAt=SYSUTCDATETIME(), UpdatedBy=@UpdatedBy
          WHERE ItemCode=LTRIM(RTRIM(@ItemCode));
-        IF @@ROWCOUNT = 0 THROW 52000, N'Không tìm thấy mặt hàng.', 1;
+        IF @@ROWCOUNT = 0 THROW 52100, N'Không tìm thấy mặt hàng.', 1;
         COMMIT;
     END TRY
     BEGIN CATCH
@@ -161,8 +161,8 @@ PROCEDURES = {
 }
 ERRORS = {
     ...
-    52000: ('ITEM_NOT_FOUND', 'Không tìm thấy mặt hàng.'),
-    52001: ('INVALID_QUANTITY', 'Số lượng không hợp lệ.'),
+    52100: ('ITEM_NOT_FOUND', 'Không tìm thấy mặt hàng.'),
+    52101: ('INVALID_QUANTITY', 'Số lượng không hợp lệ.'),
     59001: ('MIGRATION_ORDER', 'CSDL chưa cài đủ script; liên hệ quản trị viên.'),
     59002: ('MIGRATION_CONFLICT', 'CSDL có đối tượng trùng tên; liên hệ quản trị viên.'),
 }

@@ -10,7 +10,7 @@ Bản sao trên máy người dùng: `D:\Project\Window_App_Template` (máy khá
 Skill nằm trong repo mẫu tại `.claude/skills/python-windows-app-template/` (Claude Code tự nạp);
 bản `.zip` của cùng thư mục được tải lên Claude app. Hướng dẫn cho người: `docs/HUONG_DAN_CLAUDE.md`.
 
-**Skill này được tóm tắt từ commit: `09a66ee897a6c2cb709a38607e75e957d04c59a9` (2026-12-13).**
+**Skill này được tóm tắt từ commit: `19c110cf0988a13dda2cd65c6a908b3e9ab24af1` (2026-12-25).**
 Dòng trên là mốc để biết mẫu đã thay đổi gì kể từ lần tóm tắt (xem mục "Cập nhật skill").
 
 Đường dẫn script: `${CLAUDE_SKILL_DIR}/scripts/...` (trong Claude Code, biến trỏ tới thư mục chứa SKILL.md;
@@ -26,7 +26,8 @@ trong Claude app, dùng thư mục `scripts/` nằm cạnh SKILL.md).
   `references/database.md` (bảng & procedure mới), `references/testing.md` (quy trình test),
   `references/release.md` (đóng gói, phát hành, Updater/cập nhật tự động).
 - Tài liệu cho người trong repo (chỉ trỏ người dùng tới, không cần đọc): `docs/database/` (SQL tạo CSDL gốc),
-  `docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md`, `docs/HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md`, `docs/HUONG_DAN_CLAUDE.md`, `update_app/README.md`.
+  `docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md`, `docs/HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md`, `docs/HUONG_DAN_MAY_CHU_CAP_NHAT.md`, `docs/HUONG_DAN_CHATBOT.md`,
+  `docs/HUONG_DAN_CLAUDE.md`, `update_app/README.md`.
 
 ## Quy trình tạo app mới
 
@@ -55,7 +56,7 @@ trong Claude app, dùng thư mục `scripts/` nằm cạnh SKILL.md).
 - Python ≥ 3.12, Windows. GUI: **customtkinter** (+ `ttk.Treeview` cho bảng). CSDL: **SQL Server qua pyodbc**
   (ODBC Driver 17/18). Lập lịch: bộ lập lịch riêng trong `schedule_work/`. Khay hệ thống: `pystray`.
   Đóng gói: PyInstaller/auto-py-to-exe (`assets/pyinstaller/exe_config.json`, onefile, không console;
-  `Updater.exe`: `exe_config_updater.json` hoặc `update_app/build_updater.ps1` — xem `references/release.md`).
+  `Updater.exe`: `exe_config_updater.json` hoặc `update_app/build_exe.py` — xem `references/release.md`).
 - Môi trường ảo: `python -m venv .venv_source`; chạy: `python src/main.py`.
 - Import tính từ gốc `src/` (`from gui.base_page import BasePage`, `from utils.constants import ...`).
   `.pylintrc` đã thêm `src` vào `sys.path`.
@@ -74,18 +75,21 @@ src/
 │  ├─ theme.py        table_font(), scaled() – co giãn theo DPI
 │  ├─ dpi.py          hide_grid_widget()/show_grid_widget()
 │  ├─ images.py       load_ctk_image(light, dark, size)
+│  ├─ chat_window.py, chat_widgets.py (trang Trò chuyện), markdown_view.py (hiển thị Markdown, dùng lại được)
 │  └─ <trang>_window.py, <trang_lớn>_page/ (thư mục các frame con, ví dụ backup_page/)
 ├─ services/          database_service.py (MyDatabase), db_config.py, email_service.py,
-│                     auth_adapter.py, update_service.py, sql_server_session.py ...
+│                     auth_adapter.py, update_service.py, sql_server_session.py,
+│                     chatbot_client.py (gọi máy chủ Chatbot, địa chỉ CHATBOT_API_URL trong .env) ...
 ├─ schedule_work/     scheduler.py, tasks.py (TaskDefinition...), builtin_tasks.py (thêm tác vụ ở đây)
 ├─ utils/             constants.py (tên, quyền, ảnh, đường dẫn, màu), modal_loading, secret_box...
 └─ logger/logger.py   setup_logging() gọi 1 lần trong main.py
 tests/                unittest; CSDL giả lập (FakeDatabase) – không cần SQL Server
 assets/sql/migrations/ Script SQL của nghiệp vụ mới (NNN_<module>_<mô tả>.sql)
 docs/database/        SQL tạo CSDL GỐC của mẫu (bảng Users..., usp_User_*), chạy bằng SSMS, tham số DECLARE đầu tệp
-update_app/           Updater.exe (venv riêng .venv_update, pytest) + tools/publish.py, keygen.py, install.ps1,
-                      publish_settings.json + publish.cmd (phát hành không gõ tham số)
+update_app/           Updater.exe (venv riêng .venv_update, pytest) + tools/publish.py, keygen.py; build_exe.py
+                      (đóng gói Updater.exe + <app>-Setup.exe), publish_settings.json + run_publish.py (nhấp đúp phát hành)
                       keys/ = khóa ký BÍ MẬT, không bao giờ commit
+update_server/        server.py: máy chủ HTTP nhỏ chỉ cho tải bản phát hành (chỉ dùng thư viện chuẩn, chép riêng được)
 data/                 Giá trị MẶC ĐỊNH đi kèm phần mềm (chỉ đọc, được đóng gói vào exe)
 assets/images/...     Ảnh; icon navigation có 2 bản *_light.png / *_dark.png
 ```
@@ -157,10 +161,10 @@ chạy bằng SSMS: tham số (tên CSDL, login, mật khẩu, giá trị thử)
 
 Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới, không cần hỏi, với điều kiện:
 - **Không tạo trùng, không ALTER/DROP** đối tượng có sẵn: `dbo.Users`, `UserProfiles`, `AuthSessions`,
-  `UserOTP`, `UserExternalLogin`, `usp_User_*`, `usp_UpdateLastLoginAt`, `usp_BackupDatabase`.
+  `UserOTP`, `UserExternalLogin`, `usp_User_*`, `usp_UpdateLastLoginAt`, `usp_BackupDatabase`, `usp_Chatbot_ResolveSession`.
 - Đặt tên theo module: bảng `dbo.<Module><Thực thể>`, procedure `dbo.usp_<Module>_<Hành động>`,
   ràng buộc `PK_/FK_/UQ_/DF_/CK_<Bảng>...`, applock `<Module>.Write`. Module không được là `User/Auth/App`.
-- Mã lỗi: mỗi module một khối 100 mã từ **52000**; dải 50000–51999 là của mẫu (chỉ tái dùng 51101/51102/51103).
+- Mã lỗi: mỗi module một khối 100 mã từ **52100**; dải 50000–52099 là của mẫu, 52000–52099 của Chatbot (chỉ tái dùng 51101/51102/51103).
 - SQL nằm trong `assets/sql/migrations/NNN_<module>_<mô tả>.sql`, chạy lại được, ghi vào `dbo.AppSchemaMigrations`.
 - Bắt buộc chạy `python "${CLAUDE_SKILL_DIR}/scripts/check_sql_conflicts.py"` → `OK` trước khi báo xong.
 - Không tự chạy migration lên CSDL thật; chỉ lên CSDL thử nghiệm (`..._Test`) khi người dùng đồng ý.
@@ -173,11 +177,11 @@ Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới,
   Chỉ đóng gói `data/update_information.json`, không đóng gói cả thư mục `data/`.
 - `publish.py` chạy `<exe> --update-self-test` trước khi phát hành (kiểm tra ảnh trong `IMAGE` + mọi `frame_loader`);
   Updater chạy lại bước đó trên máy người dùng, lỗi thì trả bản cũ.
-- Phát hành: nhấp đúp `update_app\publish.cmd` (đọc `update_app\publish_settings.json`: `build_dir`, `release_root`,
+- Phát hành: nhấp đúp `update_app\run_publish.py` (đọc `update_app\publish_settings.json`: `build_dir`, `release_root`,
   `notes`; thiếu `--version` = tự tăng số cuối) hoặc gõ đủ `publish.py --version X --build-dir ..\output --release-root <nơi>`.
   Phiên bản luôn tăng; thu hồi bản lỗi = phát hành lại mã cũ với số cao hơn.
-- Cài máy mới: `publish.py` chép `install.ps1` (điền sẵn nguồn `<server>/<app_name>`) + `install.cmd` ra nơi phát hành;
-  người dùng nhấp đúp `install.cmd` → cài vào `%LOCALAPPDATA%\Programs\<app_name>` (không admin).
+- Cài máy mới: `publish.py` chép `<app_name>-Setup.exe` (đóng gói từ `updater/install.py`, đóng sẵn nơi tải + khóa công khai)
+  ra nơi phát hành; người dùng nhấp đúp → cài vào `%LOCALAPPDATA%\Programs\<app_name>` (không admin).
 
 ## Kiểm thử (chi tiết: `references/testing.md`)
 

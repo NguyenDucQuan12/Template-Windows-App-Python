@@ -85,7 +85,7 @@ class InventoryServiceTests(unittest.TestCase):
 
         @contextmanager
         def broken_cursor(*_args, **_kwargs):
-            raise pyodbc.Error("42000", "[SQL Server]Không tìm thấy mặt hàng. (52000) (SQLExecDirectW)")
+            raise pyodbc.Error("42000", "[SQL Server]Không tìm thấy mặt hàng. (52100) (SQLExecDirectW)")
             yield  # pragma: no cover
 
         db._cursor = broken_cursor
