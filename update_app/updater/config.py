@@ -50,6 +50,8 @@ class Context:
     """Cấu hình + các đường dẫn mà mọi bước cập nhật dùng chung."""
     install_dir: Path
     config: UpdateConfig
+    # Thư mục/URL chứa latest.json khi khác <server>/<app_name> (chỉ trình cài lần đầu dùng, xem install.py)
+    release_dir: str = ""
 
     @property
     def work_dir(self) -> Path:

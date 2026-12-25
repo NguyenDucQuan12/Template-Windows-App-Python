@@ -282,7 +282,7 @@ def apply_staged(ctx: Context, *, relaunch_args: Optional[Sequence[str]] = None,
     # Tệp mới đã vào chỗ nhưng chưa "chốt" (backup vẫn còn): chạy thử trước, hỏng thì trả lại ngay
     if manifest.self_test and not run_self_test(ctx):
         _discard_broken_version(ctx, manifest.version, from_version)
-        raise UpdateError(f"Bản {manifest.version} không chạy được, đã giữ nguyên bản {from_version}")
+        raise UpdateError(f"Bản {manifest.version} không chạy được trên máy này, đã khôi phục như trước khi cài")
 
     _finalize(ctx)
     staging.clear_staged(ctx)
