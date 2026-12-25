@@ -10,7 +10,7 @@ Bản sao trên máy người dùng: `D:\Project\Window_App_Template` (máy khá
 Skill nằm trong repo mẫu tại `.claude/skills/python-windows-app-template/` (Claude Code tự nạp);
 bản `.zip` của cùng thư mục được tải lên Claude app. Hướng dẫn cho người: `docs/HUONG_DAN_CLAUDE.md`.
 
-**Skill này được tóm tắt từ commit: `19c110cf0988a13dda2cd65c6a908b3e9ab24af1` (2026-12-25).**
+**Skill này được tóm tắt từ commit: `b1570110c6d1624d6f9dd2dcad5b58734a1ebe60` (2026-12-25).**
 Dòng trên là mốc để biết mẫu đã thay đổi gì kể từ lần tóm tắt (xem mục "Cập nhật skill").
 
 Đường dẫn script: `${CLAUDE_SKILL_DIR}/scripts/...` (trong Claude Code, biến trỏ tới thư mục chứa SKILL.md;
@@ -197,12 +197,18 @@ Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới,
 
 ## Cập nhật app đã tạo khi mẫu có code mới
 
-1. Đọc `TEMPLATE_VERSION.txt` của app (commit mẫu lúc tạo app; app cũ không có tệp này thì xem README hoặc hỏi).
+1. Đọc `TEMPLATE_VERSION.txt` của app (commit mẫu áp dụng gần nhất). App cũ không có tệp này: lấy ngày commit đầu của app,
+   thử các commit mẫu ngay trước ngày đó, `git archive <commit> src` ra thư mục tạm rồi `diff -rq --strip-trailing-cr` với
+   `src/` của app; commit đúng là commit chỉ còn khác ở các tệp app đã tùy biến. App có thể nằm trong thư mục con của repo.
 2. `python "${CLAUDE_SKILL_DIR}/scripts/template_changes.py" --since <commit>` → danh sách thay đổi + diff.
 3. Áp dụng có chọn lọc: tệp hạ tầng ít bị sửa (`core/`, `gui/base_page.py`, `dpi.py`, `theme.py`, `widgets.py`,
    `images.py`, `logger/`, `utils/` trừ `constants.py`, `schedule_work/scheduler.py|tasks.py`) thường áp nguyên diff;
    tệp app đã tùy biến (`constants.py`, `navigation.py`, `database_service.py`, `main.py`, `builtin_tasks.py`)
-   phải gộp tay, giữ phần của app. Không đè tên app/CSDL.
+   gộp ba chiều bằng `git merge-file -p <app> <mẫu cũ> <mẫu mới>` (đổi về LF trước, ghi lại đúng kiểu xuống dòng cũ), rồi
+   sửa tay chỗ xung đột, giữ phần của app. Không đè tên app/CSDL, không đụng thư mục trang riêng của app.
+   Ngoài `src/` còn phải mang theo: `tests/`, `update_app/`, `update_server/`, `.env.example`, `docs/HUONG_DAN_*` (đổi tên
+   như `new_app.py`), thư viện mới trong `requirements.txt`, procedure đổi trong `docs/database/`.
+   App có trang đang chạy việc dài (`confirm_close()`): hỏi các trang TRƯỚC `spawn_apply()` trong `restart_for_update()`.
 4. Chạy `run_checks.py`, rồi cập nhật `commit=` trong `TEMPLATE_VERSION.txt`. Tóm tắt cho người dùng.
 
 ## Cập nhật skill khi dự án mẫu thay đổi

@@ -133,5 +133,6 @@ phiên bản). Một máy: `Updater.exe rollback --relaunch` (phần mềm đang
 | Có log bật nhưng không tải | `<cài đặt>\.updates\logs\updater.log` trên máy người dùng |
 | `publish.py` báo Setup.exe "đóng gói với cấu hình cũ" | đã đổi `server`/khóa: `python build_exe.py setup` |
 | `run_publish.py` báo thiếu `release_root` | điền `update_app/publish_settings.json` |
+| Phát hành bị dừng vì `certifi\cacert.pem` | app còn `tools/audit.py` bản cũ, báo nhầm chứng chỉ công khai do `requests` kéo theo. Chép `audit.py` + `tests/test_audit.py` của mẫu sang: tệp `.pem` được xét theo NỘI DUNG (`_only_public_certificates`), đừng bỏ luật `*.pem` và đừng cho phép theo đường dẫn |
 | Phát hành bị dừng | thông báo của `publish.py`: bí mật trong build (audit) hoặc self-test lỗi (thiếu `datas`/`hiddenimports`) |
 | Bản mới bị trả lại | `updater.log`: "Chạy thử bản mới thất bại" / "thoát với mã lỗi"; `bad_versions.json` |
