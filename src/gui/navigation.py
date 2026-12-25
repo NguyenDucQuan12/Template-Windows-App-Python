@@ -71,6 +71,12 @@ class NavItem:
         return None
 
 
+def _load_chat_page():
+    """Trang Trò chuyện (gọi Chatbot qua REST API, xác thực bằng token đăng nhập của app)."""
+    from gui.chat_window import ChatPage  # pylint: disable=import-outside-toplevel
+    return ChatPage
+
+
 def build_nav_items() -> Dict[str, NavItem]:
     """
     Khai báo các nút ở mục điều hướng bên trái, khi ấn vào sẽ hiển thị frame tương ứng bên phải.
@@ -89,7 +95,7 @@ def build_nav_items() -> Dict[str, NavItem]:
             icon_light="CHAT_NAVIGATION_LIGHT_IMG",
             icon_dark="CHAT_NAVIGATION_DARK_IMG",
             required_permissions=(PERMISSION["ADMIN"], PERMISSION["USER"], PERMISSION["GUEST"]),
-            frame_class=None,  # CHƯA có frame Chat -> để None (sau thêm thì nhét class vào đây)
+            frame_loader=_load_chat_page,  # chỉ import (requests, client Chatbot) khi mở trang
         ),
         NavItem(
             name=DATABASE_NAV,

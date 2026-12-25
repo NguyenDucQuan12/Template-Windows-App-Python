@@ -14,7 +14,7 @@ SET NOCOUNT ON;
 
 -- ===== THAM SỐ (sửa ở đây) ===========================================================
 DECLARE @DatabaseName sysname = N'DucQuanApp';     -- CSDL cần xem quyền
-DECLARE @UserName     sysname = N'ducquan_user';   -- USER cần xem (truy vấn 1 và 3)
+DECLARE @UserName     sysname = N'ducquanapp_login';   -- USER cần xem (truy vấn 1 và 3)
 DECLARE @ObjectName   sysname = N'Users';          -- Tên bảng/đối tượng cần xem (truy vấn 4, không kèm schema)
 -- =====================================================================================
 

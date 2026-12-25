@@ -1,5 +1,5 @@
 ﻿/* =============================================================================
-   Tệp        : 00_create_database.sql   (README cũ mục "2. Tạo CSDL")
+   Tệp        : 00_create_database.sql
    Mục đích   : Tạo CSDL rỗng cho phần mềm (mặc định tên DucQuanApp).
    Khi nào chạy: ĐẦU TIÊN, một lần khi cài máy chủ mới.
    Chạy lại được không: CÓ - nếu CSDL đã tồn tại thì chỉ in thông báo, không tạo lại,

@@ -314,18 +314,34 @@ class FakeAuthDatabase(FakeDatabase):
         self.calls.append(("record_local_login", user_id, expected_auth_version))
         return self._ok([(user_id,)])
 
+    def create_session_by_email(self, email, days, device_info, expected_auth_version):
+        self.calls.append(("create_session", email, days, expected_auth_version))
+        result = self._ok()
+        result["token"] = "token-phien-ngan"
+        return result
+
+    def get_user_by_session(self, token):
+        self.calls.append(("get_user_by_session", token))
+        # User_Name, Email, IsActive, Privilege, Status, ExpiresAt
+        return self._ok([("Quản trị", "admin@example.com", True, "Admin", 1, datetime(2099, 1, 1))])
+
+    def revoke_session(self, token):
+        self.calls.append(("revoke_session", token))
+        return self._ok()
+
 
 class FakeSessionStore:
     """Thay SessionStore thật: không đọc/ghi phiên đăng nhập đã lưu trên máy."""
 
     def __init__(self):
         self.cleared = 0
+        self.saved = 0
 
     def load(self):
         return None
 
     def save(self, _record):
-        return None
+        self.saved += 1
 
     def clear(self):
         self.cleared += 1
@@ -340,9 +356,10 @@ class LoginWindowTests(GuiTestCase):
         login_gui.messagebox.showwarning = lambda title, message, **kwargs: warnings.append((title, message))
         database = FakeAuthDatabase("mat-khau-dung")
         results = []
+        store = FakeSessionStore()
         window = login_gui.LoginWindow(
             self.root, results.append, lambda: results.append("closed"), software_name="Kiểm thử",
-            auto_login=False, session_store=FakeSessionStore(), database_service=database)
+            auto_login=False, session_store=store, database_service=database)
         try:
             self.settle(0.5)
             # Sai mật khẩu -> cảnh báo, không đăng nhập
@@ -359,8 +376,11 @@ class LoginWindowTests(GuiTestCase):
             window.check_login()
             self.assertTrue(self.pump(lambda: len(results) == 1))
             session = results[0]
-            self.assertEqual((session.email, session.permission, session.token),
-                             ("admin@example.com", "Admin", None))
+            # Không tích "ghi nhớ": vẫn có token phiên ngắn (cho trang Trò chuyện) nhưng KHÔNG lưu ra đĩa
+            self.assertEqual((session.email, session.permission, session.token, session.remembered),
+                             ("admin@example.com", "Admin", "token-phien-ngan", False))
+            self.assertEqual(store.saved, 0)
+            self.assertIn(("create_session", "admin@example.com", 1, 3), database.calls)
             self.assertIn(("record_local_login", "U001", 3), database.calls)
             self.settle(0.3)
             self.assert_no_tk_errors()
@@ -391,6 +411,53 @@ class LoginWindowTests(GuiTestCase):
         self.settle(0.3)
         self.assertEqual(events, ["closed"])
         self.assert_no_tk_errors()
+
+
+class MarkdownRendererTests(GuiTestCase):
+    SAMPLE = """### Thông tin nhân viên
+
+* **Mã nhân viên (Code):** 10739 [2]
+* *Bộ phận:* `IT`
+  1. Cấp con
+
+> Ghi chú trích dẫn
+
+| Cột A | Cột B |
+|:------|------:|
+| x     | 12    |
+
+Công thức $\\frac{a+b}{2} \\le \\sqrt{x^2}$ và \\(\\alpha_1\\)
+
+$$E = mc^2$$
+
+```python
+print("**giữ nguyên**")
+```
+"""
+
+    def test_render_hides_markdown_syntax(self):
+        from gui.markdown_view import MarkdownRenderer
+
+        box = ctk.CTkTextbox(self.root)
+        box.pack()
+        try:
+            renderer = MarkdownRenderer(box._textbox, scaling=1.25, mode="dark")   # pylint: disable=protected-access
+            renderer.render(self.SAMPLE)
+            text = box.get("1.0", "end")
+            code_free = text.replace('print("**giữ nguyên**")', "")
+            for marker in ("**", "###", "$", "\\frac", "```", "|:---", "> Ghi"):
+                self.assertNotIn(marker, code_free)
+            self.assertIn('print("**giữ nguyên**")', text)           # code giữ nguyên ký tự
+            self.assertIn("Mã nhân viên (Code):", text)
+            self.assertIn("(a+b)/2 ≤ √(x²)", text)
+            self.assertIn("α₁", text)
+            self.assertIn("E = mc²", text)
+            self.assertIn("┌", text)                                  # bảng vẽ bằng ký tự khung
+            self.assertIn("•", text)
+            renderer.apply_style(scaling=1.0, mode="light")           # đổi DPI/sáng tối không lỗi
+            self.assert_no_tk_errors()
+        finally:
+            box.destroy()
 
 
 class AppearanceModeTests(GuiTestCase):

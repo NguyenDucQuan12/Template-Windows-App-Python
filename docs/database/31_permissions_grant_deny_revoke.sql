@@ -18,7 +18,7 @@ SET NOCOUNT ON;
 
 -- ===== THAM SỐ (sửa ở đây) ===========================================================
 DECLARE @DatabaseName  sysname       = N'DucQuanApp';     -- CSDL chứa USER và đối tượng
-DECLARE @PrincipalName sysname       = N'ducquan_user';   -- USER (hoặc ROLE) nhận quyền
+DECLARE @PrincipalName sysname       = N'ducquanapp_login'; -- USER (hoặc ROLE) nhận quyền
 DECLARE @Action        nvarchar(20)  = N'GRANT';          -- GRANT | DENY | REVOKE | ADD_ROLE | DROP_ROLE
 DECLARE @Permissions   nvarchar(200) = N'SELECT';         -- vd: N'SELECT' hoặc N'SELECT, INSERT, UPDATE' (GRANT/DENY/REVOKE)
 DECLARE @ObjectName    nvarchar(300) = N'dbo.Users';      -- vd: N'dbo.Users', N'dbo.usp_User_Get' hoặc N'SCHEMA::dbo'
@@ -85,16 +85,16 @@ GO
 /* Ví dụ gốc trong README cũ (chạy trong CSDL DucQuanApp; tương ứng các giá trị THAM SỐ ở trên):
 
 -- 2.7.1 GRANT
-GRANT SELECT ON dbo.Users TO ducquan_user;                  -- Chỉ cấp quyền SELECT trên bảng Users
-GRANT SELECT, INSERT, UPDATE ON dbo.Users TO ducquan_user;  -- Cấp SELECT, INSERT, UPDATE; không cấp DELETE
+GRANT SELECT ON dbo.Users TO ducquanapp_login;                  -- Chỉ cấp quyền SELECT trên bảng Users
+GRANT SELECT, INSERT, UPDATE ON dbo.Users TO ducquanapp_login;  -- Cấp SELECT, INSERT, UPDATE; không cấp DELETE
 
 -- 2.7.2 DENY
-DENY SELECT ON dbo.Users TO ducquan_user;                   -- Từ chối quyền SELECT trên bảng Users
+DENY SELECT ON dbo.Users TO ducquanapp_login;                   -- Từ chối quyền SELECT trên bảng Users
 
 -- 2.7.3 REVOKE
-REVOKE SELECT ON dbo.Users TO ducquan_user;                 -- Thu hồi quyền SELECT (TO hoặc FROM đều hợp lệ)
+REVOKE SELECT ON dbo.Users TO ducquanapp_login;                 -- Thu hồi quyền SELECT (TO hoặc FROM đều hợp lệ)
 
 -- 2.7.4 ALTER ROLE
-ALTER ROLE db_datareader ADD MEMBER ducquan_user;
-ALTER ROLE db_datareader DROP MEMBER ducquan_user;
+ALTER ROLE db_datareader ADD MEMBER ducquanapp_login;
+ALTER ROLE db_datareader DROP MEMBER ducquanapp_login;
 */

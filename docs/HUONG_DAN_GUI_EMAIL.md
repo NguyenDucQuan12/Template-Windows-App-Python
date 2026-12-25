@@ -147,7 +147,7 @@ DECLARE @SmtpPort     INT           = 587;                       -- STARTTLS: 58
 DECLARE @SmtpUser     NVARCHAR(128) = N'no-reply@congty.com';    -- NULL nếu relay không cần đăng nhập
 DECLARE @SmtpPassword NVARCHAR(128) = N'<MAT_KHAU_UNG_DUNG>';    -- Gmail: Mật khẩu ứng dụng 16 ký tự
 DECLARE @EnableSsl    BIT           = 1;                         -- 1 = STARTTLS
-DECLARE @AppLogin     sysname       = N'ducquan_user';           -- Login SQL mà phần mềm dùng
+DECLARE @AppLogin     sysname       = N'ducquanapp_login';       -- Login SQL mà phần mềm dùng
 -- ===============================================================================
 SET NOCOUNT ON;
 
@@ -245,7 +245,7 @@ BEGIN
     SELECT @MailItemId AS MailItemId;
 END;
 GO
-GRANT EXECUTE ON dbo.usp_Mail_Send TO [ducquan_user];
+GRANT EXECUTE ON dbo.usp_Mail_Send TO [ducquanapp_login];
 ```
 
 > Với app tạo từ mẫu, đặt script này vào `assets/sql/migrations/NNN_mail_send.sql` theo quy tắc migration

@@ -3,6 +3,8 @@
 Tài liệu này dành cho **người phát triển / quản trị** phần mềm. Người dùng cuối không phải làm gì:
 phần mềm tự tải bản mới chạy ngầm và tự cài khi họ tắt phần mềm.
 
+- Làm lần đầu, từng bước một (khóa ký, thư mục chung, máy chủ nhỏ):
+  [HUONG_DAN_MAY_CHU_CAP_NHAT.md](HUONG_DAN_MAY_CHU_CAP_NHAT.md).
 - Giải thích chi tiết từng bước phát hành (không cần gõ tham số) và cài lần đầu:
   [HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md](HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md).
 - Mã nguồn trình cập nhật: [`update_app/`](../update_app/README.md) (tạo ra `Updater.exe`).
@@ -22,7 +24,7 @@ phần mềm tự tải bản mới chạy ngầm và tự cài khi họ tắt p
  │    - kiểm tra bí mật     │     DucQuan\latest.json.sig                │ Updater.exe  (trình cập nhật)│
  │    - chạy thử exe        │     DucQuan\packages\DucQuan-x.y.z.zip     │ data\update_information.json │
  │    - nén + ký số         │     DucQuan\history\x.y.z.json             │ .updates\   (thư mục ẩn)     │
- └──────────────────────────┘     DucQuan\install.ps1                    └──────────────────────────────┘
+ └──────────────────────────┘     DucQuan\DucQuan-Setup.exe              └──────────────────────────────┘
 ```
 
 Ba thành phần:
@@ -31,7 +33,7 @@ Ba thành phần:
 |---|---|
 | **Phần mềm chính** (`DucQuan.exe`) | Định kỳ gọi `Updater.exe stage` (tải ngầm). Khi thoát, nếu có gói chờ thì gọi `Updater.exe apply`. Không tự tải hay thay tệp. |
 | **Updater.exe** | Làm mọi việc nặng: tải, kiểm chữ ký, kiểm SHA-256, thay tệp có nhật ký, chạy thử bản mới, khôi phục khi lỗi. |
-| **Công cụ phát hành** (`update_app/tools/`) | `keygen.py` tạo khóa ký (1 lần), `publish.py` đóng gói + ký + đưa lên nơi phát hành, `install.ps1` cài lần đầu cho máy mới. |
+| **Công cụ phát hành** (`update_app/tools/`) | `keygen.py` tạo khóa ký (1 lần), `publish.py` đóng gói + ký + đưa lên nơi phát hành. `DucQuan-Setup.exe` (đóng gói từ `updater/install.py`) cài lần đầu cho máy mới. |
 
 ### 1.1 Trên máy người dùng, theo thời gian
 
@@ -67,7 +69,7 @@ Dự án cập nhật dùng môi trường ảo riêng (nhẹ, chỉ cần `pack
 
 ```powershell
 cd D:\Project\Window_App_Template\update_app
-py -3.12 -m venv .venv_update --prompt="virtual environment update"
+py -3 -m venv .venv_update         # Python 3.12 trở lên
 .venv_update\Scripts\activate
 python -m pip install -r requirements.txt
 python -m pytest -q tests          # phải ĐẠT hết
@@ -81,7 +83,9 @@ python tools\keygen.py --passphrase
 
 - `update_app\keys\private_key.pem` — **BÍ MẬT**. Sao lưu vào nơi an toàn (USB/két mật khẩu). Thư mục `keys\`
   đã nằm trong `.gitignore`; `run_checks.py` của skill báo lỗi nếu nó lọt vào git.
-- **Mất khóa = các máy đã cài không nhận bản mới nữa** (phải cài lại bằng `install.ps1` với khóa mới).
+- **Mất khóa = các máy đã cài không nhận bản mới nữa** (phải cài lại bằng
+  `DucQuan-Setup.exe` đóng gói với khóa mới). Mỗi phần mềm nên có khóa riêng:
+  xem [HUONG_DAN_MAY_CHU_CAP_NHAT.md](HUONG_DAN_MAY_CHU_CAP_NHAT.md) mục 1.
 - Có mật khẩu bảo vệ khóa thì khi phát hành sẽ được hỏi, hoặc đặt biến môi trường `UPDATE_KEY_PASSPHRASE`.
 - Không cần chép khóa công khai bằng tay: `publish.py` tự ghi nó vào gói.
 
@@ -93,7 +97,8 @@ Một trong hai (máy người dùng chỉ cần quyền **đọc**):
 
 **b) Máy chủ web tĩnh** — trỏ vào thư mục phát hành. Ví dụ:
 
-- Thử nhanh trên máy: `python -m http.server 3838 --directory D:\releases`
+- Máy chủ nhỏ có sẵn trong dự án: `python update_server\server.py` (xem
+  [HUONG_DAN_MAY_CHU_CAP_NHAT.md](HUONG_DAN_MAY_CHU_CAP_NHAT.md) mục 4).
 - IIS: tạo Site trỏ vào `D:\releases`, thêm MIME type `.sig` → `text/plain` và `.json` (nếu chưa có).
 - Đang có sẵn máy chủ FastAPI (ví dụ `http://10.239.2.63:3838` trong cấu hình hiện tại) thì gắn thêm
   thư mục tĩnh:
@@ -130,15 +135,15 @@ Một trong hai (máy người dùng chỉ cần quyền **đọc**):
 | `exe_name` | Tên exe sau khi đóng gói (= `name` trong `assets/pyinstaller/exe_config.json` + `.exe`). |
 | `public_key` | Khóa công khai. `publish.py` tự điền vào gói. Để trống thì Updater **từ chối** cài (trừ khi đặt `"allow_unsigned": true` — chỉ dùng khi thử nghiệm). |
 
-### 2.5 Đóng gói Updater.exe
+### 2.5 Đóng gói Updater.exe và trình cài đặt
 
-Cách 1 — script (trong `update_app`, cần `.venv_update`):
+Cách 1 — script (nhấp đúp `update_app\build_exe.py`, hoặc gõ lệnh; cần `.venv_update`):
 
 ```powershell
-.\build_updater.ps1          # -> update_app\dist\Updater.exe
+python build_exe.py          # -> update_app\dist\Updater.exe và DucQuan-Setup.exe
 ```
 
-Cách 2 — auto-py-to-exe (dùng `.venv_source` của phần mềm chính, đã có sẵn `pycryptodome`, `packaging`):
+Cách 2 — chỉ cho `Updater.exe`: auto-py-to-exe (dùng `.venv_source` của phần mềm chính, đã có sẵn `pycryptodome`, `packaging`):
 
 1. Mở auto-py-to-exe → *Settings* → *Configuration* → **Import Config From JSON File** → chọn
    `assets\pyinstaller\exe_config_updater.json` (onefile, không console, tên `Updater`,
@@ -150,7 +155,8 @@ Cách 2 — auto-py-to-exe (dùng `.venv_source` của phần mềm chính, đã
 > Đường dẫn trong tệp cấu hình là tuyệt đối (`D:/Project/Window_App_Template/...`). Đổi thư mục dự án
 > thì sửa lại các dòng `filenames`, `icon_file`, `pathex`.
 
-Chỉ cần làm lại khi bạn sửa mã trong `update_app\updater\`. Mỗi lần phát hành, `publish.py` đưa
+Chỉ cần làm lại khi bạn sửa mã trong `update_app\updater\`; riêng `DucQuan-Setup.exe` còn phải làm lại khi đổi
+`server`, `app_name`, `exe_name` hoặc khóa ký (`python build_exe.py setup`). Mỗi lần phát hành, `publish.py` đưa
 `Updater.exe` mới nhất vào gói, nên Updater trên máy người dùng cũng được cập nhật theo.
 
 ---
@@ -210,7 +216,7 @@ Tùy chọn:
 }
 ```
 
-(đường dẫn tương đối tính từ thư mục `update_app`). Từ đó chỉ cần **nhấp đúp `update_app\publish.cmd`**
+(đường dẫn tương đối tính từ thư mục `update_app`). Từ đó chỉ cần **nhấp đúp `update_app\run_publish.py`**
 (hoặc chạy `python tools\publish.py`):
 
 - `--version` bỏ trống → tự tăng số cuối của bản đang phát hành trong `latest.json` (`0.0.21` → `0.0.22`);
@@ -218,7 +224,7 @@ Tùy chọn:
   (`1.1.0b1`) hay nhảy số lớn (`1.0.0`) thì vẫn ghi rõ `--version`.
 - Được hỏi ghi chú phát hành, in bảng tóm tắt rồi hỏi `Phát hành? [y/N]`.
 - Khóa ký có mật khẩu thì được hỏi mật khẩu (hoặc đặt biến môi trường `UPDATE_KEY_PASSPHRASE`).
-- Tham số gõ trên dòng lệnh luôn thắng tệp cài đặt, ví dụ `publish.cmd --version 1.0.0 --force-restart`.
+- Tham số gõ trên dòng lệnh luôn thắng tệp cài đặt, ví dụ `python run_publish.py --version 1.0.0 --force-restart`.
 
 **Bước 4 — Kiểm tra trên một máy thử**: mở phần mềm, chờ ~5 phút, tắt hẳn, mở lại → xem phiên bản
 mới trong log (`Cập nhật tự động: bật (phiên bản đang chạy ...)`).
@@ -251,30 +257,18 @@ Phiên bản vừa gỡ được đánh dấu lỗi trên máy đó, không tự
 
 ## 5. Cài đặt lần đầu cho máy người dùng
 
-Mỗi lần phát hành, `publish.py` chép vào `<release-root>\DucQuan\` hai tệp:
+Mỗi lần phát hành, `publish.py` chép `DucQuan-Setup.exe` vào `<release-root>\DucQuan\`. Trong exe đã đóng sẵn nơi tải
+và khóa công khai, nên lần cài đầu cũng kiểm chữ ký số.
 
-- `install.ps1` — đã **điền sẵn** nguồn mặc định = `server` + `/DucQuan` lấy từ `data\update_information.json`.
-- `install.cmd` — để nhấp đúp (tự gọi `powershell -ExecutionPolicy Bypass -File install.ps1`).
-
-Cách đơn giản nhất: người dùng mở `\\fileserver\releases\DucQuan` và **nhấp đúp `install.cmd`**. Qua web:
-tải `install.cmd` + `install.ps1` về cùng một thư mục rồi nhấp đúp `install.cmd`.
-
-`install.ps1` chọn nguồn theo thứ tự: `-Source` nếu có → thư mục chứa script nếu ở đó có `latest.json` →
-nguồn đã điền sẵn. Gõ lệnh vẫn được:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File \\fileserver\releases\DucQuan\install.ps1
-# hoặc qua web:
-powershell -ExecutionPolicy Bypass -File install.ps1 -Source http://10.239.2.63:3838/releases/DucQuan
-```
+Người dùng mở `\\fileserver\releases\DucQuan` và **nhấp đúp `DucQuan-Setup.exe`**; qua web thì tải tệp đó về rồi chạy.
 
 - Cài vào `%LOCALAPPDATA%\Programs\DucQuan` (không cần quyền admin, cập nhật không hiện UAC), tạo
   shortcut ở Start Menu + Desktop, rồi mở phần mềm.
-- Tùy chọn: `-InstallDir`, `-NoDesktopShortcut`, `-NoShortcuts`, `-NoStart`.
-- Triển khai hàng loạt: đặt lệnh trên vào GPO logon script.
+- Tùy chọn: `--source`, `--install-dir`, `--no-desktop-shortcut`, `--no-shortcuts`, `--no-start`, `--quiet`.
+- Triển khai hàng loạt: đặt `DucQuan-Setup.exe --no-start --quiet` vào GPO logon script.
 - **Đừng cài vào `C:\Program Files`**: thư mục đó cần quyền admin để ghi, việc cập nhật tự động sẽ thất bại.
 
-Máy đang dùng bản cũ (cơ chế hỏi "Cập nhật ngay?") phải cài lại một lần bằng `install.ps1`; từ đó trở đi
+Máy đang dùng bản cũ (cơ chế hỏi "Cập nhật ngay?") phải cài lại một lần bằng `DucQuan-Setup.exe`; từ đó trở đi
 mọi bản mới đều tự động. (Updater.exe mới chạy không tham số = `update`, nên bản cũ gọi nó vẫn cập nhật được.)
 
 ---
@@ -294,7 +288,7 @@ Log của phần mềm chính (dòng `services.update_service`) nằm ở thư m
 |---|---|---|
 | Không bao giờ cập nhật, log phần mềm không có dòng "Cập nhật tự động: bật" | Đang chạy mã nguồn; thiếu `Updater.exe` cạnh exe; `app_name` ≠ `APP_NAME_SYSTEM`; thiếu `exe_name` | Sửa `data\update_information.json`, đặt Updater.exe cạnh exe |
 | `Thiếu chữ ký` / `Chữ ký bản kê khai KHÔNG hợp lệ` | Tệp trên máy chủ bị sửa tay, hoặc ký bằng khóa khác | Phát hành lại bằng đúng khóa |
-| `Chưa cấu hình 'public_key'` | Máy được cài bằng cách chép tay tệp cấu hình chưa có khóa | Cài lại bằng `install.ps1` |
+| `Chưa cấu hình 'public_key'` | Máy được cài bằng cách chép tay tệp cấu hình chưa có khóa | Cài lại bằng `DucQuan-Setup.exe` |
 | `Máy chủ trả lỗi HTTP 404` | Sai `server`, hoặc máy chủ web không phục vụ đúng thư mục | Mở thử `<server>/<app_name>/latest.json` bằng trình duyệt |
 | `Bỏ qua phiên bản x (đã từng lỗi)` | Bản đó từng không chạy được trên máy này | Phát hành bản mới hơn; hoặc xóa `.updates\bad_versions.json` |
 | `Chạy thử bản mới thất bại` | Bản build thiếu module/tài nguyên trên máy đó | Xem log phần mềm; sửa cấu hình đóng gói, phát hành bản mới |
@@ -339,7 +333,10 @@ Cấu trúc thư mục `.updates` (ẩn) trên máy người dùng:
 | `update_app/updater/signing.py` | Ký / kiểm chữ ký Ed25519 |
 | `update_app/updater/source.py` | Đọc từ http(s) hoặc thư mục chia sẻ |
 | `update_app/updater/fsutil.py`, `winapi.py` | Ghi tệp nguyên tử, thử lại khi tệp bị khóa, chặn zip-slip; mutex, chờ tiến trình, chạy tách rời |
-| `update_app/tools/publish.py`, `audit.py`, `keygen.py`, `install.ps1` | Công cụ phát hành |
+| `update_app/updater/install.py` | Cài lần đầu (mã nguồn của `DucQuan-Setup.exe`), dùng chung `stage.py`/`apply.py` |
+| `update_app/tools/publish.py`, `audit.py`, `keygen.py` | Công cụ phát hành |
+| `update_app/build_exe.py`, `run_publish.py` | Đóng gói exe, phát hành bằng cách nhấp đúp (tự dùng `.venv_update`) |
+| `update_server/server.py` | Máy chủ HTTP nhỏ, chỉ cho tải bản phát hành |
 
-Kiểm thử: `tests/test_update_service.py` (phía phần mềm, `python -m unittest`) và `update_app/tests/`
+Kiểm thử: `tests/test_update_service.py`, `tests/test_update_server.py` (`python -m unittest`) và `update_app/tests/`
 (phía Updater, `python -m pytest`). `run_checks.py` của skill chạy cả hai.

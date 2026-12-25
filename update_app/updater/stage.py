@@ -24,7 +24,7 @@ MAX_APPLY_ATTEMPTS = 3
 
 def remote_root(ctx: Context) -> str:
     """Thư mục của phần mềm này trên nơi phát hành: <server>/<app_name>."""
-    return source.join(ctx.config.server, ctx.config.app_name)
+    return ctx.release_dir or source.join(ctx.config.server, ctx.config.app_name)
 
 
 def installed_version(ctx: Context):

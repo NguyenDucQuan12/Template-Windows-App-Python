@@ -7,7 +7,7 @@
         --notes "Sửa lỗi đăng nhập"
 
 Không muốn gõ tham số: điền `build_dir`, `release_root` vào `update_app/publish_settings.json` rồi chạy
-`python tools/publish.py` (hoặc nhấp đúp `publish.cmd`). Bỏ trống --version thì số cuối của bản đang
+`python tools/publish.py` (hoặc nhấp đúp `run_publish.py`). Bỏ trống --version thì số cuối của bản đang
 phát hành được tự tăng (0.0.20 -> 0.0.21). Tham số dòng lệnh luôn thắng tệp cài đặt.
 
 Các bước:
@@ -16,10 +16,10 @@ Các bước:
 1. Gom tệp trong --build-dir (kết quả PyInstaller, phải có <exe_name>) + Updater.exe.
 2. Sinh `data/update_information.json` cho gói: lấy từ --config, đặt current_version = --version
    và public_key = khóa công khai của khóa ký (nên máy cài luôn có đúng khóa để kiểm chữ ký).
-3. Ghi gói vào <release-root>/<app_name>/packages/<app_name>-<version>.zip
-4. Ghi bản kê khai + chữ ký: latest.json, latest.json.sig (và bản lưu history/<version>.json).
-5. Chép install.ps1 (đã điền sẵn nguồn = <server>/<app_name> lấy từ cấu hình) + install.cmd để cài
-   lần đầu cho máy người dùng.
+3. Chép <app_name>-Setup.exe (build_exe.py tạo) ra <release-root>/<app_name>/ để cài lần đầu cho máy
+   người dùng. Dừng nếu nơi tải hoặc khóa đóng sẵn trong đó khác cấu hình hiện tại.
+4. Ghi gói vào <release-root>/<app_name>/packages/<app_name>-<version>.zip
+5. Ghi bản kê khai + chữ ký: latest.json, latest.json.sig (và bản lưu history/<version>.json).
 
 --release-root là thư mục (ổ đĩa hoặc thư mục chia sẻ \\\\server\\share). Nếu máy khách tải
 qua HTTP thì cho máy chủ web phục vụ tĩnh chính thư mục này.
@@ -29,7 +29,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import getpass
-import hashlib
 import json
 import os
 import shutil
@@ -47,27 +46,29 @@ sys.path.insert(0, str(ROOT))
 from updater import signing  # noqa: E402
 from updater.apply import SELF_TEST_FLAG, SELF_TEST_TIMEOUT  # noqa: E402
 from updater.config import SECTION, WORK_DIR_NAME  # noqa: E402
+from updater.fsutil import file_sha256, retry  # noqa: E402
 from updater.manifest import parse_manifest, parse_version  # noqa: E402
-from updater.source import join as source_join  # noqa: E402
 from audit import audit_build  # noqa: E402  (tools/audit.py, cùng thư mục)
 
 PROJECT_ROOT = ROOT.parent
 SKIP_DIRS = {WORK_DIR_NAME, "__pycache__"}
 SETTINGS_FILE = ROOT / "publish_settings.json"
-# Dòng trong install.ps1 mà publish.py thay bằng nguồn thật khi chép ra nơi phát hành
-INSTALL_SOURCE_LINE = '$DefaultSource = ""'
-INSTALL_CMD = """@echo off
-rem Cai dat lan dau: nhap dup tep nay (khong can quyen admin). Tham so (neu co) duoc chuyen cho install.ps1.
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
-if errorlevel 1 pause
-"""
+# Các trường đóng sẵn trong Setup.exe phải khớp với cấu hình đang phát hành
+SETUP_FIELDS = ("server", "app_name", "exe_name", "public_key")
 
 
 def _read_private_key(path: Path, passphrase: Optional[str]) -> tuple[str, Optional[str]]:
     """Đọc khóa bí mật; khóa có mật khẩu mà chưa truyền thì lấy từ UPDATE_KEY_PASSPHRASE hoặc hỏi."""
+    if not path.is_file():
+        raise SystemExit(f"Không thấy khóa ký {path}.\n- Đã có khóa ở máy khác: chép cả thư mục keys sang đây."
+                         "\n- Chưa từng tạo khóa: python tools\\keygen.py --passphrase")
     pem = path.read_text(encoding="ascii")
     if "ENCRYPTED" in pem and passphrase is None:
         passphrase = os.environ.get("UPDATE_KEY_PASSPHRASE") or getpass.getpass("Mật khẩu khóa ký: ")
+    try:
+        signing.public_key_of(pem, passphrase)
+    except ValueError as exc:
+        raise SystemExit("Sai mật khẩu khóa ký, hoặc tệp khóa bị hỏng.") from exc
     return pem, passphrase
 
 
@@ -105,33 +106,57 @@ def build_package(build_dir: Path, updater_exe: Optional[Path], config: dict, ta
         archive.writestr(config_rel, json.dumps(config, ensure_ascii=False, indent=4))
 
 
-def _sha256(path: Path) -> str:
-    """Mã băm SHA-256 (hex) của tệp."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _write_atomic(path: Path, data: bytes) -> None:
-    """Ghi tệp tạm rồi đổi tên: máy khách không bao giờ đọc phải tệp ghi dở."""
+    """
+    Ghi tệp tạm rồi đổi tên: máy khách không bao giờ đọc phải tệp ghi dở. Có thử lại, vì Windows không
+    cho thay tệp đúng lúc một máy khách đang đọc nó.
+    """
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(data)
-    os.replace(tmp, path)
+    retry(lambda: os.replace(tmp, path))
+
+
+def read_setup_config(setup_exe: Path) -> dict:
+    """Cấu hình đóng sẵn trong <app_name>-Setup.exe (build_exe.py đưa vào)."""
+    from PyInstaller.archive.readers import CArchiveReader  # pylint: disable=import-outside-toplevel
+    try:
+        reader = CArchiveReader(str(setup_exe))
+        name = next(item for item in reader.toc if item.replace("\\", "/") == "data/update_information.json")
+        return json.loads(reader.extract(name))[SECTION]
+    except Exception as exc:  # pylint: disable=broad-except
+        raise SystemExit(f"{setup_exe} không phải trình cài đặt do build_exe.py tạo: {exc}") from exc
+
+
+def copy_setup(setup_exe: Path, app_root: Path, section: dict) -> None:
+    """Chép trình cài đặt ra nơi phát hành; từ chối bản đóng gói với nơi tải hoặc khóa đã cũ."""
+    bundled = read_setup_config(setup_exe)
+    changed = [f"{key}: {bundled.get(key)!r} -> {section.get(key)!r}"
+               for key in SETUP_FIELDS if bundled.get(key) != section.get(key)]
+    if changed:
+        raise SystemExit(f"{setup_exe.name} được đóng gói với cấu hình cũ:\n  " + "\n  ".join(changed)
+                         + "\nĐóng gói lại: python build_exe.py setup")
+    target = app_root / setup_exe.name
+    if target.is_file() and file_sha256(target) == file_sha256(setup_exe):
+        return      # Không đổi thì không đụng vào (có thể đang có người chạy nó)
+    app_root.mkdir(parents=True, exist_ok=True)
+    try:
+        _write_atomic(target, setup_exe.read_bytes())
+    except PermissionError as exc:
+        raise SystemExit(f"Không thay được {target}: đang có máy chạy trình cài đặt. Chờ một lát rồi "
+                         "phát hành lại.") from exc
 
 
 def publish(*, version: str, build_dir: Path, release_root: Path, config_path: Path,
             key_path: Path, updater_exe: Optional[Path], notes: str = "",
             force_restart: bool = False, passphrase: Optional[str] = None,
-            self_test: bool = False) -> dict:
+            self_test: bool = False, setup_exe: Optional[Path] = None) -> dict:
     """
     Phát hành; trả bản kê khai đã ghi. Dùng được từ mã (kiểm thử) lẫn dòng lệnh.
     `self_test`=True: chạy thử bản build ngay trên máy này, và yêu cầu Updater trên máy người dùng
     chạy thử sau khi thay tệp (dòng lệnh bật mặc định; hàm để False cho kiểm thử dùng exe giả).
     """
     parse_version(version)
-    raw_config = json.loads(config_path.read_text(encoding="utf-8"))
+    raw_config = json.loads(config_path.read_text(encoding="utf-8-sig"))
     section = dict(raw_config[SECTION])
     app_name = section["app_name"]
     exe_name = section.get("exe_name")
@@ -140,7 +165,9 @@ def publish(*, version: str, build_dir: Path, release_root: Path, config_path: P
     if not (build_dir / exe_name).is_file():
         raise SystemExit(f"Không thấy {exe_name} trong {build_dir}")
     if updater_exe is not None and not updater_exe.is_file():
-        raise SystemExit(f"Không thấy {updater_exe} (chạy build_updater.ps1 trước)")
+        raise SystemExit(f"Không thấy {updater_exe}. Đóng gói trước: python build_exe.py updater")
+    if setup_exe is not None and not setup_exe.is_file():
+        raise SystemExit(f"Không thấy {setup_exe}. Đóng gói trước: python build_exe.py setup")
 
     # Gói được phát tán tới mọi máy: không để mật khẩu/khóa lọt vào
     audit_errors, audit_warnings = audit_build(build_dir)
@@ -155,8 +182,13 @@ def publish(*, version: str, build_dir: Path, release_root: Path, config_path: P
         self_test_build(build_dir / exe_name)
 
     pem, passphrase = _read_private_key(key_path, passphrase)
+    public_key = signing.public_key_of(pem, passphrase)
+    if section.get("public_key") and section["public_key"] != public_key:
+        print(f"CẢNH BÁO: khóa đang ký khác 'public_key' trong {config_path.name}. Các máy đã cài bằng khóa "
+              "cũ sẽ KHÔNG nhận bản này, phải cài lại bằng Setup.exe. Nếu chủ ý đổi khóa, hãy ghi khóa "
+              f"công khai mới vào tệp đó: {public_key}")
     section["current_version"] = version
-    section["public_key"] = signing.public_key_of(pem, passphrase)
+    section["public_key"] = public_key
     section.pop("allow_unsigned", None)
     package_config = {**raw_config, SECTION: section}
 
@@ -174,17 +206,20 @@ def publish(*, version: str, build_dir: Path, release_root: Path, config_path: P
     if package_path.exists():
         raise SystemExit(f"Đã có gói {package_path}")
 
+    if setup_exe is not None:
+        copy_setup(setup_exe, app_root, section)
+
     with tempfile.TemporaryDirectory() as tmp:
         tmp_zip = Path(tmp) / package_name
         build_package(build_dir, updater_exe, package_config, tmp_zip)
         shutil.copyfile(tmp_zip, package_path.with_name(package_name + ".tmp"))
-        os.replace(package_path.with_name(package_name + ".tmp"), package_path)
+        retry(lambda: os.replace(package_path.with_name(package_name + ".tmp"), package_path))
 
     manifest = {
         "app_name": app_name,
         "version": version,
         "package": f"packages/{package_name}",
-        "sha256": _sha256(package_path),
+        "sha256": file_sha256(package_path),
         "size": package_path.stat().st_size,
         "released_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "force_restart": force_restart,
@@ -202,27 +237,7 @@ def publish(*, version: str, build_dir: Path, release_root: Path, config_path: P
     # Ghi chữ ký trước bản kê khai: máy khách đọc lệch nhịp chỉ thấy chữ ký sai và thử lại sau
     _write_atomic(app_root / "latest.json.sig", signature)
     _write_atomic(latest_file, data)
-
-    write_installer(app_root, source_join(section["server"], app_name))
     return manifest
-
-
-def write_installer(app_root: Path, default_source: str) -> None:
-    """
-    Chép install.ps1 ra nơi phát hành, điền sẵn nguồn mặc định (để chạy không cần -Source kể cả khi
-    tệp được chép đi nơi khác), kèm install.cmd để người dùng chỉ cần nhấp đúp.
-    """
-    installer = ROOT / "tools" / "install.ps1"
-    if not installer.is_file():
-        return
-    script = installer.read_text(encoding="utf-8-sig")
-    if INSTALL_SOURCE_LINE in script:
-        quoted = default_source.replace("'", "''")   # chuỗi nháy đơn của PowerShell
-        script = script.replace(INSTALL_SOURCE_LINE, f"$DefaultSource = '{quoted}'", 1)
-    # PowerShell 5.1 cần BOM để đọc đúng tiếng Việt; .cmd cần CRLF
-    script = script.replace("\r\n", "\n").replace("\n", "\r\n")
-    _write_atomic(app_root / "install.ps1", script.encode("utf-8-sig"))
-    _write_atomic(app_root / "install.cmd", INSTALL_CMD.replace("\n", "\r\n").encode("ascii"))
 
 
 def load_settings(path: Path) -> dict:
@@ -277,6 +292,8 @@ def main() -> int:
     parser.add_argument("--key", type=Path, default=ROOT / "keys" / "private_key.pem")
     parser.add_argument("--updater", type=Path, default=ROOT / "dist" / "Updater.exe")
     parser.add_argument("--no-updater", action="store_true", help="Không kèm Updater.exe vào gói")
+    parser.add_argument("--setup", type=Path, help="Trình cài lần đầu. Mặc định: dist/<app_name>-Setup.exe")
+    parser.add_argument("--no-setup", action="store_true", help="Không chép trình cài lần đầu ra nơi phát hành")
     parser.add_argument("--notes", default=None, help="Bỏ trống khi chạy tay: được hỏi trước khi phát hành")
     parser.add_argument("--force-restart", action="store_true",
                         help="Bản vá khẩn: phần mềm đang mở tự khởi động lại ngay khi tải xong")
@@ -300,8 +317,8 @@ def main() -> int:
 
     version = args.version
     asked = sys.stdin.isatty() and not args.yes
+    section = json.loads(args.config.read_text(encoding="utf-8-sig"))[SECTION]
     if version is None:
-        section = json.loads(args.config.read_text(encoding="utf-8-sig"))[SECTION]
         version = next_version(release_root, section["app_name"], section.get("current_version", "0.0.0"))
     notes = args.notes
     if notes is None:
@@ -315,10 +332,12 @@ def main() -> int:
             print("Đã hủy (chạy không người trông thì thêm -y).")
             return 1
 
+    setup_exe = args.setup or ROOT / "dist" / f"{section['app_name']}-Setup.exe"
     manifest = publish(
         version=version, build_dir=build_dir.resolve(),
         release_root=release_root, config_path=args.config, key_path=args.key,
         updater_exe=None if args.no_updater else args.updater.resolve(),
+        setup_exe=None if args.no_setup else setup_exe.resolve(),
         notes=notes, force_restart=args.force_restart, self_test=not args.no_self_test)
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
     print(f"Đã phát hành {manifest['app_name']} {manifest['version']}")

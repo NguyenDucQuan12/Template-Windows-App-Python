@@ -39,9 +39,11 @@ chạy lại được không, phụ thuộc tệp nào) và khối **THAM SỐ**
 | 24 | [`30_create_login_and_user.sql`](30_create_login_and_user.sql) | LOGIN + USER cho phần mềm, thêm vai trò/quyền EXECUTE | Có (không đổi mật khẩu login cũ) |
 | 25 | [`31_permissions_grant_deny_revoke.sql`](31_permissions_grant_deny_revoke.sql) | Công cụ GRANT / DENY / REVOKE / ALTER ROLE (mặc định chỉ in lệnh) | Có |
 | 26 | [`32_query_permissions.sql`](32_query_permissions.sql) | Truy vấn xem vai trò/quyền đã cấp (chỉ đọc) | Có |
+| 27 | [`40_table_app_schema_migrations.sql`](40_table_app_schema_migrations.sql) | (Tùy chọn - module Chatbot) bảng `AppSchemaMigrations` ghi nhận script bổ sung đã chạy | Có (đã có thì bỏ qua) |
+| 28 | [`41_proc_chatbot_resolve_session.sql`](41_proc_chatbot_resolve_session.sql) | (Tùy chọn - module Chatbot) `usp_Chatbot_ResolveSession` + role `role_chatbot_auth` | Có |
 | - | [`99_run_all.sql`](99_run_all.sql) | Chạy 00 → 25 một lần (SQLCMD Mode) | Có |
 
-Số thứ tự để trống (07-09, 26-29, 33-98) là chỗ dành cho tệp bổ sung về sau.
+Số thứ tự để trống (07-09, 26-29, 33-39, 42-98) là chỗ dành cho tệp bổ sung về sau.
 
 ## 2. Sơ đồ quan hệ bảng
 
@@ -165,7 +167,7 @@ DECLARE @DatabaseName sysname = N'DucQuanApp';   -- Tên CSDL đích
 5. F5. `:on error exit` dừng ở lỗi đầu tiên.
 
 `99_run_all.sql` **không** gồm `30_`, `31_`, `32_` (tài khoản và quyền) - chạy tay sau khi đổi mật
-khẩu. Nếu `99_run_all.sql` bị dừng giữa chừng, `SESSION_CONTEXT` vẫn còn trong cửa sổ truy vấn đó;
+khẩu - và `40_`, `41_` (module Chatbot, tùy chọn) - chạy tay hoặc bỏ dấu `--` ở cuối tệp. Nếu `99_run_all.sql` bị dừng giữa chừng, `SESSION_CONTEXT` vẫn còn trong cửa sổ truy vấn đó;
 hãy mở cửa sổ mới (New Query) trước khi chạy riêng từng tệp với tên CSDL khác.
 
 Chạy bằng dòng lệnh (không cần SSMS), sau khi đặt chú thích hai dòng `:setvar` trong tệp:
@@ -195,6 +197,7 @@ ORDER BY TableName, IndexName;
 
 Kết quả mong đợi: 5 bảng (`USER_TABLE`) `Users`, `UserProfiles`, `AuthSessions`, `UserOTP`,
 `UserExternalLogin` và 16 procedure (`SQL_STORED_PROCEDURE`) `usp_User_*` + `usp_UpdateLastLoginAt`.
+Nếu đã chạy `40_`, `41_` thì có thêm bảng `AppSchemaMigrations` và procedure `usp_Chatbot_ResolveSession`.
 Kiểm tra quyền của tài khoản phần mềm: chạy `32_query_permissions.sql`.
 
 ## 7. Phân quyền: GRANT, DENY, REVOKE, ALTER ROLE
@@ -206,10 +209,10 @@ vai trò (một nhóm quyền có sẵn). Dùng [`31_permissions_grant_deny_revo
 
 | Lệnh | Mục đích | Cú pháp | Ví dụ |
 | --- | --- | --- | --- |
-| `GRANT` | Cấp quyền thực hiện một hành động (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `EXECUTE`...) trên đối tượng | `GRANT <quyền> ON <đối tượng> TO <người dùng>` | `GRANT SELECT, INSERT, UPDATE ON dbo.Users TO ducquan_user;` (không cấp `DELETE`) |
-| `DENY` | Từ chối quyền, dù trước đó đã/chưa cấp | `DENY <quyền> ON <đối tượng> TO <người dùng>` | `DENY SELECT ON dbo.Users TO ducquan_user;` |
-| `REVOKE` | Thu hồi `GRANT` hoặc `DENY` đã đặt trước đó | `REVOKE <quyền> ON <đối tượng> FROM <người dùng>` (`TO` cũng hợp lệ) | `REVOKE SELECT ON dbo.Users FROM ducquan_user;` |
-| `ALTER ROLE` | Thêm/bớt người dùng khỏi vai trò **trong CSDL** (`db_datareader`, `db_datawriter`, `db_owner`...) | `ALTER ROLE <vai trò> ADD MEMBER <người dùng>;` / `... DROP MEMBER ...;` | `ALTER ROLE db_datareader ADD MEMBER ducquan_user;` |
+| `GRANT` | Cấp quyền thực hiện một hành động (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `EXECUTE`...) trên đối tượng | `GRANT <quyền> ON <đối tượng> TO <người dùng>` | `GRANT SELECT, INSERT, UPDATE ON dbo.Users TO ducquanapp_login;` (không cấp `DELETE`) |
+| `DENY` | Từ chối quyền, dù trước đó đã/chưa cấp | `DENY <quyền> ON <đối tượng> TO <người dùng>` | `DENY SELECT ON dbo.Users TO ducquanapp_login;` |
+| `REVOKE` | Thu hồi `GRANT` hoặc `DENY` đã đặt trước đó | `REVOKE <quyền> ON <đối tượng> FROM <người dùng>` (`TO` cũng hợp lệ) | `REVOKE SELECT ON dbo.Users FROM ducquanapp_login;` |
+| `ALTER ROLE` | Thêm/bớt người dùng khỏi vai trò **trong CSDL** (`db_datareader`, `db_datawriter`, `db_owner`...) | `ALTER ROLE <vai trò> ADD MEMBER <người dùng>;` / `... DROP MEMBER ...;` | `ALTER ROLE db_datareader ADD MEMBER ducquanapp_login;` |
 
 Lưu ý quan trọng:
 
@@ -230,7 +233,7 @@ Lưu ý quan trọng:
   hãy đổi ngay: `ALTER LOGIN [ducquan_user] WITH PASSWORD = N'<mật khẩu mạnh>';` và đổi mật khẩu
   Admin trong phần mềm.
 - **Quyền tối thiểu cho tài khoản ứng dụng**: lý tưởng là tài khoản phần mềm **chỉ cần `EXECUTE`**
-  trên các procedure (`GRANT EXECUTE ON SCHEMA::dbo TO [ducquan_user];`), không đọc/ghi bảng trực
+  trên các procedure (`GRANT EXECUTE ON SCHEMA::dbo TO [ducquanapp_login];`), không đọc/ghi bảng trực
   tiếp - mọi nghiệp vụ đi qua procedure có kiểm tra. Hiện tại một số truy vấn trong
   `src/services/database_service.py` (phiên đăng nhập `AuthSessions`, OTP `UserOTP`, `AuthVersion`
   của `Users`) vẫn đọc/ghi bảng trực tiếp, nên `30_` mặc định cấp thêm `db_datareader` +
@@ -266,12 +269,17 @@ Python và `check_sql_conflicts.py` dựa vào chúng). Những điểm đã s�
 
 ## 10. Liên quan
 
-- [`assets/sql/sql_agent_backup_jobs.sql`](../../assets/sql/sql_agent_backup_jobs.sql): procedure
-  `usp_BackupDatabase` (trong `master`) và các job SQL Server Agent sao lưu định kỳ. Tệp này được
-  mã nguồn sử dụng trực tiếp - **giữ nguyên vị trí**, không chuyển vào thư mục này.
-- `assets/sql/migrations/`: nơi đặt script **bảng/procedure nghiệp vụ mới** của từng module
-  (đặt tên `NNN_<module>_<mô tả>.sql`, ghi vào `dbo.AppSchemaMigrations`). Không thêm bảng mới vào
-  thư mục `docs/database/` và **không sửa** 5 bảng có sẵn ở trên. Xem
+- **Module Chatbot (trang "Trò chuyện")**: `40_` và `41_`, chạy theo thứ tự rồi chạy tiếp
+  `scripts\sql\03_app_auth_login.sql` của dự án `AI_chatbot` để tạo login cho Chatbot. Cần khi
+  Chatbot dùng `APP_AUTH_METHOD=procedure` (mặc định). Xem [HUONG_DAN_CHATBOT.md](../HUONG_DAN_CHATBOT.md) mục 4.
+- **Job sao lưu của SQL Server Agent**: không có script chạy tay. Tạo trong phần mềm ở trang
+  `Cơ sở dữ liệu` > `Lịch Backup` > `SQL Server Agent` > `Tạo job SQL Agent`. Phần mềm tự tạo procedure
+  `usp_BackupDatabase` (trong `master`) và 3 job; câu lệnh SQL nằm trong
+  [`src/services/sql_agent_jobs.py`](../../src/services/sql_agent_jobs.py).
+- **Nghiệp vụ mới của app tạo từ mẫu**: script bảng/procedure của từng module đặt trong
+  `assets/sql/migrations/` (tạo thư mục nếu chưa có), tên `NNN_<module>_<mô tả>.sql`, ghi vào
+  `dbo.AppSchemaMigrations`; mã lỗi từ `52100` (khối `52000`-`52099` đã dùng cho Chatbot).
+  **Không sửa** 5 bảng có sẵn ở trên. Xem
   `.claude/skills/python-windows-app-template/references/database.md`, rồi kiểm tra xung đột tên:
 
   ```bat

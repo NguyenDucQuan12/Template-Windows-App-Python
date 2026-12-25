@@ -1,4 +1,4 @@
-"""Kiểm thử phần dòng lệnh của tools/publish.py: tự tăng phiên bản, tệp cài đặt, chép install.ps1/install.cmd."""
+"""Kiểm thử phần dòng lệnh của tools/publish.py: tự tăng phiên bản, tệp cài đặt, khóa ký, chép Setup.exe."""
 from __future__ import annotations
 
 import json
@@ -8,6 +8,7 @@ import pytest
 
 import publish as publisher
 from conftest import APP, EXE
+from updater import signing
 
 
 def _run_main(monkeypatch, argv):
@@ -24,7 +25,7 @@ def _settings(env, **values):
 
 def _common(env, settings):
     return ["--settings", str(settings), "--config", str(env.template), "--key", str(env.key_file),
-            "--no-updater", "--no-self-test"]
+            "--no-updater", "--no-setup", "--no-self-test"]
 
 
 def test_next_version_bumps_last_number_of_latest(env):
@@ -67,26 +68,70 @@ def test_missing_release_root_is_reported(env, monkeypatch):
         _run_main(monkeypatch, _common(env, settings))
 
 
-def test_installer_gets_default_source_and_cmd(env):
-    env.releases.mkdir(parents=True, exist_ok=True)
-    publisher.write_installer(env.releases, r"\\server\it's\DucQuan")
-    script = (env.releases / "install.ps1").read_bytes()
-    assert script.startswith(b"\xef\xbb\xbf")                 # BOM cho PowerShell 5.1
-    text = script.decode("utf-8-sig")
-    assert "$DefaultSource = '\\\\server\\it''s\\DucQuan'" in text
-    assert publisher.INSTALL_SOURCE_LINE not in text
-    cmd = (env.releases / "install.cmd").read_bytes()
-    assert b"\r\n" in cmd and b"install.ps1" in cmd
+def _setup_exe(env, monkeypatch, **overrides):
+    """Trình cài đặt giả; cấu hình "đóng sẵn" khớp với `env` trừ các trường trong `overrides`."""
+    exe = env.tmp / f"{APP}-Setup.exe"
+    exe.write_bytes(b"setup")
+    config = {"server": str(env.releases), "app_name": APP, "exe_name": EXE, "public_key": env.public_key}
+    monkeypatch.setattr(publisher, "read_setup_config", lambda _exe: {**config, **overrides})
+    return exe
 
 
-def test_publish_copies_installer_with_server_source(env):
+def test_publish_copies_setup_next_to_latest(env, monkeypatch):
+    exe = _setup_exe(env, monkeypatch)
+    env.publish("1.0.1", {EXE: "v2"}, setup_exe=exe)
+    env.publish("1.0.2", {EXE: "v3"}, setup_exe=exe)
+    assert (env.releases / APP / exe.name).read_bytes() == b"setup"
+
+
+@pytest.mark.parametrize("field", ["server", "public_key"])
+def test_outdated_setup_stops_before_anything_is_released(env, monkeypatch, field):
+    exe = _setup_exe(env, monkeypatch, **{field: "cũ"})
+    with pytest.raises(SystemExit, match=field):
+        env.publish("1.0.1", {EXE: "v2"}, setup_exe=exe)
+    assert not (env.releases / APP / "latest.json").exists()
+    assert not list((env.releases / APP / "packages").iterdir())
+
+
+def test_missing_setup_or_key_is_explained(env):
+    with pytest.raises(SystemExit, match="build_exe.py setup"):
+        env.publish("1.0.1", {EXE: "v2"}, setup_exe=env.tmp / "khong-co.exe")
+    env.key_file.unlink()
+    with pytest.raises(SystemExit, match="keygen.py"):
+        env.publish("1.0.1", {EXE: "v2"})
+
+
+def test_wrong_passphrase_is_explained(env):
+    env.key_file.write_text(signing.generate_keypair("đúng")[0], encoding="ascii")
+    with pytest.raises(SystemExit, match="Sai mật khẩu"):
+        env.publish("1.0.1", {EXE: "v2"}, passphrase="sai")
+
+
+def test_warns_when_signing_key_differs_from_config(env, capsys):
     env.publish("1.0.1", {EXE: "v2"})
-    text = (env.releases / APP / "install.ps1").read_text(encoding="utf-8-sig")
-    assert f"$DefaultSource = '{env.releases / APP}'" in text
-    assert (env.releases / APP / "install.cmd").is_file()
+    assert "CẢNH BÁO" not in capsys.readouterr().out        # Cấu hình chưa ghi khóa nào: không cảnh báo
+    config = json.loads(env.template.read_text(encoding="utf-8"))
+    config["Update_app"]["public_key"] = signing.generate_keypair()[1]
+    env.template.write_text(json.dumps(config), encoding="utf-8")
+    env.publish("1.0.2", {EXE: "v3"})
+    assert env.public_key in capsys.readouterr().out
 
 
-def test_source_install_ps1_keeps_placeholder():
-    """publish.py tìm đúng dòng này để thay - đổi nó thì phải đổi cả INSTALL_SOURCE_LINE."""
-    text = (publisher.ROOT / "tools" / "install.ps1").read_text(encoding="utf-8-sig")
-    assert text.count(publisher.INSTALL_SOURCE_LINE) == 1
+def test_latest_json_is_replaced_even_if_a_client_is_reading_it(env, monkeypatch):
+    env.publish("1.0.1", {EXE: "v2"})
+    latest = env.releases / APP / "latest.json"
+    reader = open(latest, "rb")  # pylint: disable=consider-using-with
+    # Lần chờ đầu tiên của retry(): máy khách đọc xong và đóng tệp
+    monkeypatch.setattr("updater.fsutil.time.sleep", lambda _s: reader.close())
+    env.publish("1.0.2", {EXE: "v3"})
+    assert json.loads(latest.read_text(encoding="utf-8"))["version"] == "1.0.2"
+
+
+@pytest.mark.parametrize("passphrase", ["mat-khau", "mật khẩu có dấu ở đây"])
+def test_key_passphrase_accepts_vietnamese(passphrase):
+    """Thư viện mã hóa chỉ nhận latin-1: trước đây mật khẩu có dấu làm keygen.py dừng giữa chừng."""
+    private, public = signing.generate_keypair(passphrase)
+    signing.verify(b"du lieu", signing.sign(b"du lieu", private, passphrase), public)
+    assert signing.public_key_of(private, passphrase) == public
+    with pytest.raises(ValueError):
+        signing.sign(b"du lieu", private, passphrase + "x")

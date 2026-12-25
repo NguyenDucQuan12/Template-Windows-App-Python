@@ -502,7 +502,7 @@ def detect_backup_command(command: str, subsystem: str = "") -> Tuple[bool, str,
         return True, "sp_BackupDatabases", ["*"], True
 
     if re.search(r"(?i)\busp_BackupDatabase\b", text):
-        # Thủ tục trong assets/sql/sql_agent_backup_jobs.sql: EXEC ... @Database = N'Ten', ...
+        # Thủ tục do services/sql_agent_jobs.py tạo: EXEC ... @Database = N'Ten', ...
         match = _USP_BACKUP_DATABASE.search(text)
         if match:
             return True, "usp_BackupDatabase", [match.group(1).replace("''", "'")], True

@@ -560,6 +560,8 @@ class App(ctk.CTk):
         self._closing = True
         self._login_generation += 1
         self._login_pending = False
+        # Phiên ngắn (không chọn ghi nhớ) chỉ sống trong lần chạy này: thu hồi trên CSDL trước khi thoát
+        self._revoke_unremembered_session(self.current_auth)
         self.permission = None
         self.current_auth = None
         self.current_session_token = None
@@ -583,6 +585,18 @@ class App(ctk.CTk):
         self._install_update_on_exit()
         logger.info("Kết thúc chương trình %s", APP_NAME_SYSTEM)
         super().destroy()
+
+    def _revoke_unremembered_session(self, auth: Optional[AuthSession]) -> None:
+        """
+        Thu hồi token của phiên KHÔNG ghi nhớ khi thoát app (chờ tối đa 3 giây, lỗi thì bỏ qua:
+        token vẫn tự hết hạn sau SESSION_DAYS). Phiên ghi nhớ giữ nguyên để lần sau tự đăng nhập.
+        """
+        if auth is None or auth.remembered or not auth.token:
+            return
+        worker = threading.Thread(target=self.auth_adapter.revoke, args=(auth.token,),
+                                  name="ExitRevoke", daemon=True)
+        worker.start()
+        worker.join(timeout=3.0)
 
     # ------------------------------------------------------------------
     # Cấu hình kết nối cơ sở dữ liệu (thông số chỉ lưu trên máy, không nằm trong mã nguồn)

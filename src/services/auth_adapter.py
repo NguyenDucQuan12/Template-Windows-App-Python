@@ -3,13 +3,16 @@ Adapter xử lý các quá trình đăng nhập của người dùng
 """
 from __future__ import annotations
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from services.database_service import MyDatabase
 from services.hash import Hash
 
 # Thời gian ghi nhớ đăng nhập (ngày)
 REMEMBER_DAYS = 30
+# Không chọn "ghi nhớ" vẫn cấp một phiên NGẮN (chỉ giữ trong bộ nhớ, không ghi ra đĩa).
+# Token này để các dịch vụ khác (ví dụ Chatbot) biết ai đang dùng app. Thoát app thì thu hồi.
+SESSION_DAYS = 1
 # Nếu DB lưu UTC naive: đổi thành timezone.utc. Tốt nhất API trả ISO 8601 có offset.
 LEGACY_DB_TIMEZONE = timezone(timedelta(hours=7)) # Múi giờ +7 của Vietnam
 
@@ -62,6 +65,7 @@ class AuthSession:
     expires_at: datetime | None = None                      # Thời điểm hết hạn token
     warning: str | None = None                              # Cảnh báo đi kèm dù đăng nhập thành công
     newly_issued: bool = False                              # Đánh dấu token vừa được cấp trong thao tác này
+    remembered: bool = False                                # True = người dùng chọn ghi nhớ -> được lưu ra đĩa
 
     def record(self):
         """
@@ -200,25 +204,32 @@ class DatabaseAuthAdapter:
             if session.email.casefold() != record["email"].casefold():
                 raise InvalidSession("Danh tính phiên không khớp; hãy đăng nhập lại")
 
-            return session
+            # Phiên đọc từ file đã lưu = phiên ghi nhớ
+            return replace(session, remembered=True)
 
     def _remember(self, db, session, remember, expected_auth_version = 1):
         """
-        Tạo token khi người dùng bấm ghi nhớ đăng nhập
+        Cấp token phiên đăng nhập (luôn cấp, kể cả khi không chọn ghi nhớ):
+        - remember=True : hạn REMEMBER_DAYS ngày, màn hình đăng nhập lưu token (mã hóa) ra đĩa.
+        - remember=False: hạn SESSION_DAYS ngày, token chỉ nằm trong bộ nhớ, thoát app thì thu hồi.
+        Token dùng để các dịch vụ khác (Chatbot) xác định người dùng: gửi kèm header
+        "Authorization: Bearer <token>", dịch vụ tra mã băm token trong bảng AuthSessions.
         """
-        # Nếu không chọn ghi nhớ thì bỏ qua, tiến hành trả dữ liệu để đăng nhập
-        if not remember:
-            return session
+        remember = bool(remember)
+        days = REMEMBER_DAYS if remember else SESSION_DAYS
+        kind = "Remember" if remember else "Session"
 
         # Tạo token
         token = None
         try:
             # Tạo thông tin lưu trữ trên DB
-            result = db.create_session_by_email(email=session.email, days=REMEMBER_DAYS, device_info="Quan Desktop (" + session.provider + ")", expected_auth_version= expected_auth_version)
+            result = db.create_session_by_email(email=session.email, days=days,
+                                                device_info=f"Quan Desktop ({session.provider}, {kind})",
+                                                expected_auth_version=expected_auth_version)
 
             # Nếu không được thì báo lỗi
             if not isinstance(result, dict) or result.get("success") is not True:
-                raise BackendUnavailable("Không thể tạo phiên ghi nhớ")
+                raise BackendUnavailable("Không thể tạo phiên đăng nhập")
 
             # Lấy dữ liệu token vừa tạo
             token = result.get("token")
@@ -231,12 +242,14 @@ class DatabaseAuthAdapter:
                 raise InvalidSession("Phiên mới không khớp tài khoản")
 
             return AuthSession(confirmed.email, confirmed.permission, session.provider,
-                               token, confirmed.expires_at, newly_issued=True)
+                               token, confirmed.expires_at, newly_issued=True, remembered=remember)
         except Exception: # pylint: disable=broad-except
             if token:
                 self._revoke(db, token)
+            warning = ("Đăng nhập thành công nhưng chưa thể ghi nhớ. Lần sau cần nhập lại mật khẩu. "
+                       if remember else "Đăng nhập thành công nhưng chưa tạo được phiên làm việc. ")
             return AuthSession(session.email, session.permission, session.provider,
-                warning="Đăng nhập thành công nhưng chưa thể ghi nhớ. Lần sau cần nhập lại mật khẩu.")
+                warning=warning + "Trang Trò chuyện sẽ không dùng được cho tới lần đăng nhập sau.")
 
     def password_login(self, email, password, remember):
         """

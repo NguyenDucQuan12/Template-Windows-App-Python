@@ -126,7 +126,7 @@ class BasePage(ctk.CTkFrame):
                   on_success: Optional[Callable[[Any], None]] = None,
                   on_error: Optional[Callable[[BaseException], None]] = None,
                   on_done: Optional[Callable[[], None]] = None,
-                  loading: bool = False, name: Optional[str] = None) -> TaskHandle:
+                  loading: bool = False, name: Optional[str] = None, log_errors: bool = True) -> TaskHandle:
         """
         Chạy `func(*args)` trong luồng nền; các callback chạy trên luồng giao diện.
 
@@ -134,6 +134,8 @@ class BasePage(ctk.CTkFrame):
         - loading=True: tự hiện màn hình chờ và ẩn khi xong (kể cả khi lỗi). Màn hình chờ được ẩn
           TRƯỚC khi gọi callback, nên callback có thể mở hộp thoại thông báo ngay.
         - Không truyền on_error: lỗi được báo cho người dùng bằng hộp thoại mặc định.
+        - log_errors=False: không tự ghi nhật ký kèm traceback (nơi gọi tự ghi trong on_error). Dùng khi lỗi là
+          chuyện dự kiến được và lặp lại, ví dụ tự kết nối lại tới một máy chủ đang tắt.
         Mọi callback bị bỏ qua nếu trang đã bị hủy.
         """
         state = {"loading": bool(loading)}
@@ -167,6 +169,7 @@ class BasePage(ctk.CTkFrame):
                 on_done=finished,
                 guard=lambda: self._page_alive,
                 name=name or getattr(func, "__name__", None),
+                log_errors=log_errors,
             )
         except BaseException:
             end_loading()

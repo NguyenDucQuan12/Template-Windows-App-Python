@@ -201,7 +201,7 @@ Hủy liên kết (`usp_User_UnlinkExternal`): không cho xóa cách đăng nh�
 
 Để có thể có quyền truy cập vào CSDL bằng tài khoản thì ta cần tạo tài khoản login, tạo người dùng và cấp quyền trong SQL Server. Cả 4 bước dưới đây nằm trong [30_create_login_and_user.sql](docs/database/30_create_login_and_user.sql): sửa `@LoginName`, `@UserName`, `@Password` (bắt buộc đổi mật khẩu giữ chỗ) và các cờ vai trò ở khối `DECLARE` rồi nhấn `F5`.  
 
-Bước 1: Tạo tài khoản login (mặc định `ducquan_user`).  
+Bước 1: Tạo tài khoản login (mặc định `ducquanapp_login`).  
 > [!NOTE]  
 > Đây chỉ là tài khoản để đăng nhập vào SQL Server, không thể truy cập Database.  
 
@@ -225,11 +225,27 @@ Một số lệnh cấp quyền cho người dùng trong SQL Server (Dùng tham 
 ### 2.7.3 REVOKE - Thu hồi quyền của người dùng
 ### 2.7.4 ALTER ROLE
 
-Bốn lệnh trên được thực hiện bằng [31_permissions_grant_deny_revoke.sql](docs/database/31_permissions_grant_deny_revoke.sql): chọn `@Action` (`GRANT`/`DENY`/`REVOKE`/`ADD_ROLE`/`DROP_ROLE`), `@Permissions`, `@ObjectName`, người dùng nhận quyền; mặc định `@DryRun = 1` chỉ in câu lệnh để kiểm tra trước. Các ví dụ gốc (`GRANT SELECT ON dbo.Users TO ducquan_user;`...) nằm ở cuối tệp.  
+Bốn lệnh trên được thực hiện bằng [31_permissions_grant_deny_revoke.sql](docs/database/31_permissions_grant_deny_revoke.sql): chọn `@Action` (`GRANT`/`DENY`/`REVOKE`/`ADD_ROLE`/`DROP_ROLE`), `@Permissions`, `@ObjectName`, người dùng nhận quyền; mặc định `@DryRun = 1` chỉ in câu lệnh để kiểm tra trước. Các ví dụ gốc (`GRANT SELECT ON dbo.Users TO ducquanapp_login;`...) nằm ở cuối tệp.  
 
 ### 2.7.5 Cách truy vấn các quyền đã cấp cho tài khoản người dùng
 
 Các truy vấn kiểm tra `vai trò` (thêm bởi `ALTER ROLE`) và `quyền` (thêm bởi `GRANT`, `DENY`, `REVOKE`) của một người dùng, của toàn CSDL hoặc trên một đối tượng như bảng `Users`: [32_query_permissions.sql](docs/database/32_query_permissions.sql).  
+
+## 2.8 Module Chatbot: trang "Trò chuyện"
+
+Trang **Trò chuyện** (`src/gui/chat_window.py`, client `src/services/chatbot_client.py`) gọi REST API của Chatbot (dự án `AI_chatbot`). Không cần đăng nhập lần nữa: app gửi token phiên đăng nhập hiện tại (`Authorization: Bearer <token>`); Chatbot băm SHA-256 và tra trong `dbo.AuthSessions` để biết ai đang hỏi, nên **mỗi người chỉ thấy hội thoại của mình**.
+
+- **Đổi máy chủ Chatbot**: chỉ sửa `CHATBOT_API_URL` trong `.env` (ví dụ `http://172.16.34.250:8090`) rồi mở lại app. Các bước, cách kiểm tra và bảng lỗi: [docs/HUONG_DAN_CHATBOT.md](docs/HUONG_DAN_CHATBOT.md).
+- Đăng nhập giờ **luôn cấp token**: có tích "Ghi nhớ" thì token 30 ngày, lưu ra đĩa như trước; không tích thì token 1 ngày (`SESSION_DAYS`), chỉ giữ trong bộ nhớ và bị thu hồi khi thoát app.
+- CSDL: Chatbot tra token bằng procedure, chạy theo thứ tự trên CSDL của app bằng tài khoản DBA:
+  - [40_table_app_schema_migrations.sql](docs/database/40_table_app_schema_migrations.sql): bảng `dbo.AppSchemaMigrations`.
+  - [41_proc_chatbot_resolve_session.sql](docs/database/41_proc_chatbot_resolve_session.sql): procedure `dbo.usp_Chatbot_ResolveSession @TokenHash binary(32)` (cùng điều kiện với `get_user_by_session`; THROW `52000` nếu phiên không hợp lệ, `52001` nếu thiếu mã băm) và role `role_chatbot_auth` (chỉ có `EXECUTE` procedure này).
+  - Sau đó chạy `AI_chatbot/scripts/sql/03_app_auth_login.sql` để tạo login `chatbot_auth` và thêm vào role.
+- **Giao diện** (`src/gui/chat_window.py`, các khối con ở `src/gui/chat_widgets.py`): danh sách hội thoại tìm được theo tiêu đề (không cần gõ dấu) và nhóm theo ngày; ô nhập tự giãn; nút **Dừng** (hoặc Esc) khi đang trả lời; sao chép từng câu trả lời; Ctrl+N mở cuộc mới.
+- **Khi có lỗi**: thông báo nằm ngay trong trang kèm nút xử lý, không bật hộp thoại. Mất kết nối thì tự thử lại trong lúc trang đang mở. Câu hỏi lỗi giữa chừng vẫn giữ phần đã nhận và có nút **Thử lại** / **Sửa câu hỏi**.
+- **Hiển thị câu trả lời** (`src/gui/markdown_view.py`): Markdown được định dạng thật, không lộ ký tự `**`, `#`, `` ` ``, `$`: chữ đậm/nghiêng/gạch, tiêu đề, danh sách nhiều cấp, trích dẫn, bảng (khung kẻ, canh cột), khối code (phông Consolas, nền riêng, nhãn ngôn ngữ), công thức LaTeX `$...$`, `$$...$$`, `\(...\)`, `\[...\]` đổi sang ký hiệu Unicode (`\frac{a}{b}` → a/b, `x^2` → x², `\alpha` → α, `\sqrt{x+1}` → √(x+1)), số trích nguồn `[1]` tô màu, link http/https bấm được. Vẽ lại ngay khi đang stream (tối đa ~11 lần/giây, câu trả lời dài thì giãn ra), co giãn theo DPI và đổi màu theo Sáng/Tối. Cần gói `markdown-it-py`, `mdit-py-plugins`, `mdurl` (đã có trong `requirements.txt`).
+- **Chế độ admin xem toàn bộ (chỉ để kiểm thử)**: khi server Chatbot đặt `CHAT_ADMIN_VIEW=true` và tài khoản có quyền Admin, thanh bên hiện công tắc "Xem tất cả (admin – kiểm thử)". Danh sách có tên chủ hội thoại (lấy từ `get_information_all_user`); hội thoại của người khác chỉ xem, không hỏi tiếp/đổi tên/lưu trữ. App không tự bật được chế độ này: server quyết định qua `GET /api/v1/me` (`admin_view`).
+- Phía máy chủ (nơi chạy Chatbot, khởi động, tường lửa, bảo mật): `AI_chatbot/docs/HUONG_DAN.md` (mục 5 "App desktop").
 
 # 3. Tạo 1 navigation mới
 
@@ -535,6 +551,7 @@ src/
 │  ├─ sql_server_session.py SqlServerSession: kết nối quản trị cho trang "Cơ sở dữ liệu"
 │  ├─ sql_server_monitor.py Giám sát SQL Server: Agent, job sao lưu, nhật ký lỗi, sức khỏe CSDL (chỉ đọc)
 │  ├─ auth_adapter.py       Xác thực đăng nhập
+│  ├─ chatbot_client.py     Gọi REST API của Chatbot (trang "Trò chuyện")
 │  ├─ email_service.py      Gửi email
 │  └─ update_service.py     Kiểm tra / chạy cập nhật phần mềm
 ├─ utils/                   Hằng số, tài nguyên, màn hình chờ, mã hóa mật khẩu trong tệp cấu hình...
@@ -765,6 +782,7 @@ python -m unittest discover -s tests -t . -v
 - `tests/test_scheduler.py`, `tests/test_core.py`: logic lập lịch, đường dẫn, tệp `.env`, cấu hình kết nối CSDL (có mã hóa mật khẩu), CRON → schtasks... (không cần giao diện).  
 - `tests/test_email_service.py`: gửi email với một máy chủ SMTP **giả** chạy ngay trong tiến trình kiểm thử (không cần mạng, không gửi thư thật).  
 - `tests/test_sql_monitor.py`: lớp giám sát SQL Server với phiên kết nối **giả lập** (không cần SQL Server).  
+- `tests/test_chatbot_client.py`, `tests/test_gui_chat.py`: client và trang Trò chuyện với Chatbot **giả lập** (không cần máy chủ Chatbot): mất kết nối, bấm Dừng, trả lời bị ngắt giữa chừng, thử lại...  
 - `tests/test_gui_smoke.py`, `tests/test_app_smoke.py`: dựng giao diện với CSDL **giả lập** (không cần SQL Server, không đụng tới phiên đăng nhập đã lưu); các cửa sổ sẽ hiện lên vài giây rồi tự đóng.  
 
 # 9. Gửi email
@@ -830,7 +848,7 @@ Trang `Cơ sở dữ liệu` → mục `Giám sát` (sau khi kết nối ở m�
 Lưu ý:  
 
 - **SQL Server Express không có SQL Server Agent.** Trên Express, sao lưu tự động phải dùng Windows Task Scheduler (mục `Lịch Backup`); thẻ `Backup tự động` vẫn nhận ra việc đó qua lịch sử sao lưu trong `msdb`.  
-- Máy chủ **có** Agent (Standard/Enterprise/Developer): ở mục `Lịch Backup` xuất hiện nút gạt `Task Scheduler (Windows) | SQL Server Agent`; chọn `SQL Server Agent` rồi bấm `🧩 Tạo job SQL Agent` để tạo 3 job `BK_FULL/DIFF/LOG_<CSDL>` theo đúng 3 dòng CRON đã nhập (cần tài khoản sysadmin; mã nguồn ở [sql_agent_jobs](src/services/sql_agent_jobs.py)). Muốn tạo bằng tay trong SSMS thì dùng script [sql_agent_backup_jobs.sql](assets/sql/sql_agent_backup_jobs.sql). Thẻ `Backup tự động` nhận ra các job này.  
+- Máy chủ **có** Agent (Standard/Enterprise/Developer): ở mục `Lịch Backup` xuất hiện nút gạt `Task Scheduler (Windows) | SQL Server Agent`; chọn `SQL Server Agent` rồi bấm `🧩 Tạo job SQL Agent` để tạo 3 job `BK_FULL/DIFF/LOG_<CSDL>` theo đúng 3 dòng CRON đã nhập (cần tài khoản sysadmin; mã nguồn ở [sql_agent_jobs](src/services/sql_agent_jobs.py)). Thẻ `Backup tự động` nhận ra các job này.  
 - Một số thẻ cần quyền: `VIEW SERVER STATE` (dịch vụ, yêu cầu đang chạy), quyền đọc `msdb` (job, lịch sử sao lưu), `sysadmin`/`securityadmin` (nhật ký lỗi). Thiếu quyền ở phần nào thì phần đó hiện ghi chú, các phần khác vẫn hoạt động.  
 - `Dashboard` hiển thị số liệu thật của máy chủ khi đã kết nối; chưa kết nối thì hiện dữ liệu minh họa và ghi rõ điều đó.  
 - Các ngưỡng cảnh báo (số ngày không có bản FULL, số giờ không có bản LOG...) nằm ở đầu tệp [sql_server_monitor](src/services/sql_server_monitor.py).  
@@ -851,11 +869,13 @@ Mỗi lần ra phiên bản mới:
 # 1. Build DucQuan.exe bằng auto-py-to-exe (assets/pyinstaller/exe_config.json) -> thư mục output
 # 2. Phát hành (trong update_app, môi trường ảo .venv_update)
 python tools\publish.py --version 0.0.21 --build-dir ..\output --release-root \\fileserver\releases --notes "Sửa lỗi ..."
-#    hoặc: điền update_app\publish_settings.json một lần, sau đó nhấp đúp update_app\publish.cmd (tự tăng phiên bản)
-# 3. Máy mới: nhấp đúp <nơi phát hành>\DucQuan\install.cmd
+#    hoặc: điền update_app\publish_settings.json một lần, sau đó nhấp đúp update_app\run_publish.py (tự tăng phiên bản)
+# 3. Máy mới: nhấp đúp <nơi phát hành>\DucQuan\DucQuan-Setup.exe
 ```
 
-Thiết lập lần đầu (khóa ký, nơi phát hành, cấu hình `data/update_information.json`), bản vá khẩn, thu hồi bản lỗi, cài cho máy mới và xử lý sự cố: xem [docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md](docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md).
+Làm lần đầu, từng bước một (khóa ký, đưa bản cập nhật qua thư mục chung hoặc máy chủ nhỏ [update_server](update_server/README.md)): xem [docs/HUONG_DAN_MAY_CHU_CAP_NHAT.md](docs/HUONG_DAN_MAY_CHU_CAP_NHAT.md).
+
+Bản vá khẩn, thu hồi bản lỗi, cài cho máy mới và xử lý sự cố: xem [docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md](docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md).
 
 > [!QUESTION]  
 > ❓ Các câu hỏi thường gặp  

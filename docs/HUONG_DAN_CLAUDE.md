@@ -204,7 +204,7 @@ Khi chức năng cần dữ liệu mới, Claude **tự thiết kế** bảng v�
 | --- | --- |
 | Không đụng đối tượng có sẵn | Không tạo trùng, không ALTER/DROP: `Users`, `UserProfiles`, `AuthSessions`, `UserOTP`, `UserExternalLogin`, `usp_User_*`, `usp_UpdateLastLoginAt`, `usp_BackupDatabase` |
 | Tên theo module | Bảng `dbo.<Module><Thực thể>` (vd `dbo.InventoryItems`), procedure `dbo.usp_<Module>_<Hành động>`, ràng buộc `PK_/FK_/UQ_/DF_/CK_<Bảng>…` |
-| Mã lỗi riêng | Mỗi module một khối 100 mã từ 52000; dải 50000–51999 là của mẫu |
+| Mã lỗi riêng | Mỗi module một khối 100 mã từ 52100; dải 50000–52099 là của mẫu (52000–52099: Chatbot) |
 | Script chạy lại được | `assets/sql/migrations/NNN_<module>_<mô tả>.sql`, ghi nhận vào bảng `dbo.AppSchemaMigrations`, tự báo lỗi nếu gặp tên trùng |
 | Kiểm tra tự động | `check_sql_conflicts.py` phải báo `OK` trước khi Claude báo xong |
 | An toàn | Claude **không** tự chạy script lên CSDL thật |

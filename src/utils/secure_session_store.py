@@ -1,6 +1,6 @@
 """
 Bảo vệ remember-token bằng Windows DPAPI (CurrentUser); không lưu password.
-Định danh/path cố định, độc lập với vị trí exe hoặc thư mục giải nén.
+Path cố định theo tên app (APP_NAME_SYSTEM), độc lập với vị trí exe hoặc thư mục giải nén.
 """
 from __future__ import annotations
 import ctypes
@@ -11,6 +11,8 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+
+from utils.constants import APP_NAME_SYSTEM
 
 class StoreError(RuntimeError):
     """
@@ -171,8 +173,9 @@ class SessionStore:
             if not local or not Path(local).is_absolute():
                 raise StoreError("Không xác định được LOCALAPPDATA")
 
-            # Tạo đường dẫn hoàn chỉnh như sau: C://User/Tên máy tính/AppData/Local/Quan/Auth/remembered-session.bin
-            path = Path(local) / "Quan" / "Auth" / "remembered-session.bin"
+            # Tạo đường dẫn hoàn chỉnh như sau: C:/Users/<tài khoản>/AppData/Local/<APP_NAME_SYSTEM>/Auth/remembered-session.bin
+            # Mỗi app một thư mục: các app dựng từ cùng mẫu mà dùng chung tệp thì ghi đè/xóa phiên của nhau.
+            path = Path(local) / APP_NAME_SYSTEM / "Auth" / "remembered-session.bin"
 
         self.path = Path(path)
         # Bộ mã hóa truyền vào hoặc dùng DPAPIProtector
