@@ -33,11 +33,11 @@ IGNORE_NAMES = {".git", "__pycache__", ".venv", ".venv_source", ".env", ".vscode
 # Tệp/thư mục bí mật hoặc theo máy, có thể nằm trong thư mục mẫu trên máy (bị .gitignore nhưng vẫn ở đó).
 # Chỉ cần khi --source là thư mục KHÔNG phải repo git (repo git thì clone, không chép các tệp này).
 SECRET_PATHS = ("update_app/keys", "update_app/build", "update_app/dist", "update_app/releases",
-                "update_app/.pytest_cache", "src/core/_embedded_db.py", "data/database.json",
+                "update_app/.pytest_cache", "update_server/logs", "src/core/_embedded_db.py", "data/database.json",
                 "data/email.json", "data/scheduled_tasks.json", "data/backup/scheduler.json",
                 "app_config.json", "src/config/login_information.json",
                 "assets/config/google_client_secret.json", "assets/config/facebook_app_secret.json")
-SECRET_GLOBS = ("data/db_provision*.json", "**/*.pem", "**/*.key", "**/*.pfx", "**/*.bak")
+SECRET_GLOBS = ("data/db_provision*.json", "update_server/releases/*/**/*", "**/*.pem", "**/*.key", "**/*.pfx", "**/*.bak")
 # Không đổi tên trong các thư mục này (skill + tài liệu Claude giữ nguyên để còn đối chiếu với mẫu)
 NO_RENAME_DIRS = {".claude", "docs"}
 TEXT_SUFFIXES = {".py", ".json", ".md", ".txt", ".example", ".sql", ".cfg", ".ini"}
@@ -159,6 +159,14 @@ def rename_app(out: Path, name: str, title: str, db: str) -> list[str]:
         update.write_text(json.dumps(info, ensure_ascii=False, indent=4), encoding="utf-8")
         notes.append("data/update_information.json: sửa 'server' (nơi phát hành), rồi tạo khóa ký riêng "
                      "(update_app/tools/keygen.py) - xem docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md")
+
+    # Nơi phát hành của mẫu là máy chủ thật của người khác: app mới phải tự điền, không phát hành nhầm vào đó
+    publish = out / "update_app" / "publish_settings.json"
+    if publish.exists():
+        settings = json.loads(publish.read_text(encoding="utf-8"))
+        settings["release_root"] = ""
+        publish.write_text(json.dumps(settings, ensure_ascii=False, indent=4), encoding="utf-8")
+        notes.append("update_app/publish_settings.json: điền 'release_root' (nơi publish.py ghi bản phát hành)")
 
     exe = out / "assets" / "pyinstaller" / "exe_config.json"
     if exe.exists():

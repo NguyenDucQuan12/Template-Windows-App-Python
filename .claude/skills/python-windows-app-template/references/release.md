@@ -3,7 +3,8 @@
 Đọc tệp này khi việc liên quan tới: đóng gói exe, phát hành phiên bản, `Updater.exe`, `update_app/`,
 `data/update_information.json`, `services/update_service.py`, hoặc lỗi "không tự cập nhật".
 Hướng dẫn cho người: `docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md` (cơ chế, thu hồi, sự cố) và
-`docs/HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md` (phát hành + cài lần đầu, chi tiết) — không cần đọc lại nếu tệp này đủ.
+`docs/HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md` (phát hành + cài lần đầu, chi tiết), `docs/HUONG_DAN_MAY_CHU_CAP_NHAT.md`
+(làm lần đầu từng bước: khóa ký, thư mục chung, máy chủ nhỏ) — không cần đọc lại nếu tệp này đủ.
 
 ## 1. Kiến trúc (đừng thiết kế lại)
 
@@ -21,7 +22,7 @@ Hướng dẫn cho người: `docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md` (cơ chế, t
 - Chỉ bật khi: chạy bản đóng gói (`is_frozen()`), có `Updater.exe` cạnh exe, `update_information.json` có
   `server` + `exe_name`, và `app_name` == `APP_NAME_SYSTEM`. Chạy mã nguồn thì mọi thứ tắt — đúng thiết kế.
 - Nơi phát hành là **tệp tĩnh** `<server>/<app_name>/latest.json(.sig)` + `packages/*.zip` (thư mục chia sẻ
-  hoặc web tĩnh). Không có API; không thêm API.
+  hoặc web tĩnh, ví dụ `update_server/server.py`). Không có API; không thêm API.
 
 ## 2. Quy ước khi viết code mới
 
@@ -44,24 +45,24 @@ Hướng dẫn cho người: `docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md` (cơ chế, t
 ```powershell
 # Một lần: môi trường ảo riêng + khóa + Updater.exe
 cd update_app
-py -3.12 -m venv .venv_update; .venv_update\Scripts\python -m pip install -r requirements.txt
+py -3 -m venv .venv_update; .venv_update\Scripts\python -m pip install -r requirements.txt
 .venv_update\Scripts\python tools\keygen.py --passphrase
-.\build_updater.ps1                                  # -> dist\Updater.exe (làm lại khi sửa updater/)
-#   hoặc auto-py-to-exe: nạp ..\assets\pyinstaller\exe_config_updater.json, Output Directory = update_app\dist
+python build_exe.py [updater|setup]                  # -> dist\Updater.exe + dist\<app_name>-Setup.exe
+#   setup: làm lại khi sửa updater/ hoặc đổi server, app_name, exe_name, khóa (cần keys\public_key.txt)
+#   Updater.exe hoặc bằng auto-py-to-exe: nạp ..\assets\pyinstaller\exe_config_updater.json, Output Directory = update_app\dist
 
 # Mỗi phiên bản: build phần mềm chính (auto-py-to-exe + exe_config.json) -> ..\output\<exe_name>
 ..\output\DucQuan.exe --update-self-test; echo $LASTEXITCODE     # 0 = đạt
 .venv_update\Scripts\python tools\publish.py --version 0.0.21 --build-dir ..\output --release-root \\server\releases --notes "..."
 #   --force-restart (bản vá khẩn)  --no-self-test (bản build cũ)  --no-updater  --config <tệp>  -y (không hỏi)
-#   Không tham số: publish_settings.json (build_dir, release_root, notes) + publish.cmd; thiếu --version
+#   Không tham số: publish_settings.json (build_dir, release_root, notes) + run_publish.py; thiếu --version
 #   = tăng số cuối của latest.json (chưa có thì từ current_version). Tham số dòng lệnh thắng tệp cài đặt.
-# Cài lần đầu: publish.py chép install.ps1 (thay dòng `$DefaultSource = ""` bằng <server>/<app_name>)
-#   + install.cmd ra <release-root>\<app_name>\ -> người dùng nhấp đúp install.cmd.
-#   Đừng đổi dòng `$DefaultSource = ""` trong tools/install.ps1 (publish.py tìm đúng chuỗi đó).
+# Cài lần đầu: publish.py chép dist\<app_name>-Setup.exe ra <release-root>\<app_name>\ -> người dùng nhấp đúp.
+# Máy chủ nhỏ: python ..\update_server\server.py (server_settings.json: host, port, root)
 
 # Kiểm thử
 .venv_update\Scripts\python -m pytest -q tests       # phía Updater
-python -m unittest tests.test_update_service         # phía phần mềm (ở gốc dự án, .venv_source)
+python -m unittest tests.test_update_service tests.test_update_server   # ở gốc dự án, .venv_source
 ```
 
 Số phiên bản: PEP 440, luôn tăng. Thu hồi bản lỗi = phát hành lại mã cũ với số **cao hơn** (Updater không hạ
@@ -77,30 +78,32 @@ phiên bản). Một máy: `Updater.exe rollback --relaunch` (phần mềm đang
 - Hỏi ghi chú + xác nhận chỉ khi stdin là terminal, không có `-y`, và có giá trị lấy từ mặc định. Dùng `_ask()`
   (EOF → chuỗi rỗng: trên Windows `< NUL` vẫn là tty) → xác nhận rỗng = hủy, mã thoát 1. Tự động: thêm `-y`
   và `UPDATE_KEY_PASSPHRASE`.
-- `publish.cmd` gọi `.venv_update\Scripts\python.exe tools\publish.py %*`, đặt `PYTHONIOENCODING=utf-8`
-  (thiếu thì in tiếng Việt ra pipe lỗi cp1252), luôn `pause`.
-- `write_installer()`: chép `tools/install.ps1` ra `<release_root>/<app_name>/`, thay **đúng chuỗi**
-  `INSTALL_SOURCE_LINE = '$DefaultSource = ""'` bằng `$DefaultSource = '<server>/<app_name>'` (`source.join`,
-  nháy đơn PowerShell: `'` → `''`), ghi UTF-8 **có BOM** + CRLF (PowerShell 5.1 đọc sai tiếng Việt nếu thiếu BOM);
-  tạo `install.cmd` (ASCII, CRLF): `powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*`.
-- `install.ps1` chọn nguồn: `-Source` → thư mục chứa script nếu có `latest.json` → `$DefaultSource` → lỗi.
-  In `Nguồn: ...` đầu tiên. Chỉ kiểm SHA-256 (không có Ed25519 trong PowerShell); cài vào
-  `%LOCALAPPDATA%\Programs\<app_name>` (đừng đổi sang Program Files: cập nhật cần quyền ghi không admin).
-- Test: `update_app/tests/test_publish_cli.py` (tự tăng, tệp cài đặt, tham số thắng, `install.ps1` có BOM/nguồn,
-  bản gốc giữ đúng một dòng placeholder). Đổi placeholder → đổi cả `INSTALL_SOURCE_LINE` + test.
+- `build_exe.py`, `run_publish.py` chỉ dùng thư viện chuẩn, chạy bằng Python nào cũng được; `launcher.call_venv()` gọi
+  `.venv_update\Scripts\python.exe` với `PYTHONIOENCODING=utf-8` (thiếu thì in tiếng Việt ra pipe lỗi cp1252). Luôn chờ
+  Enter trừ khi có `-y`/`--no-pause`; `input()` phải bắt `EOFError` (trên Windows stdin là NUL vẫn `isatty()`).
+- `<app_name>-Setup.exe` = `updater/install.py` (máy người dùng không có Python nên phải là exe). Cấu hình đóng sẵn ở
+  `data/update_information.json` trong exe (`server`, `app_name`, `exe_name`, `public_key` lấy từ `keys/public_key.txt`).
+  Nguồn tải: `--source` → thư mục chứa exe nếu có `latest.json` → `<server>/<app_name>` đóng sẵn.
+- `install()` dùng lại `stage` + `apply_staged` với `current_version = "0.dev0"` (cài đè được cả bản đang có), có kiểm chữ ký,
+  self-test và khôi phục. Xóa `.updates/previous` sau khi cài: nếu không, `rollback` sẽ xóa sạch lần cài đầu.
+- `publish.copy_setup()` so `SETUP_FIELDS` đóng trong exe với cấu hình đang phát hành, lệch thì dừng TRƯỚC khi ghi gói.
+- `_write_atomic()` có `retry`: Windows không cho thay `latest.json` đúng lúc máy khách đang đọc.
+- `update_server/server.py`: chỉ GET/HEAD, chỉ trả `.json .sig .zip .exe` nằm trong thư mục của từng app (khóa `.pem` lỡ để đó
+  cũng không tải được). Windows phải dùng `SO_EXCLUSIVEADDRUSE`, `SO_REUSEADDR` cho hai máy chủ cùng nghe một cổng.
+- Test: `update_app/tests/test_publish_cli.py`, `test_install.py` (cài qua HTTP thật từ `update_server`), `tests/test_update_server.py`.
 
 ### Đóng gói Updater.exe
 
-Hai cách, kết quả như nhau (onefile, không console, tên `Updater`, icon `assets/images/ico/ico.ico`):
+`Updater.exe`: hai cách, kết quả như nhau (onefile, không console, tên `Updater`, icon `assets/images/ico/ico.ico`):
 
 | Cách | Môi trường | Ghi chú |
 |---|---|---|
-| `update_app\build_updater.ps1` | `.venv_update` | Xuất thẳng `update_app\dist\Updater.exe` |
+| `python update_app\build_exe.py updater` | `.venv_update` (tự dùng) | Xuất thẳng `update_app\dist\Updater.exe` |
 | auto-py-to-exe + `assets\pyinstaller\exe_config_updater.json` | `.venv_source` (đã có `pycryptodome`, `packaging`) | Tệp JSON không lưu thư mục xuất: chọn *Output Directory* = `update_app\dist` |
 
 - Điểm vào `update_app/updater_entry.py`; `pathex` = `update_app` (để tìm package `updater`).
 - **Bắt buộc** hidden import `Crypto.Signature.eddsa` (thiếu thì không kiểm được chữ ký). Thêm thư viện mới
-  vào `updater/` → thêm vào cả `requirements.txt` của `update_app`, `build_updater.ps1` và tệp JSON nếu
+  vào `updater/` → thêm vào cả `requirements.txt` của `update_app`, `build_exe.py` và tệp JSON nếu
   PyInstaller không tự thấy.
 - **Không** đưa `data`/ảnh vào Updater.exe: Updater đọc `data\update_information.json` cạnh exe.
 - `publish.py` mặc định lấy `update_app\dist\Updater.exe`; xuất chỗ khác thì truyền `--updater <đường dẫn>`.
@@ -128,7 +131,7 @@ Hai cách, kết quả như nhau (onefile, không console, tên `Updater`, icon 
 |---|---|
 | Log phần mềm không có "Cập nhật tự động: bật" | điều kiện ở mục 1 (`UpdateService.enabled`) |
 | Có log bật nhưng không tải | `<cài đặt>\.updates\logs\updater.log` trên máy người dùng |
-| `install.cmd` báo "Không biết tải từ đâu" | đang chạy `tools/install.ps1` gốc (chưa qua `publish.py`) — dùng bản ở nơi phát hành hoặc `-Source` |
-| `publish.cmd` báo thiếu `release_root` | điền `update_app/publish_settings.json` |
+| `publish.py` báo Setup.exe "đóng gói với cấu hình cũ" | đã đổi `server`/khóa: `python build_exe.py setup` |
+| `run_publish.py` báo thiếu `release_root` | điền `update_app/publish_settings.json` |
 | Phát hành bị dừng | thông báo của `publish.py`: bí mật trong build (audit) hoặc self-test lỗi (thiếu `datas`/`hiddenimports`) |
 | Bản mới bị trả lại | `updater.log`: "Chạy thử bản mới thất bại" / "thoát với mã lỗi"; `bad_versions.json` |
