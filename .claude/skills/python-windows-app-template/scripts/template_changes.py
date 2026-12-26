@@ -10,6 +10,8 @@ Ví dụ:
     python template_changes.py --since <commit trong TEMPLATE_VERSION.txt của app>   # cập nhật app đã tạo
 
 Bỏ qua chính skill (.claude/), CLAUDE.md và docs/HUONG_DAN_CLAUDE.md để không tự kích hoạt cập nhật skill.
+Bỏ qua docs/giai_thich_ma_nguon (giải thích từng dòng mã, hàng chục nghìn dòng, đổi theo mọi lần sửa mã) và
+báo cáo rà soát của mẫu: chúng không chứa quy ước nào mà mã nguồn không có.
 
 In ra: commit mới nhất, danh sách commit, thống kê tệp đổi, và diff đã lọc
 (bỏ ảnh/nhị phân, __pycache__, README ảnh minh họa; diff mỗi tệp cắt ở --max-lines dòng).
@@ -23,7 +25,9 @@ import tempfile
 DEFAULT_SOURCE = "https://github.com/NguyenDucQuan12/Template-Windows-App-Python.git"
 EXCLUDES = [":(exclude)assets/images", ":(exclude)assets/github", ":(exclude)*.pyc",
             ":(exclude)*/__pycache__/*", ":(exclude)*.png", ":(exclude)*.jpg", ":(exclude)*.gif",
-            ":(exclude)*.ico", ":(exclude).claude", ":(exclude)_claude_skill_setup", ":(exclude)CLAUDE.md", ":(exclude)docs/HUONG_DAN_CLAUDE.md"]
+            ":(exclude)*.ico", ":(exclude).claude", ":(exclude)_claude_skill_setup", ":(exclude)CLAUDE.md",
+            ":(exclude)docs/HUONG_DAN_CLAUDE.md", ":(exclude)docs/giai_thich_ma_nguon",
+            ":(exclude)docs/BAO_CAO_RA_SOAT_LOI_VAN_HANH.md"]
 
 
 def git(args, cwd):
@@ -43,6 +47,18 @@ def _utf8_console() -> None:
 
 def main() -> int:
     _utf8_console()
+    try:
+        return report()
+    except FileNotFoundError:
+        print("LỖI: không tìm thấy lệnh git. Cài Git for Windows rồi chạy lại.")
+    except subprocess.CalledProcessError as exc:
+        # git() giữ lại lời báo của git; không in ra thì chỉ còn "exit status 128", không biết vì sao
+        # (mất mạng, sai --source, hay commit --since không có trong kho)
+        print(f"LỖI: lệnh git thất bại: {' '.join(str(part) for part in exc.cmd[:3])} ...\n{(exc.stderr or '').strip()}")
+    return 1
+
+
+def report() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--since", required=True, help="Commit đã dùng để tóm tắt skill")
     parser.add_argument("--source", default=DEFAULT_SOURCE, help="URL git hoặc thư mục mẫu (có .git)")
@@ -63,7 +79,9 @@ def main() -> int:
             print("Không có thay đổi - skill đang khớp với mẫu.")
             return 0
 
-        files = git(["diff", "--name-only", args.since, "HEAD", "--", ".", *EXCLUDES], repo).split()
+        # -z + quotepath=false: tên tệp có dấu cách hoặc chữ có dấu vẫn giữ nguyên (không bị cắt, không bị bọc nháy)
+        files = [name for name in git(["-c", "core.quotepath=false", "diff", "--name-only", "-z", args.since, "HEAD",
+                                       "--", ".", *EXCLUDES], repo).split("\0") if name]
         if not files:
             print("Chỉ có thay đổi ở skill/tài liệu Claude - code mẫu không đổi, skill đang khớp.")
             return 0

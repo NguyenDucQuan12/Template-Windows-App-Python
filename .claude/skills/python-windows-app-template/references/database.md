@@ -19,6 +19,12 @@ các quy tắc dưới đây (đặc biệt: không đụng vào đối tượng
 
 Cột liên kết người dùng: `UserId VARCHAR(16)` (khóa chính của `dbo.Users`).
 
+"Không ALTER/DROP" gồm cả: `TRUNCATE TABLE`, tạo/xóa chỉ mục trên các bảng trên (`CREATE INDEX ... ON dbo.Users`),
+đổi tên (`sp_rename`) và sửa/xóa dữ liệu của chúng trong migration. `check_sql_conflicts.py` báo LỖI với
+`ALTER`/`DROP`/`TRUNCATE` và `CREATE`/`DROP INDEX ... ON <bảng của mẫu>`; `sp_rename`, `UPDATE`/`DELETE` thì script
+**không** nhận ra — tự soát. Cần thêm dữ liệu cho người dùng: tạo bảng riêng của module có khóa ngoại tới `dbo.Users`.
+Thật sự cần đổi một đối tượng của mẫu (hiếm): dừng lại, nêu lý do và hỏi người dùng.
+
 Hành vi cần biết của đối tượng có sẵn (đã sửa so với SQL gốc - `docs/database/README.md` mục 9):
 - `usp_User_LoginExternal`: `@AccountEmail` **ngừng dùng** (procedure bỏ qua; chỉ còn khai báo để exe cũ không
   lỗi). Email tài khoản luôn lấy từ `@ProviderEmail` đã xác thực. Python (`PROCEDURES['external']`) không
@@ -175,7 +181,8 @@ gọi `database._call(...)` (thêm khóa vào `PROCEDURES`); không tạo kết 
 
 1. Viết migration vào `assets/sql/migrations/` theo mục 3 (thiếu `000_...` thì tạo luôn).
 2. Chạy `python "${CLAUDE_SKILL_DIR}/scripts/check_sql_conflicts.py"` ở thư mục gốc dự án → phải ra `OK`.
-   Lỗi nào thì đổi tên/mã theo gợi ý, **không** sửa đối tượng của mẫu.
+   Lỗi nào thì đổi tên/mã theo gợi ý, **không** sửa đối tượng của mẫu. Lỗi "sửa/xóa đối tượng có sẵn của mẫu":
+   bỏ lệnh đó khỏi migration, chuyển sang bảng/procedure riêng của module.
 3. Khai báo `PROCEDURES`, `ERRORS`, viết hàm service, thêm test (xem `references/testing.md`).
 4. Trước khi chạy trên CSDL thật: `check_sql_conflicts.py --live-check > live_check.sql`, chạy trong SSMS
    trên CSDL đích; không có dòng `XUNG ĐỘT` mới chạy migration theo thứ tự số:

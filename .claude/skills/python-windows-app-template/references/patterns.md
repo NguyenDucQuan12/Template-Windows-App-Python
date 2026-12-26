@@ -173,11 +173,16 @@ self.context.scheduler.add_interval_job(func, minutes=15, job_id="health.check")
 ## 4. Cấu hình theo máy
 
 ```python
-from core.env import env_text, env_secret, env_flag
-api_url = env_text("INVENTORY_API_URL", "")
-api_key = env_secret("INVENTORY_API_KEY")        # chấp nhận "dpapi:..." đã mã hóa
+from core.env import env_text, env_flag
+from services.secret_store import get_secret
+
+verbose = env_flag("INVENTORY_VERBOSE")           # tùy chọn của máy lập trình: chỉ đọc .env / biến môi trường
+api_url = get_secret("INVENTORY_API_URL")         # giá trị bản exe cũng phải có (địa chỉ dịch vụ, tài khoản, API key):
+api_key = get_secret("INVENTORY_API_KEY")         # .env -> kho người dùng -> kho của máy -> nhúng trong exe; "" nếu chưa cấp
 ```
-Thêm biến mới vào `.env.example` (có chú thích tiếng Việt). Tệp JSON do app ghi:
+Thêm biến mới vào `.env.example` (có chú thích tiếng Việt); khóa đọc bằng `get_secret` thì thêm tên vào `SECRET_NAMES`
+của `tools/embed_secrets.py` (không bắt buộc: cả `OPTIONAL_NAMES`; không nhạy cảm: cả `VISIBLE_NAMES`). Thiếu khóa thì
+tính năng tự tắt và ghi log, không ném lỗi lúc khởi động. Tệp JSON do app ghi:
 ```python
 import json
 from pathlib import Path

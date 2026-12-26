@@ -18,6 +18,9 @@ python "${CLAUDE_SKILL_DIR}/scripts/run_checks.py" --level quick --lint
 python "${CLAUDE_SKILL_DIR}/scripts/run_checks.py" --only test_inventory_service
 python -m unittest discover -s tests -t . -v                      # lệnh gốc của mẫu
 ```
+Cấp của một tệp test do **tên tệp** quyết định: tên có `gui` hoặc là `test_app_smoke` → chỉ chạy ở `full`; tên có
+`integration` → chỉ chạy ở `db`; còn lại chạy ở mọi cấp. `--only` nhận `test_x`, `tests.test_x` hay `tests/test_x.py`;
+gõ sai tên là **LỖI** (mã thoát 1), không bị bỏ qua lặng lẽ.
 Trong Claude app (môi trường Linux trên cloud) chỉ chạy được **quick**; các test DPAPI/giao diện báo lỗi
 hoặc bị bỏ qua là bình thường – nhắc người dùng chạy **full** trên máy Windows (Claude Code trong VS Code).
 
@@ -26,6 +29,9 @@ hoặc bị bỏ qua là bình thường – nhắc người dùng chạy **full
 1. **Test service** (không cần SQL Server) – mục 3.
 2. **Test giao diện** cho trang mới – mẫu ở `references/patterns.md` mục 5 (`GuiTestCase` + `FakeDatabase`).
    Thêm phương thức mới vào `FakeDatabase` trả dict đúng cấu trúc thật.
+   `test_app_smoke` (kịch bản ở `tests/app_smoke_harness.py`, chạy ở tiến trình riêng) tự mở **mọi trang khai báo
+   trong `build_nav_items()`** bằng từng quyền: trang mới gọi CSDL ngay khi mở thì thêm phương thức tương ứng vào
+   `FakeDatabase` **của tệp đó** nữa, nếu không ca này báo lỗi Tk. Không phải sửa kịch bản khi thêm/ẩn trang.
 3. **Test tác vụ lập lịch** nếu có – mục 4.
 4. **Test tích hợp CSDL** nếu có procedure mới – mục 5 (tệp `*_integration.py`).
 5. `run_checks.py` cấp quick ĐẠT (trên Windows: full) và `check_sql_conflicts.py` ra `OK`.
@@ -100,7 +106,7 @@ if __name__ == "__main__":
 Kiểm tra đầu vào bằng helper của mẫu (`_text`, `_positive`…) ném `DatabaseError`/`ValueError` trước khi gọi CSDL.
 
 **Test cấu hình kết nối CSDL** (`DatabaseSettings.load/load_draft`, hộp thoại cấu hình, luồng lần chạy đầu
-của `App`): cấu hình nhúng (`src/core/_embedded_db.py`, tạo bằng `db_embedded_config --create [--lock]`) và
+của `App`): cấu hình nhúng (`src/core/_embedded_db.py`, tạo bằng `tools/embed_db_config.py`) và
 cấu hình chung của máy (`%PROGRAMDATA%\<APP>\database.json`) được ưu tiên hơn tệp đi kèm, và khi bị **khóa**
 thì `App` bỏ qua hộp thoại. Máy lập trình có thể có các tệp này → test phải giả lập máy sạch:
 ```python
@@ -111,6 +117,25 @@ with mock.patch.object(db_config.db_embedded_config, "_embedded_module", lambda:
 ```
 (Trong `tests/app_smoke_harness.py` chạy ở tiến trình riêng: gán thẳng hai hàm đó trước khi tạo `main.App`.)
 Truyền `config_path=` cho `load_draft` thì cấu hình nhúng đã tự bị bỏ qua.
+
+**Test đụng tới khóa bí mật** (`services.secret_store.get_secret`, dịch vụ đọc khóa qua nó): máy lập trình có thể có
+`.env`, kho `%APPDATA%`, kho `%PROGRAMDATA%` và tệp nhúng `src/core/_embedded_secrets.py` → dựng cả bốn nguồn trong
+thư mục tạm như `StoreTestCase` của `tests/test_secret_store.py`:
+```python
+for module, target, replacement in (
+        (secret_store, "user_store_path", lambda: self.user_file),
+        (secret_store, "machine_store_path", lambda: self.machine_file),
+        (secret_store, "_embedded_module", lambda: None),
+        (secret_store, "env_secret", lambda name, default=None: self.environment.get(name, default)),
+        (secret_store, "set_admin_owner", self.owner_calls.append),      # đổi chủ sở hữu cần quyền Administrator
+        (db_machine_config, "is_trusted", lambda path: True)):          # tệp trong thư mục tạm không do admin tạo
+    patcher = mock.patch.object(module, target, replacement)
+    patcher.start()
+    self.addCleanup(patcher.stop)
+```
+Tệp chung của máy chỉ được tin khi **chủ sở hữu** là Administrators/SYSTEM (`db_machine_config.is_trusted`): test
+dùng tệp tạm phải giả lập hàm này, và không gọi `icacls`/đổi chủ sở hữu thật ngoài thư mục tạm. Dịch vụ chỉ cần
+"có khóa X" thì patch thẳng `secret_store.get_secret` trong module của dịch vụ.
 
 ## 4. Test tác vụ lập lịch
 
@@ -170,7 +195,10 @@ hoặc chạy lại không lỗi), rồi chạy `--live-check` để mọi dòng
 - [ ] Trang "Lập lịch": tác vụ mới hiện ra, "Chạy ngay" cho kết quả đúng.
 - [ ] Đóng gói exe (`exe_config.json` đã sửa đường dẫn), chạy exe trên máy sạch: không lỗi thiếu ảnh/thư viện,
       log ghi vào `%APPDATA%\<APP_FOLDER_LOG>\log\`.
-- [ ] `git status` không có `.env`, `database.json`, `email.json`, `update_app/keys/`; thư mục `data/` chỉ có tệp mặc định.
-- [ ] `<exe> --update-self-test` trả mã 0; `publish.py` không báo bí mật trong bản build.
+- [ ] `git status` không có `.env`, `database.json`, `email.json`, `update_app/keys/`, `src/core/_embedded_db.py`,
+      `src/core/_embedded_secrets.py`; thư mục `data/` chỉ có tệp mặc định.
+- [ ] `<exe> --update-self-test` trả mã 0; `run_publish.py` không dừng vì bí mật trong bản build (thử trước bằng `run_audit.py`).
+- [ ] Bản phát hành có nhúng cấu hình/khóa (`tools/embed_db_config.py`, `tools/embed_secrets.py`): máy sạch không có
+      `.env` vẫn đăng nhập, gửi email, nhận thông báo được; tài khoản SQL nhúng chỉ có quyền tối thiểu.
 - [ ] Máy thử đã cài bản trước: phát hành bản mới → mở phần mềm ~5 phút → thoát hẳn → mở lại là bản mới
       (log: "Cập nhật tự động: bật (phiên bản đang chạy ...)"). Chi tiết: `references/release.md`.

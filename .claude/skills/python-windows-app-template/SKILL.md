@@ -10,7 +10,7 @@ Bản sao trên máy người dùng: `D:\Project\Window_App_Template` (máy khá
 Skill nằm trong repo mẫu tại `.claude/skills/python-windows-app-template/` (Claude Code tự nạp);
 bản `.zip` của cùng thư mục được tải lên Claude app. Hướng dẫn cho người: `docs/HUONG_DAN_CLAUDE.md`.
 
-**Skill này được tóm tắt từ commit: `b1570110c6d1624d6f9dd2dcad5b58734a1ebe60` (2026-12-25).**
+**Skill này được tóm tắt từ commit: `68019b945989e68f6d008adb6235392e65e5b1bf` (2026-12-26).**
 Dòng trên là mốc để biết mẫu đã thay đổi gì kể từ lần tóm tắt (xem mục "Cập nhật skill").
 
 Đường dẫn script: `${CLAUDE_SKILL_DIR}/scripts/...` (trong Claude Code, biến trỏ tới thư mục chứa SKILL.md;
@@ -27,7 +27,14 @@ trong Claude app, dùng thư mục `scripts/` nằm cạnh SKILL.md).
   `references/release.md` (đóng gói, phát hành, Updater/cập nhật tự động).
 - Tài liệu cho người trong repo (chỉ trỏ người dùng tới, không cần đọc): `docs/database/` (SQL tạo CSDL gốc),
   `docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md`, `docs/HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md`, `docs/HUONG_DAN_MAY_CHU_CAP_NHAT.md`, `docs/HUONG_DAN_CHATBOT.md`,
-  `docs/HUONG_DAN_CLAUDE.md`, `update_app/README.md`.
+  `docs/HUONG_DAN_KHOA_BI_MAT.md` (nhúng/cấp mật khẩu SQL, Gmail, API key), `docs/HUONG_DAN_GUI_EMAIL.md`,
+  `docs/HUONG_DAN_CO_SO_DU_LIEU.md` (sơ đồ CSDL, luồng đăng nhập), `docs/HUONG_DAN_THONG_BAO.md` (chuông, Notification Server),
+  `docs/HUONG_DAN_THEM_TRANG_DIEU_HUONG.md` (thêm trang, có ảnh + mã mẫu ở `docs/vi_du/`), `docs/BAO_CAO_RA_SOAT_LOI_VAN_HANH.md`
+  (lỗi đã sửa / chưa sửa / nghi vấn), `docs/HUONG_DAN_CLAUDE.md`, `update_app/README.md`.
+- **KHÔNG đọc `docs/giai_thich_ma_nguon/`** (giải thích từng dòng cho người, hàng chục nghìn dòng): mã nguồn mới là
+  nguồn đúng. Chỉ repo MẪU có thư mục này. Sau khi sửa mã của mẫu: `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py`
+  liệt kê khối nào lệch (`run_checks.py` cũng nhắc); sửa đúng các khối đó (khối mã khớp từng ký tự, chú thích `# ◄`),
+  lệch số dòng thì đặt `TU_SUA_SO_DONG = True` ở đầu tệp kiểm tra rồi chạy lại.
 
 ## Quy trình tạo app mới
 
@@ -43,7 +50,8 @@ trong Claude app, dùng thư mục `scripts/` nằm cạnh SKILL.md).
    Script đổi tên app trong `utils/constants.py`, tên CSDL mặc định, tên exe, `update_information.json`
    (xóa `public_key` của mẫu – app mới phải tự tạo khóa ký); `--source` là repo git thì clone (chỉ tệp đã
    commit, không chép khóa/.env/cấu hình nhúng); bỏ `.git` cũ, `__pycache__`,
-   README dài + ảnh minh họa của mẫu (giữ bằng `--keep-readme`); ghi `TEMPLATE_VERSION.txt` (commit mẫu);
+   README dài + ảnh minh họa + tài liệu chỉ đúng với mẫu (`docs/giai_thich_ma_nguon/`, báo cáo rà soát; liên kết tới
+   chúng trong `docs/*.md` được trỏ sang GitHub của mẫu) — giữ tất cả bằng `--keep-readme`; ghi `TEMPLATE_VERSION.txt` (commit mẫu);
    `git init`. Cần `git` và Python 3.9+. Không xóa module demo (`database_window`, `backup_page/`,
    `sql_server_*`): `db_config`, `db_setup_dialog` và tests có tham chiếu. Ẩn bằng `--hide-nav` là đủ.
 3. Viết chức năng theo quy ước dưới đây; nghiệp vụ cần bảng mới → mục "Nghiệp vụ & CSDL mới".
@@ -75,23 +83,34 @@ src/
 │  ├─ theme.py        table_font(), scaled() – co giãn theo DPI
 │  ├─ dpi.py          hide_grid_widget()/show_grid_widget()
 │  ├─ images.py       load_ctk_image(light, dark, size)
+│  ├─ top_bar.py      Thanh trên cùng (tên trang, tài khoản, chuông) do main.py tạo; notification_bell.py = chuông +
+│  │                  bảng thông báo; appearance.py = nhớ giao diện sáng/tối. Trang mới KHÔNG cần làm gì để có chúng.
+│  ├─ home_window.py  Trang chủ = quản lý tài khoản (tìm, lọc, xuất CSV, tạo/khóa/đổi quyền...) – trang mẫu đầy đủ nhất
 │  ├─ chat_window.py, chat_widgets.py (trang Trò chuyện), markdown_view.py (hiển thị Markdown, dùng lại được)
 │  └─ <trang>_window.py, <trang_lớn>_page/ (thư mục các frame con, ví dụ backup_page/)
 ├─ services/          database_service.py (MyDatabase), db_config.py, email_service.py,
 │                     auth_adapter.py, update_service.py, sql_server_session.py,
-│                     chatbot_client.py (gọi máy chủ Chatbot, địa chỉ CHATBOT_API_URL trong .env) ...
+│                     chatbot_client.py (gọi máy chủ Chatbot, địa chỉ CHATBOT_API_URL trong .env),
+│                     secret_store.py (get_secret: kho khóa bí mật 4 nguồn), secret_cli.py (--provision-secrets),
+│                     db_embedded_config.py / db_machine_config.py (cấu hình CSDL nhúng trong exe / của cả máy),
+│                     notification_service.py (NotificationCenter + nguồn Notification Server) ...
 ├─ schedule_work/     scheduler.py, tasks.py (TaskDefinition...), builtin_tasks.py (thêm tác vụ ở đây)
 ├─ utils/             constants.py (tên, quyền, ảnh, đường dẫn, màu), modal_loading, secret_box...
 └─ logger/logger.py   setup_logging() gọi 1 lần trong main.py
 tests/                unittest; CSDL giả lập (FakeDatabase) – không cần SQL Server
 assets/sql/migrations/ Script SQL của nghiệp vụ mới (NNN_<module>_<mô tả>.sql)
 docs/database/        SQL tạo CSDL GỐC của mẫu (bảng Users..., usp_User_*), chạy bằng SSMS, tham số DECLARE đầu tệp
-update_app/           Updater.exe (venv riêng .venv_update, pytest) + tools/publish.py, keygen.py; build_exe.py
-                      (đóng gói Updater.exe + <app>-Setup.exe), publish_settings.json + run_publish.py (nhấp đúp phát hành)
+tools/                Công cụ của máy lập trình, "sửa khối THÔNG SỐ ở đầu tệp rồi chạy": embed_db_config.py (nhúng cấu
+                      hình CSDL vào exe), embed_secrets.py (nhúng khóa bí mật), _runner.py (khung chạy dùng chung)
+update_app/           Updater.exe (venv riêng .venv_update, pytest). Người dùng chạy 4 tệp "sửa THÔNG SỐ rồi chạy":
+                      run_keygen.py (tạo khóa ký), build_exe.py (Updater.exe + <app>-Setup.exe), run_publish.py (phát hành),
+                      run_audit.py (soi bản build); chúng gọi tools/keygen.py, publish.py, audit.py bằng .venv_update.
                       keys/ = khóa ký BÍ MẬT, không bao giờ commit
-update_server/        server.py: máy chủ HTTP nhỏ chỉ cho tải bản phát hành (chỉ dùng thư viện chuẩn, chép riêng được)
-data/                 Giá trị MẶC ĐỊNH đi kèm phần mềm (chỉ đọc, được đóng gói vào exe)
-assets/images/...     Ảnh; icon navigation có 2 bản *_light.png / *_dark.png
+update_server/        server.py: máy chủ HTTP nhỏ chỉ cho tải bản phát hành (thư viện chuẩn, chép riêng được);
+                      HOST/PORT/RELEASE_ROOT/LOG_DIR là hằng số ở đầu tệp, không có tham số dòng lệnh
+data/                 Giá trị MẶC ĐỊNH đi kèm phần mềm (chỉ đọc). Exe chỉ đóng gói data/update_information.json
+assets/images/...     Ảnh; icon navigation có 2 bản *_light.png (nét đen, cho nền sáng) / *_dark.png (nét trắng, cho nền tối)
+docs/images/, docs/vi_du/  Ảnh và mã ví dụ của tài liệu (docs/vi_du/them_trang/ được tests/test_gui_doc_examples.py chạy thử)
 ```
 
 ## Quy ước bắt buộc
@@ -137,6 +156,20 @@ assets/images/...     Ảnh; icon navigation có 2 bản *_light.png / *_dark.pn
   `utils.secure_session_store.atomic_write(Path, bytes)`. (`utils.app_config` là cấu hình riêng của trang backup, không dùng chung.)
   Giá trị bí mật trong tệp: mã hóa DPAPI bằng `utils.secret_box.protect_text/unprotect_text`.
 - Tên tệp cấu hình mới khai báo trong `FILE_PATH` ở `constants.py`.
+- **Khóa bí mật dùng chung** (mật khẩu hộp thư, tài khoản dịch vụ, API key... người dùng cuối không cần biết):
+  `from services.secret_store import get_secret` → `get_secret("TEN_KHOA")` (trả `""` nếu chưa cấp ở đâu; tên chỉ gồm
+  chữ IN HOA, số, gạch dưới). Thứ tự tìm: biến môi trường/`.env` → kho của người dùng (`%APPDATA%`, DPAPI) → kho của máy
+  (`%PROGRAMDATA%`, do `<exe> --provision-secrets <tệp>` ghi, chỉ dùng khi tệp do quản trị viên tạo ra) → nhúng trong exe
+  (`src/core/_embedded_secrets.py`, sinh bởi `tools/embed_secrets.py`, chỉ là làm rối → tài khoản quyền tối thiểu).
+  Thêm khóa mới: KHÔNG sửa `secret_store.py`; thêm tên vào `.env.example` và vào `SECRET_NAMES` (không bắt buộc thì cả
+  `OPTIONAL_NAMES`) của `tools/embed_secrets.py`, rồi gọi `get_secret()`. Mật khẩu CSDL đi đường riêng: `tools/embed_db_config.py`
+  hoặc `<exe> --provision-db`. Không commit `src/core/_embedded_db.py`, `_embedded_secrets.py`, `*_provision.json`.
+- **Công cụ chạy trên máy lập trình** (`tools/*.py`, `update_app/run_*.py`, `build_exe.py`, `update_server/server.py`):
+  thông số là hằng số IN HOA trong khối `THÔNG SỐ` ở đầu tệp, người dùng sửa rồi chạy tệp (nhấp đúp / nút Run).
+  **Không thêm tham số dòng lệnh cho công cụ mới**; mật khẩu thì hỏi lúc chạy (không ghi vào tệp). Khung có sẵn:
+  `tools/_runner.py` (`run(main, __file__)`: tự chạy lại bằng `.venv_source`, in tiếng Việt UTF-8, chờ Enter) và
+  `update_app/launcher.py` (`run`, `call_venv`). Chỉ lệnh chạy bằng exe trên máy người dùng mới dùng cờ
+  (`--provision-db`, `--provision-secrets`, `--update-self-test`...).
 
 **Tác vụ tự động**
 - Tác vụ để Admin bật/tắt ở trang "Lập lịch": thêm `TaskDefinition` vào `builtin_task_definitions()`
@@ -144,6 +177,15 @@ assets/images/...     Ảnh; icon navigation có 2 bản *_light.png / *_dark.pn
   chạy luồng nền, trả chuỗi kết quả, ném lỗi = thất bại. `key` cố định sau khi phát hành.
 - Việc cố định trong code: `self.context.scheduler.add_daily_job/add_weekly_job/add_monthly_job/add_interval_job`.
 - Giờ mặc định đặt trong `SCHEDULE` ở `constants.py`.
+
+**Thông báo (chuông trên thanh trên cùng)**
+- Trang/tác vụ muốn báo cho người dùng: `self.context.notifications.add("Tiêu đề", "Nội dung", severity="info")`
+  (`severity`: info/success/warning/error/critical; gọi được từ mọi luồng; trùng `notification_id` thì cập nhật). Không tự
+  vẽ chuông, không tạo `NotificationCenter` thứ hai. Thông báo chỉ nằm trong bộ nhớ (`NOTIFICATION_MAX_ITEMS`), xóa khi đăng xuất.
+- Nối Notification Server: đặt `NOTIFICATION_API_URL`, `NOTIFICATION_WS_URL`, `NOTIFICATION_USERNAME`, `NOTIFICATION_PASSWORD`
+  (`.env` hoặc kho khóa bí mật); để trống = chuông chỉ hiện thông báo nội bộ. Nguồn khác: viết lớp giống
+  `NotificationServerSource` rồi `center.replace_source(...)` – xem `docs/HUONG_DAN_THONG_BAO.md` mục 7.
+- Quyền chỉ nhận giá trị trong `LIST_PERMISSION`; trang chủ chặn Admin tự khóa/xóa/hạ quyền chính mình – giữ các chốt này.
 
 **Phong cách code**
 - Docstring và chú thích **tiếng Việt**; `logger = logging.getLogger(__name__)` ở mỗi tệp; type hint.
@@ -162,6 +204,8 @@ chạy bằng SSMS: tham số (tên CSDL, login, mật khẩu, giá trị thử)
 Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới, không cần hỏi, với điều kiện:
 - **Không tạo trùng, không ALTER/DROP** đối tượng có sẵn: `dbo.Users`, `UserProfiles`, `AuthSessions`,
   `UserOTP`, `UserExternalLogin`, `usp_User_*`, `usp_UpdateLastLoginAt`, `usp_BackupDatabase`, `usp_Chatbot_ResolveSession`.
+  Cũng không `TRUNCATE`, không tạo/xóa chỉ mục trên các bảng đó, không `sp_rename`, không sửa dữ liệu của chúng trong
+  migration. Cần thêm thông tin cho người dùng → bảng riêng của module có khóa ngoại tới `dbo.Users`.
 - Đặt tên theo module: bảng `dbo.<Module><Thực thể>`, procedure `dbo.usp_<Module>_<Hành động>`,
   ràng buộc `PK_/FK_/UQ_/DF_/CK_<Bảng>...`, applock `<Module>.Write`. Module không được là `User/Auth/App`.
 - Mã lỗi: mỗi module một khối 100 mã từ **52100**; dải 50000–52099 là của mẫu, 52000–52099 của Chatbot (chỉ tái dùng 51101/51102/51103).
@@ -177,8 +221,9 @@ Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới,
   Chỉ đóng gói `data/update_information.json`, không đóng gói cả thư mục `data/`.
 - `publish.py` chạy `<exe> --update-self-test` trước khi phát hành (kiểm tra ảnh trong `IMAGE` + mọi `frame_loader`);
   Updater chạy lại bước đó trên máy người dùng, lỗi thì trả bản cũ.
-- Phát hành: nhấp đúp `update_app\run_publish.py` (đọc `update_app\publish_settings.json`: `build_dir`, `release_root`,
-  `notes`; thiếu `--version` = tự tăng số cuối) hoặc gõ đủ `publish.py --version X --build-dir ..\output --release-root <nơi>`.
+- Phát hành: sửa khối `THÔNG SỐ` ở đầu `update_app\run_publish.py` (`VERSION` – để `""` = tự tăng số cuối, `BUILD_DIR`,
+  `RELEASE_ROOT`, `NOTES`, `FORCE_RESTART`, `CONFIRM`...) rồi chạy tệp. Tương tự: `run_keygen.py` (một lần), `build_exe.py`
+  (`TARGET = "all" | "updater" | "setup"`), `run_audit.py`. `publish_settings.json` và `server_settings.json` đã BỎ.
   Phiên bản luôn tăng; thu hồi bản lỗi = phát hành lại mã cũ với số cao hơn.
 - Cài máy mới: `publish.py` chép `<app_name>-Setup.exe` (đóng gói từ `updater/install.py`, đóng sẵn nơi tải + khóa công khai)
   ra nơi phát hành; người dùng nhấp đúp → cài vào `%LOCALAPPDATA%\Programs\<app_name>` (không admin).
@@ -188,7 +233,14 @@ Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới,
 - Một chức năng chỉ "xong" khi có: test service (không cần SQL Server), test giao diện cho trang mới,
   test tác vụ (nếu có), test tích hợp `*_integration.py` (nếu có procedure mới), và
   `python "${CLAUDE_SKILL_DIR}/scripts/run_checks.py"` ĐẠT (Windows: `full`; Claude app/Linux: `quick`).
-- `run_checks.py` cũng chạy `pytest update_app/tests` nếu có `update_app/.venv_update`.
+- `run_checks.py` cũng chạy `pytest update_app/tests` nếu có `update_app/.venv_update`; biên dịch và quét mật khẩu
+  cả `tools/`; ở repo mẫu còn NHẮC (không làm hỏng kết quả) khi `docs/giai_thich_ma_nguon` lệch mã nguồn.
+- Tên tệp quyết định cấp chạy: chứa `gui` (hoặc là `test_app_smoke`) = **full**, chứa `integration` = **db**, còn lại = **quick**.
+  Test tạo widget phải đặt tên `test_gui_*.py`. `--only` gõ sai tên module là LỖI (mã thoát 1), không bị bỏ qua.
+- `test_app_smoke` tự mở **mọi trang** khai báo trong `build_nav_items()` bằng từng quyền (ẩn/thêm trang không phải sửa
+  kịch bản). Trang mới gọi CSDL ngay khi mở → thêm phương thức giả tương ứng vào `FakeDatabase` của `tests/app_smoke_harness.py`.
+- Test đụng tới `get_secret`/email/thông báo phải cô lập kho khóa (máy lập trình có `.env`, có thể có tệp nhúng): xem
+  `references/testing.md` mục 3 (`StoreTestCase` trong `tests/test_secret_store.py`).
 - Test đụng tới `DatabaseSettings.load*` hoặc luồng cấu hình CSDL của `App` phải cô lập khỏi cấu hình nhúng
   (`src/core/_embedded_db.py`, bị .gitignore, có thể tồn tại trên máy lập trình) và cấu hình chung của máy
   (`%PROGRAMDATA%`): patch `db_embedded_config._embedded_module` → `None` và
@@ -206,8 +258,12 @@ Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới,
    tệp app đã tùy biến (`constants.py`, `navigation.py`, `database_service.py`, `main.py`, `builtin_tasks.py`)
    gộp ba chiều bằng `git merge-file -p <app> <mẫu cũ> <mẫu mới>` (đổi về LF trước, ghi lại đúng kiểu xuống dòng cũ), rồi
    sửa tay chỗ xung đột, giữ phần của app. Không đè tên app/CSDL, không đụng thư mục trang riêng của app.
-   Ngoài `src/` còn phải mang theo: `tests/`, `update_app/`, `update_server/`, `.env.example`, `docs/HUONG_DAN_*` (đổi tên
-   như `new_app.py`), thư viện mới trong `requirements.txt`, procedure đổi trong `docs/database/`.
+   Ngoài `src/` còn phải mang theo: `tests/`, `tools/`, `update_app/`, `update_server/`, `.env.example`, `docs/HUONG_DAN_*`
+   (đổi tên như `new_app.py`) kèm `docs/images/`, `docs/vi_du/`, ảnh mới trong `assets/images/`, thư viện mới trong
+   `requirements.txt`, procedure đổi trong `docs/database/` (nhắc người dùng chạy lại bằng SSMS, không tự chạy).
+   App tạo trước khi mẫu bỏ tệp cài đặt JSON: chép giá trị của `update_app/publish_settings.json` (`build_dir`, `release_root`,
+   `notes`) vào `BUILD_DIR`/`RELEASE_ROOT`/`NOTES` ở đầu `run_publish.py`, của `update_server/server_settings.json` vào
+   `HOST`/`PORT`/`RELEASE_ROOT` ở đầu `server.py`, rồi xóa hai tệp JSON đó. Giữ nguyên `update_app/keys/` của app.
    App có trang đang chạy việc dài (`confirm_close()`): hỏi các trang TRƯỚC `spawn_apply()` trong `restart_for_update()`.
 4. Chạy `run_checks.py`, rồi cập nhật `commit=` trong `TEMPLATE_VERSION.txt`. Tóm tắt cho người dùng.
 
