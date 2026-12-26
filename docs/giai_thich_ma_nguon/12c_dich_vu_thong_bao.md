@@ -2,11 +2,12 @@
 
 Tệp này đứng sau cái chuông ở thanh trên cùng. Nó giữ danh sách thông báo trong bộ nhớ để mọi trang cùng ghi, cùng đọc,
 và lấy thêm thông báo từ dự án "Notification Server" bằng một luồng nền. Hai phần tách rời nhau: chưa cấu hình máy chủ
-thì chuông vẫn dùng được cho thông báo nội bộ.
+thì chuông vẫn dùng được cho thông báo nội bộ. Kho chỉ giữ thông báo trong 30 ngày (`NOTIFICATION_KEEP_DAYS`). Việc ghi
+thông báo xuống CSDL để lần mở sau còn thấy nằm ở tệp khác: [12f_luu_thong_bao.md](12f_luu_thong_bao.md).
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/services/notification_service.py`](../../src/services/notification_service.py) | 897 | Kho thông báo `NotificationCenter`; cấu hình, lớp gọi API và luồng nền lấy thông báo từ Notification Server |
+| [`src/services/notification_service.py`](../../src/services/notification_service.py) | 971 | Kho thông báo `NotificationCenter`; cấu hình, lớp gọi API và luồng nền lấy thông báo từ Notification Server |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-26. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
@@ -20,27 +21,29 @@ Cách cấu hình và sử dụng (không đi vào mã): [`docs/HUONG_DAN_THONG_
 **Vai trò.** `src/main.py` tạo một `NotificationCenter` duy nhất lúc khởi động, đưa cho chuông (`TopBar` →
 `src/gui/notification_bell.py`) và cho các trang qua `self.context.notifications` (`src/core/context.py`). Sau mỗi lần
 đăng nhập, `_start_notifications()` trong `src/main.py` tạo một `NotificationServerSource` mới; khi đăng xuất hoặc thoát,
-`_stop_notifications()` dừng nó. Tệp dựa vào `get_secret()` (`src/services/secret_store.py`) để đọc cấu hình, vào
+`_stop_notifications()` dừng nó. Cũng ở hai chỗ đó, `NotificationStore` (`src/services/notification_store.py`) được bật và
+tắt: nó nghe kho qua `subscribe()` và nạp thông báo đã lưu bằng `restore()`. Tệp dựa vào `get_secret()` (`src/services/secret_store.py`) để đọc cấu hình, vào
 `requests` để gọi API và vào `websockets` (nếu đã cài) để nhận tức thời. Tệp không đụng tới widget nào.
 
 **Bản đồ tệp**
 
 | Thành phần | Dòng | Nhiệm vụ |
 |---|---|---|
-| Docstring, import, hằng số | 1–66 | Tên nguồn, mức độ, sự kiện, trạng thái kết nối |
-| `Notification` | 69–84 | Một thông báo, không sửa được sau khi tạo |
-| `NotificationCenter` | 87–282 | Kho trong bộ nhớ, an toàn với nhiều luồng, phát sự kiện cho nơi đã đăng ký |
-| `NotificationServerSettings` | 289–331 | Đọc cấu hình `NOTIFICATION_*` |
-| `NotificationApiError`, `NotificationAuthError` | 334–343 | Lỗi khi gọi máy chủ |
-| `parse_time()`, `notification_from_feed()`, `notification_from_event()` | 346–393 | Đổi dữ liệu máy chủ thành `Notification` |
-| `NotificationServerClient` | 396–516 | Gọi REST: đăng nhập, lịch sử, đánh dấu đã đọc, xin vé WebSocket; ước lượng giờ máy chủ |
-| `default_ws_connect()`, `_RealtimeRejected` | 519–543 | Hàm mở WebSocket nếu có thư viện (có thể bỏ kiểm tra chứng chỉ); lỗi "bị từ chối hẳn" |
-| `NotificationServerSource` | 546–863 | Luồng nền: đồng bộ, nghe WebSocket hoặc hỏi định kỳ, thử lại khi lỗi |
-| — trong đó `_listen_guarded()` | 708–732 | Xử lý lỗi riêng của WebSocket khi API vẫn tốt |
-| — trong đó `_initial_cursor()` | 819–830 | Con trỏ sự kiện ban đầu theo giờ máy chủ |
-| `_main()` | 866–897 | Chạy thử từ dòng lệnh |
+| Docstring, import, hằng số | 1–71 | Tên nguồn, mức độ, sự kiện, trạng thái kết nối |
+| `Notification` | 74–90 | Một thông báo, không sửa được sau khi tạo |
+| `NotificationCenter` | 93–352 | Kho trong bộ nhớ, an toàn với nhiều luồng, phát sự kiện cho nơi đã đăng ký; tự bỏ thông báo quá hạn giữ |
+| — trong đó `restore()` | 201–231 | Nạp lại thông báo đã lưu mà không dội bong bóng |
+| `NotificationServerSettings` | 359–401 | Đọc cấu hình `NOTIFICATION_*` |
+| `NotificationApiError`, `NotificationAuthError` | 404–413 | Lỗi khi gọi máy chủ |
+| `parse_time()`, `notification_from_feed()`, `notification_from_event()` | 416–463 | Đổi dữ liệu máy chủ thành `Notification` |
+| `NotificationServerClient` | 466–586 | Gọi REST: đăng nhập, lịch sử, đánh dấu đã đọc, xin vé WebSocket; ước lượng giờ máy chủ |
+| `default_ws_connect()`, `_RealtimeRejected` | 589–613 | Hàm mở WebSocket nếu có thư viện (có thể bỏ kiểm tra chứng chỉ); lỗi "bị từ chối hẳn" |
+| `NotificationServerSource` | 616–937 | Luồng nền: đồng bộ, nghe WebSocket hoặc hỏi định kỳ, thử lại khi lỗi |
+| — trong đó `_listen_guarded()` | 778–802 | Xử lý lỗi riêng của WebSocket khi API vẫn tốt |
+| — trong đó `_initial_cursor()` | 893–904 | Con trỏ sự kiện ban đầu theo giờ máy chủ |
+| `_main()` | 940–971 | Chạy thử từ dòng lệnh |
 
-### Dòng 1–27 — Docstring đầu tệp
+### Dòng 1–31 — Docstring đầu tệp
 
 ```python
 """    # ◄ chuỗi mô tả tệp; dòng 12–16 liệt kê đúng các địa chỉ API mà mã bên dưới gọi
@@ -50,6 +53,10 @@ Thông báo trong phần mềm. Gồm hai phần tách rời nhau:
    (gui/notification_bell.py) chỉ đọc kho này. Trang nào cũng tự báo được cho người dùng:
 
        self.context.notifications.add("Xuất báo cáo xong", "Tệp nằm ở D:\\BaoCao", severity="success")
+
+   Kho chỉ giữ thông báo trong NOTIFICATION_KEEP_DAYS ngày. Việc LƯU thông báo vào CSDL (bảng
+   dbo.UserNotifications) để thoát phần mềm không mất do services/notification_store.py lo: nó nghe kho
+   này, ghi lại ở luồng nền và nạp lại lúc đăng nhập. Kho không biết gì về CSDL.
 
 2. NotificationServerSource - NGUỒN lấy thông báo từ dự án "Notification Server" rồi đổ vào kho.
    Nguồn chạy ở một luồng nền riêng, theo đúng giao thức của máy chủ đó:
@@ -75,7 +82,7 @@ gọi center.add(...) hoặc center.replace_source(...) - không phải sửa gi
 Docstring nêu sẵn điểm mở rộng: muốn có nguồn khác thì viết lớp có `start()`/`stop()` rồi ghi vào kho, giao diện không
 phải đổi vì chuông chỉ biết tới kho.
 
-### Dòng 28–46 — Import và bộ ghi nhật ký
+### Dòng 32–51 — Import và bộ ghi nhật ký
 
 ```python
 from __future__ import annotations    # ◄ giữ chú thích kiểu ở dạng chuỗi, không tính lúc nạp tệp
@@ -87,24 +94,25 @@ import random    # ◄ thêm độ trễ ngẫu nhiên khi thử lại, để nh
 import ssl    # ◄ chỉ dùng khi phải tắt kiểm tra chứng chỉ của kết nối `wss://`
 import threading    # ◄ luồng nền, khóa và cờ báo hiệu
 import time    # ◄ `time()` cho giờ thật (con trỏ sự kiện, giờ máy chủ), `monotonic()` đo khoảng thời gian
+import uuid    # ◄ sinh mã ngẫu nhiên cho thông báo không được đặt mã
 # ◄ `dataclass` tự sinh hàm khởi tạo cho lớp dữ liệu; `replace` tạo bản sao có sửa vài trường
 from dataclasses import dataclass, replace
-from datetime import datetime    # ◄ giờ tạo của thông báo
+from datetime import datetime, timedelta    # ◄ giờ tạo của thông báo; `timedelta` biểu diễn hạn giữ 30 ngày
 from email.utils import parsedate_to_datetime    # ◄ đọc giờ trong tiêu đề HTTP `Date`, dạng "Sat, 26 Dec 2026 01:00:00 GMT"
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple    # ◄ các kiểu dùng trong chú thích
 from urllib.parse import urlencode    # ◄ ghép tham số vào URL WebSocket, tự mã hóa ký tự đặc biệt
 
 from services.secret_store import get_secret    # ◄ đọc giá trị cấu hình từ .env hoặc các kho khóa bí mật
-# ◄ giới hạn 200 thông báo và chu kỳ hỏi 30 giây, khai báo ở `src/utils/constants.py`
-from utils.constants import NOTIFICATION_MAX_ITEMS, NOTIFICATION_POLL_SECONDS
+# ◄ ba giá trị mặc định: hạn giữ (ngày), sức chứa của kho, chu kỳ hỏi máy chủ
+from utils.constants import NOTIFICATION_KEEP_DAYS, NOTIFICATION_MAX_ITEMS, NOTIFICATION_POLL_SECONDS
 
 logger = logging.getLogger(__name__)    # ◄ bộ ghi nhật ký mang tên `services.notification_service`
 ```
 
-`requests` và `websockets` không có ở đây: chúng chỉ được nạp khi thật sự cần (dòng 403 và 526), nên máy không dùng máy
+`requests` và `websockets` không có ở đây: chúng chỉ được nạp khi thật sự cần (dòng 473 và 596), nên máy không dùng máy
 chủ thông báo không phải trả thời gian nạp.
 
-### Dòng 48–66 — Hằng số: nguồn, mức độ, sự kiện, trạng thái
+### Dòng 53–71 — Hằng số: nguồn, mức độ, sự kiện, trạng thái
 
 ```python
 SOURCE_LOCAL = "local"      # Thông báo do chính phần mềm tạo ra    # ◄ nhãn nguồn mặc định khi một trang gọi `add()`
@@ -132,15 +140,15 @@ STATUS_ERROR = "error"    # ◄ có lỗi, chi tiết nằm ở phần tử th�
 Listener = Callable[[str, Optional["Notification"]], None]
 ```
 
-Ở dòng 66, `"Notification"` để trong dấu nháy vì lớp này tới dòng 70 mới được định nghĩa.
+Ở dòng 71, `"Notification"` để trong dấu nháy vì lớp này tới dòng 75 mới được định nghĩa.
 
-### Dòng 69–84 — `Notification`: một thông báo
+### Dòng 74–90 — `Notification`: một thông báo
 
 ```python
 @dataclass(frozen=True)    # ◄ `frozen=True`: tạo xong không sửa được, nên nhiều luồng cùng đọc mà không cần khóa
 class Notification:    # ◄ đơn vị dữ liệu duy nhất đi từ nguồn, qua kho, tới chuông
     """Một thông báo. Bất biến: muốn đổi (ví dụ đánh dấu đã đọc) thì kho tạo bản sao mới."""
-    notification_id: str    # ◄ mã của máy chủ, hoặc "local-<số>" do kho tự đặt
+    notification_id: str    # ◄ mã của máy chủ, mã cố định do nơi tạo đặt, hoặc "local-<32 ký tự hex>" do kho tự đặt
     title: str    # ◄ dòng chữ đậm trong bảng thông báo
     body: str = ""    # ◄ nội dung chi tiết, có thể trống
     severity: str = "info"                  # info | success | warning | error | critical    # ◄ mức độ, một trong `SEVERITIES`
@@ -150,6 +158,8 @@ class Notification:    # ◄ đơn vị dữ liệu duy nhất đi từ nguồn,
     created_at: Optional[datetime] = None   # Giờ địa phương của máy này
     read: bool = False    # ◄ False = còn tính vào số trên huy hiệu của chuông
     source: str = SOURCE_LOCAL    # ◄ cho biết thông báo do ai tạo
+    # ◄ kho không dùng cờ này; `NotificationStore` đọc nó để quyết định có ghi hay không
+    persist: bool = True                    # False = chỉ nằm trong bộ nhớ, không ghi vào bảng dbo.UserNotifications
 
     @property    # ◄ `@property`: gọi như thuộc tính, `item.key`, không cần dấu ngoặc
     def key(self) -> Tuple[str, str]:    # ◄ trả về cặp (nguồn, mã)
@@ -157,23 +167,25 @@ class Notification:    # ◄ đơn vị dữ liệu duy nhất đi từ nguồn,
         return self.source, self.notification_id    # ◄ cặp này là khóa của từ điển trong kho
 ```
 
-### Dòng 87–106 — `NotificationCenter`: khởi tạo kho
+### Dòng 93–113 — `NotificationCenter`: khởi tạo kho
 
 ```python
-class NotificationCenter:    # ◄ chỉ nằm trong bộ nhớ: tắt phần mềm là mất
+class NotificationCenter:    # ◄ chỉ nằm trong bộ nhớ; ghi xuống CSDL là việc của `NotificationStore`
     """
     Kho thông báo dùng chung. An toàn với nhiều luồng: nguồn máy chủ ghi từ luồng nền, giao diện đọc ở
     luồng giao diện. Hàm đã subscribe() được gọi NGAY TRÊN LUỒNG vừa thay đổi kho, nên phía giao diện phải
     tự chuyển về luồng giao diện (xem NotificationBell).
     """
 
-    def __init__(self, max_items: int = NOTIFICATION_MAX_ITEMS) -> None:    # ◄ mặc định giữ tối đa 200 thông báo
+    # ◄ mặc định giữ tối đa 200 thông báo, mỗi thông báo tối đa 30 ngày
+    def __init__(self, max_items: int = NOTIFICATION_MAX_ITEMS, keep_days: float = NOTIFICATION_KEEP_DAYS) -> None:
         self._max_items = max(10, int(max_items))    # ◄ tối thiểu 10, phòng khi truyền số quá nhỏ
+        self._keep = timedelta(days=max(1.0, float(keep_days)))    # Thông báo cũ hơn thế này thì bỏ    # ◄ tối thiểu 1 ngày
         self._lock = threading.RLock()    # ◄ khóa vào lại được: cùng một luồng giữ khóa rồi vẫn khóa tiếp được, không tự treo
         self._items: Dict[Tuple[str, str], Notification] = {}    # ◄ các thông báo, tra theo (nguồn, mã)
         # ◄ số thứ tự lúc thêm vào
         self._order: Dict[Tuple[str, str], int] = {}        # Thứ tự thêm vào, dùng khi hai thông báo cùng giờ
-        self._sequence = 0    # ◄ bộ đếm tăng dần, dùng cho thứ tự và cho mã "local-<số>"
+        self._sequence = 0    # ◄ bộ đếm tăng dần, chỉ dùng để xếp thứ tự (mã thông báo không còn lấy từ đây)
         self._listeners: List[Listener] = []    # ◄ các hàm cần gọi khi kho thay đổi
         # ◄ để phân biệt lần đồng bộ đầu với các lần sau
         self._synced_sources: set = set()                   # Nguồn đã đồng bộ ít nhất một lần
@@ -188,7 +200,7 @@ class NotificationCenter:    # ◄ chỉ nằm trong bộ nhớ: tắt phần m�
 **An toàn luồng.** Luồng nền ghi, luồng giao diện đọc, nên mọi chỗ chạm vào các trường trên đều nằm trong
 `with self._lock`: khóa được lấy khi vào khối và luôn được trả khi ra, kể cả khi có lỗi.
 
-### Dòng 108–128 — `subscribe()` và `_emit()`: đăng ký và phát sự kiện
+### Dòng 115–135 — `subscribe()` và `_emit()`: đăng ký và phát sự kiện
 
 ```python
     # ------------------------------------------------------------ đăng ký lắng nghe
@@ -217,25 +229,37 @@ class NotificationCenter:    # ◄ chỉ nằm trong bộ nhớ: tắt phần m�
 Hàm lắng nghe được gọi sau khi đã trả khóa, nên hàm chậm không chặn luồng khác đọc kho. Đổi lại, nơi nghe không được chạm
 thẳng vào widget: `NotificationBell._on_center_event()` chỉ xếp việc vào hàng đợi của luồng giao diện.
 
-### Dòng 130–150 — Đọc kho: `items()`, `unread_count`, `status`
+### Dòng 137–168 — Đọc kho: `items()`, `unread_count`, `status`
 
 ```python
     # ------------------------------------------------------------ đọc
     def items(self) -> List[Notification]:    # ◄ bảng thông báo gọi hàm này mỗi lần vẽ lại
-        """Mọi thông báo, mới nhất đứng trước."""
+        """Mọi thông báo còn trong hạn giữ, mới nhất đứng trước."""
         with self._lock:    # ◄ không để luồng khác sửa từ điển giữa lúc sắp xếp
-            # ◄ trả danh sách mới, nơi gọi sửa thoải mái mà không ảnh hưởng kho
-            return sorted(self._items.values(), key=self._sort_key, reverse=True)
+            cutoff = self._cutoff()    # ◄ mốc hạn giữ tính tại lúc gọi
+            # ◄ lọc lúc ĐỌC: phần mềm mở nhiều ngày thì thông báo vừa quá hạn cũng không hiện ra nữa
+            return sorted((item for item in self._items.values() if not self._expired(item, cutoff)),
+                          key=self._sort_key, reverse=True)    # ◄ `reverse=True`: mới nhất đứng đầu
 
     def _sort_key(self, item: Notification):    # ◄ tiêu chí sắp xếp dùng chung cho `items()` và `_trim()`
         # ◄ theo giờ tạo trước, trùng giờ thì theo thứ tự thêm; thiếu giờ thì coi là cũ nhất
         return (item.created_at or datetime.min, self._order.get(item.key, 0))
 
+    def _cutoff(self) -> datetime:    # ◄ dùng chung cho đọc, đếm và `_trim()`
+        """Mốc thời gian: thông báo tạo trước mốc này đã quá hạn giữ."""
+        return datetime.now() - self._keep    # ◄ giờ địa phương, cùng kiểu với `created_at`
+
+    @staticmethod    # ◄ không cần `self`: chỉ so hai giá trị được truyền vào
+    def _expired(item: Notification, cutoff: datetime) -> bool:    # ◄ True = đã quá hạn giữ
+        return item.created_at is not None and item.created_at < cutoff    # ◄ thiếu giờ tạo thì không coi là quá hạn
+
     @property    # ◄ đọc như thuộc tính: `center.unread_count`
     def unread_count(self) -> int:    # ◄ con số trên huy hiệu của chuông
         """Số thông báo chưa đọc (gồm cả phần máy chủ báo còn nhưng chưa tải về)."""
         with self._lock:    # ◄ hai phép đếm phải cùng nhìn một trạng thái của kho
-            loaded = sum(1 for item in self._items.values() if not item.read)    # ◄ đếm các thông báo chưa đọc đang có trong kho
+            cutoff = self._cutoff()    # ◄ cùng mốc với `items()`, để huy hiệu khớp với danh sách
+            # ◄ đếm các thông báo chưa đọc, còn trong hạn giữ, đang có trong kho
+            loaded = sum(1 for item in self._items.values() if not item.read and not self._expired(item, cutoff))
             return loaded + sum(self._extra_unread.values())    # ◄ cộng phần máy chủ báo còn nhưng chưa tải
 
     @property    # ◄ đọc như thuộc tính: `center.status`
@@ -245,7 +269,7 @@ thẳng vào widget: `NotificationBell._on_center_event()` chỉ xếp việc v�
             return self._status    # ◄ cặp này không sửa được nên trả thẳng ra ngoài
 ```
 
-### Dòng 152–175 — `add()`: thêm một thông báo
+### Dòng 170–199 — `add()`: thêm một thông báo
 
 ```python
     # ------------------------------------------------------------ ghi
@@ -253,21 +277,26 @@ thẳng vào widget: `NotificationBell._on_center_event()` chỉ xếp việc v�
     def add(self, title: str, body: str = "", *, severity: str = "info", kind: str = "",
             # ◄ thông báo nội bộ thường bỏ trống mã và giờ
             notification_id: Optional[str] = None, created_at: Optional[datetime] = None,
-            read: bool = False, source: str = SOURCE_LOCAL) -> Notification:    # ◄ trả về thông báo đã lưu
+            # ◄ `persist=False`: thông báo không được ghi vào CSDL; trả về thông báo đã lưu
+            read: bool = False, source: str = SOURCE_LOCAL, persist: bool = True) -> Notification:
         """
         Thêm một thông báo (gọi được từ mọi luồng). Trùng (source, notification_id) với thông báo đã có
         thì cập nhật nội dung và giữ nguyên trạng thái đã đọc.
+        - persist=False: thông báo chỉ nằm trong bộ nhớ (không ghi vào CSDL). Dùng cho tin chỉ có nghĩa
+          trong lần chạy này của máy này.
         """
         with self._lock:    # ◄ từ kiểm tra trùng tới lúc lưu phải là một việc liền mạch
             self._sequence += 1    # ◄ mỗi lần thêm tăng một, kể cả khi trùng mã
-            identifier = str(notification_id) if notification_id else f"local-{self._sequence}"    # ◄ không có mã thì tự đặt mã duy nhất
+            # Mã tự sinh phải khác nhau giữa các lần mở phần mềm: thông báo cũ được nạp lại từ CSDL, mã
+            # đếm từ 1 sẽ trùng với mã của lần chạy trước và bị coi là "cập nhật thông báo cũ"
+            # ◄ `uuid4().hex`: 32 ký tự hex ngẫu nhiên, coi như không bao giờ trùng
+            identifier = str(notification_id) if notification_id else f"local-{uuid.uuid4().hex}"
             item = Notification(    # ◄ chuẩn hóa mọi giá trị trước khi lưu
                 # ◄ tiêu đề trống được thay bằng câu mặc định
                 notification_id=identifier, title=str(title or "(không có tiêu đề)"), body=str(body or ""),
                 # ◄ mức độ lạ đổi thành "info" để giao diện luôn có màu tương ứng
                 severity=severity if severity in SEVERITIES else "info", kind=str(kind or ""),
-                # ◄ không truyền giờ thì lấy giờ hiện tại của máy
-                created_at=created_at or datetime.now(), read=bool(read), source=source)
+                created_at=created_at or datetime.now(), read=bool(read), source=source, persist=bool(persist))
             previous = self._items.get(item.key)    # ◄ thông báo cũ cùng nguồn, cùng mã (nếu có)
             if previous is not None:    # ◄ trùng: máy chủ gửi lại hoặc gửi bản sửa nội dung
                 item = replace(item, read=previous.read or item.read)    # ◄ đã đọc rồi thì không quay về chưa đọc
@@ -275,29 +304,95 @@ thẳng vào widget: `NotificationBell._on_center_event()` chỉ xếp việc v�
                 self._order[item.key] = self._sequence    # ◄ chỉ ghi thứ tự ở lần đầu, bản cập nhật giữ chỗ cũ
             self._items[item.key] = item    # ◄ thêm mới hoặc ghi đè
             self._trim()    # ◄ vượt giới hạn thì bỏ cái cũ nhất
-        # ◄ mới thì phát "added" kèm thông báo; cập nhật thì chỉ yêu cầu vẽ lại, không báo "mới" lần nữa
-        self._emit(EVENT_ADDED if previous is None else EVENT_RESET, item if previous is None else None)
+            kept = item.key in self._items     # False: thông báo đã quá hạn giữ nên bị bỏ ngay    # ◄ chỉ xảy ra khi nơi gọi truyền `created_at` quá cũ
+        if kept or previous is not None:    # ◄ thông báo mới mà bị bỏ ngay thì không báo gì
+            # ◄ mới: `EVENT_ADDED` kèm thông báo; cập nhật bản cũ: `EVENT_RESET` để vẽ lại
+            self._emit(EVENT_ADDED if previous is None else EVENT_RESET, item if previous is None else None)
         return item    # ◄ nơi gọi có thể giữ mã để đánh dấu đã đọc sau này
 ```
 
-Ví dụ: `self.context.notifications.add("Xuất báo cáo xong", severity="success")` tạo thông báo `("local", "local-1")`,
-chuông tăng một đơn vị.
+Ví dụ: `self.context.notifications.add("Xuất báo cáo xong", severity="success")` tạo thông báo có khóa
+`("local", "local-3f2a…")`, chuông tăng một đơn vị.
 
-### Dòng 177–217 — `replace_source()`: thay toàn bộ thông báo của một nguồn
+**Vì sao mã tự sinh là chuỗi ngẫu nhiên.** Trước đây mã là `local-1`, `local-2`… đếm lại từ 1 mỗi lần mở phần mềm. Khi
+thông báo được lưu vào CSDL và nạp lại, thông báo đầu tiên của lần chạy mới sẽ mang đúng mã của một thông báo cũ và bị
+coi là bản cập nhật của nó. Mã ngẫu nhiên tránh được việc đó. Nơi nào muốn một thông báo chỉ xuất hiện một lần (ví dụ
+"đã cập nhật lên phiên bản 1.2.0") thì tự truyền `notification_id` cố định; xem `src/services/app_notices.py`.
+
+**`kept`.** Thông báo có `created_at` cũ hơn hạn giữ bị `_trim()` bỏ ngay trong lần gọi này. Khi đó `add()` vẫn trả về
+`item`, nhưng kho không chứa nó và không sự kiện nào được phát.
+
+### Dòng 201–231 — `restore()`: nạp lại thông báo đã lưu
+
+```python
+    def restore(self, notifications: Iterable[Notification]) -> int:    # ◄ chỉ `NotificationStore` gọi, ở luồng nền của nó
+        """
+        Nạp lại thông báo đã lưu từ lần trước (services/notification_store.py đọc từ CSDL lúc đăng nhập).
+        Khác add(): không báo "có thông báo mới" cho từng dòng (không dội bong bóng), chỉ yêu cầu vẽ lại
+        một lần. Thông báo đã có sẵn trong kho thì giữ nội dung đang hiển thị, chỉ gộp trạng thái đã đọc.
+        Trả về số thông báo được thêm hoặc đổi trạng thái.
+        """
+        changed = 0    # ◄ số thông báo thật sự thêm vào hoặc đổi trạng thái
+        with self._lock:    # ◄ cả lượt nạp là một việc liền mạch: giao diện không thấy kho nạp dở
+            cutoff = self._cutoff()    # ◄ mốc hạn giữ, tính một lần cho cả lượt
+            # Cũ trước, mới sau: hai thông báo cùng giờ vẫn giữ đúng thứ tự đã lưu
+            for item in sorted(notifications, key=lambda value: value.created_at or datetime.min):
+                if self._expired(item, cutoff):    # ◄ dòng quá hạn mà CSDL chưa kịp xóa
+                    continue    # ◄ không đưa vào kho
+                current = self._items.get(item.key)    # ◄ thông báo cùng (nguồn, mã) đang có trong kho
+                if current is None:    # ◄ chưa có: trường hợp thường gặp lúc vừa đăng nhập
+                    self._sequence += 1    # ◄ cấp số thứ tự như `add()`
+                    self._order[item.key] = self._sequence
+                    self._items[item.key] = item    # ◄ lưu nguyên dòng đọc từ CSDL, kể cả trạng thái đã đọc
+                elif item.read and not current.read:    # ◄ đã có, và CSDL biết là đã đọc (đọc ở máy khác)
+                    self._items[item.key] = replace(current, read=True)    # ◄ giữ tiêu đề, nội dung đang hiển thị; chỉ bật cờ đã đọc
+                else:    # ◄ đã có và không có gì mới hơn
+                    continue    # ◄ bỏ qua, không tính vào `changed`
+                if item.read and item.source != SOURCE_LOCAL:    # ◄ chỉ thông báo của nguồn ngoài mới cần dấu này
+                    # Người dùng đã đọc ở lần trước: lượt đồng bộ với nguồn không được bật lại thành chưa đọc
+                    self._locally_read.add(item.key)    # ◄ cùng tập mà `mark_read()` dùng
+                changed += 1    # ◄ tới đây là có thêm hoặc có đổi
+            self._trim()    # ◄ kho vừa nhận thêm nhiều dòng: giữ đúng giới hạn `max_items`
+        if changed:    # ◄ không đổi gì thì không bắt chuông vẽ lại
+            self._emit(EVENT_RESET)    # ◄ một sự kiện cho cả lượt, phát sau khi trả khóa; KHÔNG có `EVENT_ADDED` nên không có bong bóng
+        return changed    # ◄ `NotificationStore` chỉ dùng con số này để ghi nhật ký
+```
+
+**Khác `add()` ở ba điểm.**
+
+| | `add()` | `restore()` |
+|---|---|---|
+| Sự kiện | Một `EVENT_ADDED` cho mỗi thông báo mới, nên có bong bóng khi cửa sổ đang ẩn | Một `EVENT_RESET` cho cả lượt, không có bong bóng |
+| Thông báo đã có trong kho | Ghi đè nội dung | Giữ nội dung đang hiển thị, chỉ gộp trạng thái đã đọc |
+| Trạng thái đã đọc | Luôn là chưa đọc nếu nơi gọi không nói khác | Lấy theo dòng đã lưu |
+
+**Vì sao sắp xếp trước khi nạp.** Hai thông báo cùng giờ tạo được phân thứ tự bằng `_order`, tức thứ tự đưa vào kho. Nạp
+từ cũ tới mới thì thứ tự đó trùng với thứ tự lúc lưu.
+
+**Vì sao ghi vào `_locally_read`.** Thông báo của Notification Server được lưu kèm trạng thái đã đọc. Lượt đồng bộ đầu
+tiên sau khi đăng nhập có thể vẫn trả "chưa đọc" (máy chủ chưa nhận được thao tác của lần trước). Dấu này giữ thông báo
+ở trạng thái đã đọc cho tới khi máy chủ xác nhận, giống trường hợp người dùng vừa bấm "đã đọc".
+
+### Dòng 233–282 — `replace_source()`: thay toàn bộ thông báo của một nguồn
 
 ```python
     def replace_source(self, source: str, notifications: Iterable[Notification],    # ◄ nhận danh sách đầy đủ, không phải phần thêm
-                       unread_total: Optional[int] = None) -> List[Notification]:    # ◄ `unread_total` là tổng chưa đọc theo máy chủ
+                       # ◄ `unread_total` là tổng chưa đọc theo máy chủ; `keep_missing` phải ghi rõ tên khi gọi
+                       unread_total: Optional[int] = None, *, keep_missing: bool = False) -> List[Notification]:
         """
         Thay toàn bộ thông báo của MỘT nguồn bằng danh sách mới (sau khi tải lại từ máy chủ); thông báo
         của nguồn khác giữ nguyên. Trả về các thông báo CHƯA ĐỌC vừa xuất hiện so với lần đồng bộ trước
         (lần đồng bộ đầu tiên không tính, để mở phần mềm không bị dội một loạt bong bóng).
+        - keep_missing=True: thông báo đang có mà danh sách mới không còn nhắc tới (đã ra khỏi lượt tải,
+          đã hết hạn trên máy chủ) vẫn được GIỮ làm lịch sử cho tới khi quá hạn giữ của kho.
         """
         fresh: List[Notification] = []    # ◄ các thông báo đáng báo "mới"
         with self._lock:    # ◄ xóa cũ và thêm mới trong một lần giữ khóa: giao diện không bao giờ thấy kho trống giữa chừng
             first_sync = source not in self._synced_sources    # ◄ nguồn này chưa đồng bộ lần nào trong phiên
             self._synced_sources.add(source)    # ◄ từ lần sau không còn là lần đầu
-            old_keys = {key for key in self._items if key[0] == source}    # ◄ khóa của các thông báo cũ thuộc nguồn này
+            # ◄ giữ lại cả thông báo cũ (không chỉ khóa) để có thể đưa trở lại khi `keep_missing=True`
+            previous_items = {key: item for key, item in self._items.items() if key[0] == source}
+            old_keys = set(previous_items)    # ◄ khóa của các thông báo cũ thuộc nguồn này
             for key in old_keys:    # ◄ chỉ bỏ phần của nguồn này
                 del self._items[key]    # ◄ thông báo nội bộ không bị đụng tới
             # ◄ đếm theo lời máy chủ, không theo trạng thái đã chỉnh tại chỗ
@@ -320,6 +415,12 @@ chuông tăng một đơn vị.
                 # ◄ ba điều kiện: không phải lần đầu, trước đó chưa có, còn chưa đọc
                 if not first_sync and item.key not in old_keys and not item.read:
                     fresh.append(item)    # ◄ ghi lại để báo sau
+            if keep_missing:    # ◄ nguồn chỉ trả về một phần lịch sử (ví dụ 50 thông báo gần nhất)
+                for key in old_keys - self._items.keys():    # ◄ thông báo cũ mà danh sách mới không nhắc tới
+                    self._items[key] = previous_items[key]    # ◄ đưa trở lại nguyên vẹn, kể cả trạng thái đã đọc
+                    if not previous_items[key].read:    # ◄ thông báo giữ lại còn chưa đọc
+                        # Coi như máy chủ vẫn đang tính thông báo này là chưa đọc, để không đếm hai lần
+                        source_unread += 1    # ◄ để phép trừ ở dưới không tính nó thêm một lần vào phần "chưa tải về"
             # Thông báo đã rời khỏi lịch sử của nguồn: bỏ luôn thứ tự và dấu "đã đọc tại chỗ" của nó
             # ◄ tạo danh sách khóa cần bỏ trước, rồi mới xóa khỏi từ điển
             for key in [key for key in self._order if key[0] == source and key not in self._items]:
@@ -336,6 +437,11 @@ chuông tăng một đơn vị.
         return fresh    # ◄ trả đủ danh sách, không cắt còn 3
 ```
 
+**`keep_missing`.** Mặc định (`False`) hàm làm đúng tên gọi: danh sách mới thay hẳn danh sách cũ. Notification Server chỉ
+trả về một số thông báo gần nhất và tự xóa thông báo hết hạn, nên thay hẳn thì người dùng mất lịch sử. `_sync()` vì vậy
+gọi với `keep_missing=True`: thông báo đã thấy được giữ lại cho tới khi quá hạn giữ của kho (`_trim()` ở cuối hàm bỏ
+chúng). Nguồn tự viết mà muốn "bảng trong CSDL có gì thì chuông có đúng thế" thì cứ để mặc định.
+
 **Vì sao cần `_locally_read`.** Người dùng bấm "đã đọc" đúng lúc luồng nền đang tải lịch sử. Kết quả tải về được máy chủ
 lập trước khi biết việc đó nên còn ghi "chưa đọc"; lấy nguyên theo máy chủ thì thông báo bật lại thành chưa đọc ngay trước
 mắt người dùng. Kho vì thế nhớ các thông báo vừa đọc tại chỗ và giữ chúng là đã đọc cho tới khi máy chủ trả về "đã đọc".
@@ -345,7 +451,7 @@ Ví dụ máy chủ báo 3 chưa đọc và cả 3 đều nằm trong phần v�
 chỉnh thì ra 3 − 2 = 1 thông báo "chưa tải" không có thật, và huy hiệu vẫn hiện 3. Trừ theo máy chủ thì ra 0, huy hiệu
 hiện đúng 2.
 
-### Dòng 219–248 — `mark_read()` và `mark_all_read()`
+### Dòng 284–313 — `mark_read()` và `mark_all_read()`
 
 ```python
     def mark_read(self, notification_id: str, source: Optional[str] = None) -> bool:    # ◄ `source=None`: tìm ở mọi nguồn
@@ -382,7 +488,7 @@ hiện đúng 2.
         return changed    # ◄ không tính phần chưa tải về
 ```
 
-### Dòng 250–282 — `clear()`, `set_status()`, `_trim()`
+### Dòng 315–352 — `clear()`, `set_status()`, `_trim()`
 
 ```python
     # ◄ `src/main.py` gọi không tham số khi đăng xuất; `stop()` gọi với nguồn máy chủ
@@ -414,7 +520,13 @@ hiện đúng 2.
         self._emit(EVENT_STATUS)    # ◄ báo chuông cập nhật dòng trạng thái
 
     def _trim(self) -> None:    # ◄ chỉ gọi khi nơi gọi đang giữ khóa
-        """Giữ tối đa max_items thông báo: bỏ cái cũ nhất trước (đang giữ khóa)."""
+        """Bỏ thông báo quá hạn giữ, rồi giữ tối đa max_items thông báo: bỏ cái cũ nhất trước (đang giữ khóa)."""
+        cutoff = self._cutoff()    # ◄ bước 1: bỏ theo hạn giữ
+        # ◄ tạo danh sách trước rồi mới xóa, vì không được xóa khỏi từ điển đang duyệt
+        for item in [value for value in self._items.values() if self._expired(value, cutoff)]:
+            del self._items[item.key]    # ◄ bỏ khỏi kho
+            self._order.pop(item.key, None)    # ◄ bỏ số thứ tự
+            self._locally_read.discard(item.key)    # ◄ và dấu "đã đọc tại chỗ"
         overflow = len(self._items) - self._max_items    # ◄ số thông báo dư
         if overflow <= 0:    # ◄ chưa vượt giới hạn
             return    # ◄ trường hợp thường gặp nhất, không phải sắp xếp
@@ -424,9 +536,11 @@ hiện đúng 2.
             self._locally_read.discard(item.key)    # ◄ thông báo không còn trong kho thì không cần nhớ dấu "đã đọc tại chỗ"
 ```
 
-`_trim()` bỏ theo tuổi, không xét đã đọc hay chưa: thông báo chưa đọc nhưng quá cũ vẫn bị bỏ.
+`_trim()` làm hai bước: bỏ mọi thông báo quá hạn giữ, rồi nếu còn vượt `max_items` thì bỏ tiếp cái cũ nhất. Cả hai bước
+đều xét theo tuổi, không xét đã đọc hay chưa: thông báo chưa đọc nhưng quá cũ vẫn bị bỏ. Hàm chỉ chạy khi kho có thay
+đổi; giữa hai lần thay đổi, `items()` và `unread_count` tự lọc theo hạn giữ nên kết quả vẫn đúng.
 
-### Dòng 285–299 — `NotificationServerSettings`: các thông số kết nối
+### Dòng 355–369 — `NotificationServerSettings`: các thông số kết nối
 
 ```python
 # ---------------------------------------------------------------------------
@@ -448,7 +562,7 @@ class NotificationServerSettings:    # ◄ mọi trường có mặc định nê
     verify_tls: bool = True    # ◄ có kiểm tra chứng chỉ HTTPS hay không
 ```
 
-### Dòng 301–331 — `load()`, `problem()`, `enabled`: đọc và kiểm tra cấu hình
+### Dòng 371–401 — `load()`, `problem()`, `enabled`: đọc và kiểm tra cấu hình
 
 ```python
     @classmethod    # ◄ `@classmethod`: gọi trên lớp, `NotificationServerSettings.load()`, để tạo đối tượng
@@ -489,10 +603,10 @@ class NotificationServerSettings:    # ◄ mọi trường có mặc định nê
         return not self.problem()    # ◄ không có vấn đề gì nghĩa là dùng được
 ```
 
-Với lời gọi HTTP, `verify_tls` được dùng trực tiếp (dòng 440 và 472). Với WebSocket, nó đi qua
-`default_ws_connect()` (dòng 532). Vì vậy `NOTIFICATION_VERIFY_TLS=0` có tác dụng cho cả API lẫn kết nối `wss://`.
+Với lời gọi HTTP, `verify_tls` được dùng trực tiếp (dòng 510 và 542). Với WebSocket, nó đi qua
+`default_ws_connect()` (dòng 602). Vì vậy `NOTIFICATION_VERIFY_TLS=0` có tác dụng cho cả API lẫn kết nối `wss://`.
 
-### Dòng 334–343 — Hai lớp lỗi
+### Dòng 404–413 — Hai lớp lỗi
 
 ```python
 class NotificationApiError(Exception):    # ◄ lỗi chung khi làm việc với máy chủ thông báo
@@ -508,7 +622,7 @@ class NotificationAuthError(NotificationApiError):    # ◄ lớp con: chỗ nà
     """Sai tài khoản/mật khẩu của máy chủ thông báo: thử lại ngay cũng vô ích."""
 ```
 
-### Dòng 346–362 — `parse_time()`: đổi giờ của máy chủ sang giờ máy này
+### Dòng 416–432 — `parse_time()`: đổi giờ của máy chủ sang giờ máy này
 
 ```python
 def parse_time(value: Any) -> datetime:    # ◄ nhận chuỗi ISO, hoặc `datetime` có sẵn
@@ -538,7 +652,7 @@ so sánh giờ có nhãn với giờ không nhãn, mà thông báo nội bộ d�
 **Vì sao bắt lỗi của `astimezone()`.** Trên Windows hàm này ném `OSError` với ngày trước 1970, ví dụ khi máy chủ ghi
 `"0001-01-01T00:00:00Z"` cho một ô trống. Không bắt thì một dòng như vậy làm hỏng cả lượt tải lịch sử.
 
-### Dòng 365–393 — Đổi dữ liệu máy chủ thành `Notification`
+### Dòng 435–463 — Đổi dữ liệu máy chủ thành `Notification`
 
 ```python
 def notification_from_feed(row: Dict[str, Any]) -> Optional[Notification]:    # ◄ dùng cho từng dòng lịch sử
@@ -576,7 +690,7 @@ def notification_from_event(event: Dict[str, Any]) -> Optional[Notification]:
         source=SOURCE_SERVER)    # ◄ gắn nhãn nguồn máy chủ
 ```
 
-### Dòng 396–430 — `NotificationServerClient`: khởi tạo, giờ máy chủ, đóng
+### Dòng 466–500 — `NotificationServerClient`: khởi tạo, giờ máy chủ, đóng
 
 ```python
 class NotificationServerClient:    # ◄ luồng nền tạo đối tượng này và chỉ dùng trong luồng đó
@@ -621,7 +735,7 @@ class NotificationServerClient:    # ◄ luồng nền tạo đối tượng nà
             logger.debug("Không đóng được phiên HTTP của máy chủ thông báo", exc_info=True)    # ◄ ghi ở mức debug vì không cần ai xử lý
 ```
 
-### Dòng 432–461 — `login()`: đăng nhập lấy JWT
+### Dòng 502–531 — `login()`: đăng nhập lấy JWT
 
 ```python
     def login(self) -> None:    # ◄ JWT là chuỗi chứng nhận đã đăng nhập, gửi kèm mọi lời gọi sau
@@ -665,7 +779,7 @@ class NotificationServerClient:    # ◄ luồng nền tạo đối tượng nà
         self._token = str(access_token)    # ◄ giữ trong bộ nhớ, không ghi ra đĩa hay nhật ký
 ```
 
-### Dòng 463–488 — `_request()`: gọi API kèm token
+### Dòng 533–558 — `_request()`: gọi API kèm token
 
 ```python
     def _request(self, method: str, path: str, **kwargs: Any) -> Dict[str, Any]:    # ◄ mọi lời gọi sau đăng nhập đều đi qua đây
@@ -699,9 +813,9 @@ class NotificationServerClient:    # ◄ luồng nền tạo đối tượng nà
 ```
 
 Đúng một lần đăng nhập lại là đủ cho token hết hạn. Nếu token mới vẫn bị 401 thì lỗi nằm ở chỗ khác, lặp nữa chỉ
-làm phiền máy chủ. Lỗi khi đó là `NotificationApiError` (dòng 481), không phải `NotificationAuthError`.
+làm phiền máy chủ. Lỗi khi đó là `NotificationApiError` (dòng 551), không phải `NotificationAuthError`.
 
-### Dòng 490–516 — Các lời gọi cụ thể
+### Dòng 560–586 — Các lời gọi cụ thể
 
 ```python
     def feed(self) -> Tuple[List[Notification], int]:    # ◄ trả (danh sách, tổng chưa đọc)
@@ -737,7 +851,7 @@ làm phiền máy chủ. Lỗi khi đó là `NotificationApiError` (dòng 481), 
         return str(ticket)    # ◄ chỉ dùng được một lần, nên mỗi lần nối phải xin vé mới
 ```
 
-### Dòng 519–543 — `default_ws_connect()` và `_RealtimeRejected`
+### Dòng 589–613 — `default_ws_connect()` và `_RealtimeRejected`
 
 ```python
 def default_ws_connect(verify_tls: bool = True) -> Optional[Callable[[str], Any]]:    # ◄ trả về một hàm, chưa mở kết nối nào
@@ -771,7 +885,7 @@ class _RealtimeRejected(Exception):    # ◄ dấu gạch dưới đầu tên: c
     """Máy chủ từ chối hẳn kết nối WebSocket (mã 4400/4403): chuyển sang hỏi định kỳ, không nối lại."""
 ```
 
-### Dòng 546–562 — `NotificationServerSource`: mô tả và hằng số
+### Dòng 616–632 — `NotificationServerSource`: mô tả và hằng số
 
 ```python
 class NotificationServerSource:    # ◄ mỗi lần đăng nhập tạo một đối tượng mới
@@ -798,7 +912,7 @@ class NotificationServerSource:    # ◄ mỗi lần đăng nhập tạo một �
     ACTION_ATTEMPTS = 3             # Số lần thử báo "đã đọc" cho máy chủ khi gặp lỗi tạm thời
 ```
 
-### Dòng 564–584 — `NotificationServerSource.__init__()`
+### Dòng 634–654 — `NotificationServerSource.__init__()`
 
 ```python
     def __init__(self, center: NotificationCenter, settings: NotificationServerSettings, *,    # ◄ nhận kho để ghi và cấu hình để kết nối
@@ -831,7 +945,7 @@ class NotificationServerSource:    # ◄ mỗi lần đăng nhập tạo một �
 khởi tạo chưa có liên lạc nào với máy chủ nên chưa biết giờ của nó; con trỏ để `None` và `_listen()` đặt giá trị ở lần nối
 đầu tiên bằng `_initial_cursor()`.
 
-### Dòng 586–607 — `running` và `start()`
+### Dòng 656–677 — `running` và `start()`
 
 ```python
     # ------------------------------------------------------------ vòng đời
@@ -860,7 +974,7 @@ khởi tạo chưa có liên lạc nào với máy chủ nên chưa biết giờ
         return True    # ◄ đã chạy
 ```
 
-### Dòng 609–642 — `stop()`, `_publish()`, `_on_center_event()`
+### Dòng 679–712 — `stop()`, `_publish()`, `_on_center_event()`
 
 ```python
     def stop(self, timeout: float = 3.0) -> None:    # ◄ `src/main.py` gọi với `timeout=0` để giao diện không khựng
@@ -905,13 +1019,13 @@ khởi tạo chưa có liên lạc nào với máy chủ nên chưa biết giờ
 ```
 
 **Vì sao cần `_gate`.** Nếu chỉ kiểm tra cờ rồi mới ghi, `stop()` có thể chen vào giữa hai bước và dữ liệu của người cũ
-lọt vào kho đã xóa. Có khóa thì chỉ còn hai khả năng: ghi xong trước, rồi bị dòng 625 xóa; hoặc tới sau và bị bỏ ở dòng
+lọt vào kho đã xóa. Có khóa thì chỉ còn hai khả năng: ghi xong trước, rồi bị dòng 695 xóa; hoặc tới sau và bị bỏ ở dòng
 632.
 
 Luồng nền giữ `_gate` cả trong lúc gọi các hàm lắng nghe của kho. Hàm lắng nghe vì thế không được chờ luồng giao diện:
 nếu chờ, `stop()` gọi từ luồng giao diện sẽ khóa chết với nó.
 
-### Dòng 644–686 — `_run()`: vòng lặp của luồng nền
+### Dòng 714–756 — `_run()`: vòng lặp của luồng nền
 
 ```python
     # ------------------------------------------------------------ luồng nền
@@ -972,7 +1086,7 @@ nếu chờ, `stop()` gọi từ luồng giao diện sẽ khóa chết với nó
 thức luồng nền, phần mềm sẽ đăng nhập sai thêm một lần, và bấm nhiều lần có thể khiến máy chủ khóa tài khoản. Vì vậy trong
 trường hợp này luồng chờ trên `_stop`: chỉ việc đăng xuất hoặc thoát mới cắt ngang được.
 
-### Dòng 688–706 — `_retry_delay()` và `_realtime_connect()`
+### Dòng 758–776 — `_retry_delay()` và `_realtime_connect()`
 
 ```python
     @staticmethod    # ◄ `@staticmethod`: không dùng `self`, kiểm thử gọi thẳng được
@@ -999,7 +1113,7 @@ trường hợp này luồng chờ trên `_stop`: chỉ việc đăng xuất ho�
         return self._ws_connect or default_ws_connect(self._settings.verify_tls)
 ```
 
-### Dòng 708–732 — `_listen_guarded()`: lỗi riêng của WebSocket
+### Dòng 778–802 — `_listen_guarded()`: lỗi riêng của WebSocket
 
 ```python
     def _listen_guarded(self, client: Any, connect: Callable[[str], Any]) -> float:    # ◄ `_run()` gọi thay vì gọi thẳng `_listen()`
@@ -1036,13 +1150,17 @@ trường hợp này luồng chờ trên `_stop`: chỉ việc đăng xuất ho�
 `wss://` không hợp lệ. Lịch sử vẫn tải được nên `failures` trong `_run()` về 0 ở mỗi vòng; nếu để `_run()` xử lý, phần mềm
 sẽ báo lỗi đỏ và nối lại sau vài giây, mãi mãi. Bộ đếm riêng `_ws_failures` cho phép lùi dần: hai lần đầu chờ khoảng 2 rồi
 4 giây, từ lần thứ ba thì hỏi định kỳ trong 5 phút trước khi thử lại. Sau 5 phút đó, thêm một lần hỏng là nghỉ tiếp 5 phút,
-vì bộ đếm chỉ về 0 khi nhận được tin (dòng 808).
+vì bộ đếm chỉ về 0 khi nhận được tin (dòng 882).
 
-### Dòng 734–743 — `_sync()`: tải lại lịch sử
+### Dòng 804–817 — `_sync()`: tải lại lịch sử
 
 ```python
     def _sync(self, client: Any) -> None:    # ◄ dùng ở đầu vòng, sau khi nối xong và mỗi 5 phút
-        """Tải lại lịch sử từ máy chủ và thay phần thông báo của máy chủ trong kho."""
+        """
+        Tải lại lịch sử từ máy chủ và gộp vào phần thông báo của máy chủ trong kho. Thông báo máy chủ không
+        còn trả về (đã hết hạn ở đó, hoặc nằm ngoài lượt tải) vẫn được giữ làm lịch sử, tối đa
+        NOTIFICATION_KEEP_DAYS ngày.
+        """
         items, unread = client.feed()    # ◄ lời gọi mạng, nằm ngoài khóa `_gate`
         for _round in range(2):    # ◄ tối đa hai vòng: người dùng bấm liên tục cũng không giữ luồng ở đây mãi
             if self._actions.empty():    # ◄ không có thao tác nào chen vào, kết quả còn mới
@@ -1050,10 +1168,11 @@ vì bộ đếm chỉ về 0 khi nhận được tin (dòng 808).
             # Người dùng vừa bấm "đã đọc" trong lúc đang tải: kết quả trên đã cũ. Báo cho máy chủ rồi tải lại.
             self._drain_actions(client)    # ◄ báo máy chủ trước
             items, unread = client.feed()    # ◄ rồi tải lại, lần này máy chủ đã biết là đã đọc
-        self._publish(self._center.replace_source, SOURCE_SERVER, items, unread)    # ◄ ghi vào kho nếu phiên còn hiệu lực
+        # ◄ ghi vào kho nếu phiên còn hiệu lực; `keep_missing=True`: thông báo máy chủ không còn trả về vẫn ở lại làm lịch sử
+        self._publish(self._center.replace_source, SOURCE_SERVER, items, unread, keep_missing=True)
 ```
 
-### Dòng 745–775 — `_drain_actions()`: gửi các thao tác "đã đọc"
+### Dòng 819–849 — `_drain_actions()`: gửi các thao tác "đã đọc"
 
 ```python
     def _drain_actions(self, client: Any) -> None:    # ◄ chạy trên luồng nền
@@ -1102,7 +1221,7 @@ nhóm thao tác đã ra khỏi hàng đợi mà máy chủ chưa nhận: thao t�
 khối `finally` đưa cả hai nhóm trở lại hàng đợi. Khi quản trị viên sửa xong tài khoản và `_run()` đăng nhập lại được, các
 thao tác này được gửi đi như bình thường.
 
-### Dòng 777–817 — `_listen()`: giữ kết nối WebSocket
+### Dòng 851–891 — `_listen()`: giữ kết nối WebSocket
 
 ```python
     def _listen(self, client: Any, connect: Callable[[str], Any]) -> None:    # ◄ chạy trên luồng nền cho tới khi mất kết nối hoặc bị dừng
@@ -1154,7 +1273,7 @@ thao tác này được gửi đi như bình thường.
 Lỗi `TimeoutError` phải được bắt trước `except Exception`; đảo thứ tự hai nhánh thì cứ 1 giây không có tin là kết nối bị
 bỏ. `src/main.py` không chờ luồng này khi đăng xuất, nên nó tự thoát sau tối đa khoảng 1 giây nếu đang chờ tin.
 
-### Dòng 819–830 — `_initial_cursor()`: con trỏ cho lần nối đầu tiên
+### Dòng 893–904 — `_initial_cursor()`: con trỏ cho lần nối đầu tiên
 
 ```python
     def _initial_cursor(self, client: Any) -> str:    # ◄ chỉ gọi một lần trong mỗi phiên
@@ -1176,7 +1295,7 @@ bỏ. `src/main.py` không chờ luồng này khi đăng xuất, nên nó tự t
 nhanh 3 phút mà con trỏ lấy theo đồng hồ đó, mọi sự kiện trong 3 phút tới đều bị coi là "đã nhận rồi". Lùi thêm 5 giây có
 thể làm vài sự kiện được phát lại, nhưng không sao: `add()` gộp thông báo trùng mã và giữ trạng thái đã đọc.
 
-### Dòng 832–863 — `_raise_if_rejected()` và `_handle_message()`
+### Dòng 906–937 — `_raise_if_rejected()` và `_handle_message()`
 
 ```python
     @staticmethod    # ◄ không dùng `self`
@@ -1215,10 +1334,10 @@ thể làm vài sự kiện được phát lại, nhưng không sao: `add()` g�
         return False    # ◄ đã xử lý xong, không cần tải lại
 ```
 
-Máy chủ chấp nhận kết nối trước rồi mới kiểm tra vé, nên mã 4400/4401/4403 thường tới ở lần `recv()` đầu tiên (dòng 794)
-chứ không phải lúc mở kết nối (dòng 785). Vì vậy cả hai chỗ đều phải kiểm tra.
+Máy chủ chấp nhận kết nối trước rồi mới kiểm tra vé, nên mã 4400/4401/4403 thường tới ở lần `recv()` đầu tiên (dòng 868)
+chứ không phải lúc mở kết nối (dòng 859). Vì vậy cả hai chỗ đều phải kiểm tra.
 
-### Dòng 866–897 — `_main()`: chạy thử từ dòng lệnh
+### Dòng 940–971 — `_main()`: chạy thử từ dòng lệnh
 
 ```python
 def _main() -> int:    # ◄ trả mã thoát: 0 = tốt, 1 = có vấn đề

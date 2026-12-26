@@ -74,6 +74,10 @@ class HomeDatabase(FakeDatabase):
         self.calls.append(("revoke_all_sessions_by_email", email))
         return self._result("revoke_all_sessions_by_email", [(1,)])
 
+    def resolve_notifications(self, source_id, source="local"):
+        self.calls.append(("resolve_notifications", source_id, source))
+        return self._result("resolve_notifications")
+
     def actions(self):
         """Mọi lời gọi tới CSDL, trừ việc nạp danh sách."""
         return [call for call in self.calls if call != "get_information_all_user"]
@@ -355,6 +359,41 @@ class SelfProtectionTests(HomePageTestCase):
         self.settle(0.3)
         self.assertFalse(any(title == "Không thực hiện được" for _kind, title, _message in dialogs))
         self.assert_no_tk_errors()
+
+    def test_activating_an_account_clears_the_pending_notice_of_every_admin(self):
+        """Kích hoạt xong: thông báo "Tài khoản mới chờ kích hoạt" của các quản trị viên khác được coi là đã xử lý."""
+        page, database, dialogs = self.make_page()
+        self.load(page, 4)
+        self.select(page, "binh@example.com")
+        page.activate_account_user()
+        self.assertTrue(self.pump(lambda: any(kind == "info" for kind, _title, _message in dialogs)))
+        self.assertEqual(database.actions(), [("activate_user", "binh@example.com", True, "U002"),
+                                              ("resolve_notifications", "account.pending.U002", "local")])
+        self.settle(0.3)
+
+    def test_locking_or_a_failed_activation_leaves_the_pending_notice_alone(self):
+        page, database, dialogs = self.make_page()
+        self.load(page, 4)
+        self.select(page, "binh@example.com")
+        page.activate_account_user(activate=False)
+        self.assertTrue(self.pump(lambda: any(kind == "info" for kind, _title, _message in dialogs)))
+        self.settle(0.3)
+        database.failures["activate_user"] = "Không kích hoạt được"
+        self.select(page, "binh@example.com")
+        page.activate_account_user()
+        self.assertTrue(self.pump(lambda: any(kind == "error" for kind, _title, _message in dialogs)))
+        self.assertNotIn("resolve_notifications", [call[0] for call in database.actions()])
+        self.settle(0.3)
+
+    def test_failing_to_clear_the_notice_does_not_fail_the_activation(self):
+        page, database, dialogs = self.make_page()
+        database.failures["resolve_notifications"] = "CSDL chưa có bảng lưu thông báo"
+        self.load(page, 4)
+        self.select(page, "binh@example.com")
+        page.activate_account_user()
+        self.assertTrue(self.pump(lambda: any(kind == "info" for kind, _title, _message in dialogs)))
+        self.assertEqual([kind for kind, _title, _message in dialogs], ["info"])
+        self.settle(0.3)
 
     def test_buttons_are_released_when_the_reload_after_an_action_fails(self):
         """Thao tác xong nhưng lượt nạp lại danh sách lỗi: các nút không được kẹt ở trạng thái khóa."""

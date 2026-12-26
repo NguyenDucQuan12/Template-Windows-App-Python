@@ -50,6 +50,7 @@ from gui.base_page import BasePage
 from gui.home_sessions import SessionsPanel
 from gui.theme import MISSING_VALUE_FOREGROUND, scaled
 from gui.widgets import create_table
+from services import app_notices
 from services.database_service import MyDatabase
 from utils.constants import (
     ACCOUNT_DISPLAY_TABLE_COLUMN_LIST,
@@ -1129,8 +1130,16 @@ class HomePage(BasePage):
             return
 
         logger.info("Sử dụng chức năng %s tài khoản với người dùng: %s", action, account.username)
+
+        def work():
+            result = self.db.activate_user(email=account.email, activate=activate, user_id=account.user_id)
+            if activate and isinstance(result, dict) and result.get("success"):
+                # Tài khoản đã được kích hoạt: thông báo "chờ kích hoạt" của các quản trị viên khác coi như xong
+                app_notices.resolve_new_account(self.db, account.user_id)
+            return result
+
         self._run_account_action(
-            lambda: self.db.activate_user(email=account.email, activate=activate, user_id=account.user_id),
+            work,
             success_message=f"Tài khoản {account.username} đã được {action} thành công",
             error_prefix=f"Không thể {action} tài khoản người dùng",
         )

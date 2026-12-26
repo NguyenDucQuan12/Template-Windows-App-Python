@@ -27,7 +27,7 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 BASELINE = {
     "TABLE": {"dbo.users", "dbo.userprofiles", "dbo.authsessions", "dbo.authsessionactivity", "dbo.userotp",
-              "dbo.userexternallogin"},
+              "dbo.userexternallogin", "dbo.usernotifications"},
     "PROCEDURE": {
         "dbo.usp_user_get", "dbo.usp_user_list", "dbo.usp_user_registerlocal", "dbo.usp_user_loginexternal",
         "dbo.usp_user_updateprofile", "dbo.usp_user_delete", "dbo.usp_user_linkexternal",
@@ -40,7 +40,7 @@ BASELINE = {
     # ux_users_email, ux_externallogin_provider_provideruserid: mẫu đã bỏ (trùng UQ/PK) nhưng CSDL cũ
     # chưa chạy lại 01/05 vẫn còn -> GIỮ trong danh sách (kể cả khi --dump-baseline không còn thấy).
     "INDEX": {"ux_users_email", "ix_authsession_useractive", "ix_authsession_expiry", "ix_authsession_revoked",
-              "ux_externallogin_provider_provideruserid"},
+              "ux_externallogin_provider_provideruserid", "ix_usernotifications_createdat"},
     "CONSTRAINT": set(),          # điền bởi --dump-baseline (xem BASELINE_CONSTRAINTS)
     "CODES": set(),               # điền bởi --dump-baseline (xem BASELINE_CODES)
 }
@@ -52,6 +52,9 @@ BASELINE_CONSTRAINTS = {
     "df_userotp_attempts", "df_userotp_createdat", "pk_userotp", "fk_userotp_users", "ck_userotp_attempts",
     "ck_userotp_authversion", "ck_userotp_expires", "pk_userexternallogin", "fk_userexternallogin_users",
     "df_authsessionactivity_lastseenat", "pk_authsessionactivity", "fk_authsessionactivity_authsessions",
+    "pk_usernotifications", "uq_usernotifications_source", "fk_usernotifications_users",
+    "ck_usernotifications_severity", "df_usernotifications_body", "df_usernotifications_severity",
+    "df_usernotifications_kind", "df_usernotifications_createdat",
 }
 # THROW trong SQL của mẫu + các mã khai báo trong ERRORS (database_service.py) + 50001-50004 của usp_BackupDatabase
 # + 52000-52001 của usp_Chatbot_ResolveSession

@@ -27,7 +27,7 @@ từng tệp bằng SSMS nằm ở [README của thư mục database](database/R
 
 ### 1.1. Các nhóm đối tượng
 
-CSDL mặc định tên `DucQuanApp`. CSDL gốc (tệp `00_` đến `25_`) gồm 6 bảng và 16 thủ tục; phần Chatbot tùy chọn
+CSDL mặc định tên `DucQuanApp`. CSDL gốc (tệp `00_` đến `25_`) gồm 7 bảng và 16 thủ tục; phần Chatbot tùy chọn
 (`40_`, `41_`) thêm 1 bảng, 1 thủ tục và 1 vai trò (role).
 
 ```mermaid
@@ -44,6 +44,7 @@ flowchart LR
         SP["15 thủ tục usp_User_*"]
         ACC["Tài khoản: Users, UserProfiles, UserExternalLogin"]
         SES["Phiên và OTP: AuthSessions, AuthSessionActivity, UserOTP"]
+        NTF["Thông báo: UserNotifications"]
         CB["usp_Chatbot_ResolveSession"]
         SP --> ACC
         CB --> SES
@@ -52,6 +53,7 @@ flowchart LR
     BOT["Máy chủ Chatbot"]
     DB -->|"_call: EXEC dbo.usp_..."| SP
     DB -->|"SQL có tham số"| SES
+    DB -->|"SQL có tham số"| NTF
     DB -->|"SQL có tham số: khóa dòng, đổi quyền"| ACC
     BOT --> CB
 ```
@@ -62,6 +64,7 @@ flowchart LR
 | Đăng nhập ngoài | `UserExternalLogin` | Liên kết tài khoản nội bộ với Google/Facebook |
 | Phiên | `AuthSessions`, `AuthSessionActivity` | Phiên đăng nhập, chỉ lưu mã băm của token; lần hoạt động gần nhất của từng phiên |
 | Mã xác minh | `UserOTP` | Mã OTP đặt lại mật khẩu, chỉ lưu mã băm có khóa |
+| Thông báo | `UserNotifications` | Thông báo của chuông theo từng tài khoản, giữ tối đa 30 ngày (bảng tùy chọn) |
 | Hạ tầng | `AppSchemaMigrations` | Nhật ký các script bổ sung đã chạy |
 | Thủ tục người dùng | 15 thủ tục `usp_User_*` | Đọc và ghi tài khoản, có kiểm tra nghiệp vụ |
 | Thủ tục cũ | `usp_UpdateLastLoginAt` | Còn trong CSDL nhưng **không** có trong `PROCEDURES`; phần mềm hiện không gọi |
@@ -80,7 +83,7 @@ Ba khái niệm cần nắm trước khi đọc tiếp:
 ```mermaid
 flowchart LR
     A["00: tạo CSDL"] --> B["01: Users"]
-    B --> C["02 đến 05, 07: bảng con"]
+    B --> C["02 đến 05, 07, 08: bảng con"]
     C --> D["06: tài khoản Admin đầu tiên, tùy chọn"]
     D --> E["10 đến 25: thủ tục"]
     E --> F["30: login và user cho phần mềm"]
@@ -90,7 +93,7 @@ flowchart LR
 ```
 
 `01_` phải chạy trước `02_`–`05_` vì các bảng này có khóa ngoại tới `Users`; `07_` chạy sau `03_` vì có khóa ngoại tới
-`AuthSessions`. [`99_run_all.sql`](database/99_run_all.sql)
+`AuthSessions`; `08_` chỉ cần `01_`. [`99_run_all.sql`](database/99_run_all.sql)
 chạy một lần từ `00_` đến `25_` (cần SQLCMD Mode), **không** gồm `30_`, `31_`, `32_`, `40_`, `41_`.
 
 ### 1.3. Tệp SQL tạo ra gì
@@ -105,6 +108,7 @@ chạy một lần từ `00_` đến `25_` (cần SQLCMD Mode), **không** gồm
 | [`05_table_user_external_login.sql`](database/05_table_user_external_login.sql) | Bảng `UserExternalLogin`; dọn chỉ mục thừa của bản cũ |
 | [`06_seed_admin_user.sql`](database/06_seed_admin_user.sql) | Một tài khoản đã kích hoạt trong `Users` + `UserProfiles` |
 | [`07_table_auth_session_activity.sql`](database/07_table_auth_session_activity.sql) | Bảng `AuthSessionActivity`. CSDL đã cài từ trước chỉ cần chạy riêng tệp này một lần |
+| [`08_table_user_notifications.sql`](database/08_table_user_notifications.sql) | Bảng `UserNotifications` và chỉ mục `IX_UserNotifications_CreatedAt`. CSDL đã cài từ trước chỉ cần chạy riêng tệp này một lần |
 | [`10_`](database/10_proc_user_get.sql) – [`25_`](database/25_proc_update_last_login_at.sql) | 16 thủ tục, mỗi tệp một thủ tục (xem [mục 5](#5-bản-đồ-thủ-tục)) |
 | [`30_create_login_and_user.sql`](database/30_create_login_and_user.sql) | LOGIN, USER, vai trò và quyền `EXECUTE` cho phần mềm |
 | [`31_permissions_grant_deny_revoke.sql`](database/31_permissions_grant_deny_revoke.sql) | Không tạo đối tượng; công cụ cấp/chặn/thu hồi quyền |
@@ -142,6 +146,7 @@ erDiagram
     Users ||--o{ UserOTP : "có mã theo mục đích"
     Users ||--o{ UserExternalLogin : "liên kết ngoài"
     AuthSessions ||--o| AuthSessionActivity : "ghi nhịp hoạt động"
+    Users ||--o{ UserNotifications : "có thông báo"
 
     Users {
         varchar_16 UserId PK "16 ký tự HEX"
@@ -203,6 +208,18 @@ erDiagram
         datetime2_7 CreatedAt
         datetime2_7 UpdatedAt
     }
+    UserNotifications {
+        bigint NotificationId PK "tự tăng"
+        varchar_16 UserId FK "người nhận"
+        nvarchar_32 Source "local, server..."
+        nvarchar_128 SourceId "mã trong nguồn"
+        nvarchar_200 Title
+        nvarchar_2000 Body "mặc định rỗng"
+        nvarchar_16 Severity "mặc định info"
+        nvarchar_64 Kind "mặc định rỗng"
+        datetime2_7 CreatedAt "quá 30 ngày thì bị xóa"
+        datetime2_7 ReadAt "NULL khi chưa đọc"
+    }
     AppSchemaMigrations {
         nvarchar_200 MigrationId PK
         datetime2_7 AppliedAt
@@ -212,14 +229,16 @@ erDiagram
 
 Cách đọc:
 
-- `Users` là bảng gốc. Bốn bảng con đều có khóa ngoại `UserId` → `Users.UserId` với `ON DELETE CASCADE`: xóa một
-  dòng `Users` là xóa luôn hồ sơ, phiên, OTP và liên kết ngoài của người đó.
+- `Users` là bảng gốc. Năm bảng con đều có khóa ngoại `UserId` → `Users.UserId` với `ON DELETE CASCADE`: xóa một
+  dòng `Users` là xóa luôn hồ sơ, phiên, OTP, liên kết ngoài và thông báo của người đó.
 - `UserProfiles` dùng chính `UserId` làm khóa chính nên mỗi người có tối đa một hồ sơ.
 - `AuthSessionActivity` là bảng con của `AuthSessions` (không phải của `Users`): khóa chính `SessionId` cũng là khóa
   ngoại, nên mỗi phiên có tối đa một dòng, và xóa phiên là xóa luôn dòng đó.
 - `UserOTP` có khóa chính ghép (`UserId`, `Purpose`): mỗi mục đích chỉ có một mã.
 - `UserExternalLogin` có khóa chính (`Provider`, `ProviderUserId`): một tài khoản Google chỉ thuộc một `UserId`.
   Bảng không cấm một `UserId` có hai tài khoản cùng nhà cung cấp; quy tắc đó do `usp_User_LinkExternal` giữ.
+- `UserNotifications` có ràng buộc duy nhất (`UserId`, `Source`, `SourceId`): một sự việc chỉ thành một dòng cho mỗi
+  người nhận. Sơ đồ không ghi `UK` ở từng cột vì ràng buộc này ghép ba cột.
 - `AppSchemaMigrations` đứng riêng, không liên kết với bảng nào.
 
 ---
@@ -380,6 +399,35 @@ Nguồn: [`40_table_app_schema_migrations.sql`](database/40_table_app_schema_mig
 | `AppliedBy` | `NVARCHAR(128)` | Không | `SUSER_SNAME()` (`DF_AppSchemaMigrations_AppliedBy`) | — | Login đã chạy |
 
 Không có khóa ngoại, UNIQUE, CHECK hay chỉ mục phụ. Các tệp gốc `00_`–`25_` không ghi vào bảng này.
+
+### 3.7. `dbo.UserNotifications` — thông báo của chuông
+
+Nguồn: [`08_table_user_notifications.sql`](database/08_table_user_notifications.sql).
+
+| Cột | Kiểu | NULL? | Mặc định | Ràng buộc | Ý nghĩa |
+| --- | --- | --- | --- | --- | --- |
+| `NotificationId` | `BIGINT IDENTITY(1,1)` | Không | Tự tăng | `PK_UserNotifications` | Mã dòng; tăng dần nên phần mềm biết dòng nào là mới |
+| `UserId` | `VARCHAR(16)` | Không | — | `FK_UserNotifications_Users`, `UQ_UserNotifications_Source` | Người nhận |
+| `Source` | `NVARCHAR(32)` | Không | — | `UQ_UserNotifications_Source` | Nguồn: `local` (phần mềm tạo), `server` (Notification Server), hoặc tên nguồn tự viết |
+| `SourceId` | `NVARCHAR(128)` | Không | — | `UQ_UserNotifications_Source` | Mã của thông báo trong nguồn đó |
+| `Title` | `NVARCHAR(200)` | Không | — | — | Tiêu đề |
+| `Body` | `NVARCHAR(2000)` | Không | `N''` (`DF_UserNotifications_Body`) | — | Nội dung |
+| `Severity` | `NVARCHAR(16)` | Không | `N'info'` (`DF_UserNotifications_Severity`) | `CK_UserNotifications_Severity` | `info`, `success`, `warning`, `error` hoặc `critical` |
+| `Kind` | `NVARCHAR(64)` | Không | `N''` (`DF_UserNotifications_Kind`) | — | Nhãn phân loại: `update`, `account`, `security`, `scheduler`... |
+| `CreatedAt` | `DATETIME2(7)` | Không | `SYSUTCDATETIME()` (`DF_UserNotifications_CreatedAt`) | — | Thời điểm tạo (giờ UTC) |
+| `ReadAt` | `DATETIME2(7)` | Có | — | — | Thời điểm đánh dấu đã đọc; `NULL` = chưa đọc |
+
+- **Khi xóa**: `FK_UserNotifications_Users` → `Users(UserId)`, `ON DELETE CASCADE`.
+- **UNIQUE**: `UQ_UserNotifications_Source` trên (`UserId`, `Source`, `SourceId`). Ghi lại cùng bộ ba này là cập nhật dòng
+  cũ, không thêm dòng mới. Chỉ mục của ràng buộc cũng phục vụ việc đọc theo từng tài khoản.
+- **Chỉ mục phụ**: `IX_UserNotifications_CreatedAt` trên `CreatedAt`, phục vụ việc xóa dòng quá hạn.
+- **Hạn giữ**: 30 ngày (`NOTIFICATION_KEEP_DAYS` trong `src/utils/constants.py`). Phần mềm tự xóa dòng cũ hơn lúc đăng
+  nhập và mỗi ngày một lần; CSDL không có job hay trigger nào cho việc này.
+- **Bảng này là tùy chọn**: chưa chạy `08_` thì chuông vẫn chạy với thông báo trong bộ nhớ (thoát phần mềm là mất) và
+  không gửi được thông báo cho tài khoản khác.
+- **Mỗi người nhận một dòng**: thông báo gửi cho 5 quản trị viên là 5 dòng, mỗi dòng có `ReadAt` riêng.
+
+Luồng ghi, đọc và các quy tắc: [HUONG_DAN_THONG_BAO.md, mục 4](HUONG_DAN_THONG_BAO.md#4-thông-báo-được-lưu-ở-đâu-và-trong-bao-lâu).
 
 ---
 
@@ -790,6 +838,12 @@ Hai thủ tục không nằm trong `PROCEDURES`:
 | `revoke_session`, `revoke_session_by_id` | `AuthSessions` | Cập nhật |
 | `revoke_all_sessions_by_email` | `Users`, `AuthSessions` | Cập nhật |
 | `cleanup_expired_sessions` | `AuthSessions` | Xóa |
+| `list_own_login_devices` | `AuthSessions` | Đọc lịch sử đăng nhập của chính tài khoản đang giữ phiên |
+| `save_notification` | `Users`, `UserNotifications` | Đọc, thêm hoặc cập nhật một thông báo (`MERGE`) |
+| `list_notifications` | `Users`, `UserNotifications` | Đọc |
+| `mark_notifications_read`, `resolve_notifications` | `Users`, `UserNotifications` | Cập nhật `ReadAt` |
+| `send_notification` | `Users`, `UserNotifications` | Đọc, thêm một dòng cho mỗi người nhận |
+| `purge_notifications` | `UserNotifications` | Xóa dòng quá hạn giữ |
 | `update_otp_and_time_expired` | `Users`, `UserOTP` | Đọc, xóa, thêm |
 | `verify_and_consume_otp` | `Users`, `UserOTP` | Đọc, cập nhật |
 
@@ -918,6 +972,7 @@ GRANT SELECT, UPDATE ON dbo.Users TO [<user_ung_dung>];
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AuthSessions TO [<user_ung_dung>];
 GRANT SELECT, INSERT, UPDATE ON dbo.AuthSessionActivity TO [<user_ung_dung>];   -- nếu đã chạy 07_
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.UserOTP TO [<user_ung_dung>];
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.UserNotifications TO [<user_ung_dung>];   -- nếu đã chạy 08_
 ```
 
 Sau đó gỡ user khỏi hai vai trò bằng `31_` với `@Action = N'DROP_ROLE'`. Đừng `DENY SELECT` trên `Users`: `DENY` thắng
@@ -925,7 +980,7 @@ Sau đó gỡ user khỏi hai vai trò bằng `31_` với `@Action = N'DROP_ROLE
 
 Cách tạo tài khoản quyền tối thiểu và cách đưa mật khẩu kết nối tới máy người dùng (Windows Authentication, nhúng vào
 exe, cấp từng máy) nằm ở [HUONG_DAN_KHOA_BI_MAT.md, mục 4](HUONG_DAN_KHOA_BI_MAT.md#4-mật-khẩu-sql-server); ví dụ ở
-mục 4.1 của tài liệu đó cấp đúng bốn dòng quyền như trên.
+mục 4.1 của tài liệu đó cấp các quyền như trên.
 
 ---
 
@@ -1222,7 +1277,7 @@ Trong SSMS, `THROW` ở batch đầu không ngăn các batch sau `GO` chạy ti�
 Chọn đúng CSDL trong SSMS rồi chạy từng câu.
 
 ```sql
--- 1. Đủ bảng và thủ tục chưa? Bản gốc: 6 bảng, 16 thủ tục (có Chatbot: 7 và 17)
+-- 1. Đủ bảng và thủ tục chưa? Bản gốc: 7 bảng, 16 thủ tục (có Chatbot: 8 và 17)
 SELECT type_desc, name, modify_date
 FROM sys.objects
 WHERE is_ms_shipped = 0 AND type IN ('U', 'P')
@@ -1289,6 +1344,7 @@ ORDER BY AppliedAt;
 | "Không thể xử lý cơ sở dữ liệu." | Lỗi không có trong `ERRORS`: mất kết nối, hết thời gian chờ | Tìm trong log theo `error_id` |
 | "Tài khoản kết nối CSDL chưa được cấp quyền cho thao tác này." | Tài khoản SQL của phần mềm thiếu quyền trên một bảng hoặc thủ tục (lỗi 229) | Kiểm tra quyền bằng `32_`; cấp như [mục 7.3](#73-quyền-hẹp-hơn-mặc-định) |
 | Bảng "Phiên đăng nhập" ở trang chủ ghi "CSDL chưa chạy docs/database/07_table_auth_session_activity.sql" | CSDL cài từ trước chưa có bảng `AuthSessionActivity`, hoặc tài khoản SQL chưa có quyền trên bảng đó | Chạy `07_` một lần; phần mềm tự nhận trong vòng 10 phút, không cần mở lại |
+| Thông báo ở chuông mất sau khi thoát phần mềm; log có dòng "CSDL chưa dùng được bảng dbo.UserNotifications" | CSDL cài từ trước chưa có bảng `UserNotifications`, hoặc tài khoản SQL chưa có quyền trên bảng đó | Chạy `08_` một lần; phần mềm tự nhận trong vòng 10 phút, không cần mở lại |
 | Đăng nhập được nhưng báo "chưa tạo được phiên làm việc" hoặc "chưa thể ghi nhớ" | Thường là tài khoản SQL chỉ có `EXECUTE`, không ghi được `AuthSessions`; hoặc tài khoản vừa bị đổi | Cấp quyền như [mục 7.3](#73-quyền-hẹp-hơn-mặc-định); đăng nhập lại |
 | Đăng ký xong nhưng không đăng nhập được | `IsActivate = 0`, đang chờ duyệt | Quản trị viên kích hoạt |
 | "Hệ thống đang bận; vui lòng thử lại." | Khóa `UserManagement.Write` bị giữ quá 10 giây, hoặc deadlock | Thử lại; nếu lặp lại, tìm cửa sổ SSMS còn giao tác chưa `COMMIT` |
@@ -1305,3 +1361,4 @@ ORDER BY AppliedAt;
 - [README của `docs/database`](database/README.md): cách chạy từng tệp, giải thích `GRANT`/`DENY`/`REVOKE`.
 - [HUONG_DAN_KHOA_BI_MAT.md](HUONG_DAN_KHOA_BI_MAT.md): mật khẩu kết nối, `OTP_HMAC_KEY`, cấp cấu hình cho máy người dùng.
 - [HUONG_DAN_CHATBOT.md](HUONG_DAN_CHATBOT.md): cài `40_`, `41_` và nối Chatbot với CSDL của phần mềm.
+- [HUONG_DAN_THONG_BAO.md](HUONG_DAN_THONG_BAO.md): bảng `UserNotifications` được dùng thế nào, gửi thông báo cho tài khoản khác.

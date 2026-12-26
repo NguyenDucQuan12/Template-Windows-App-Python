@@ -6,7 +6,7 @@ Bốn script này không thuộc phần mềm chạy trên máy người dùng. 
 |---|---|---|
 | [`new_app.py`](../../.claude/skills/python-windows-app-template/scripts/new_app.py) | 360 | Tạo dự án app mới từ dự án mẫu: lấy mã, bỏ bí mật, đổi tên |
 | [`run_checks.py`](../../.claude/skills/python-windows-app-template/scripts/run_checks.py) | 198 | Chạy mọi bước kiểm tra và in bảng tổng kết trước khi báo "xong" |
-| [`check_sql_conflicts.py`](../../.claude/skills/python-windows-app-template/scripts/check_sql_conflicts.py) | 368 | Soát script SQL mới có đụng đối tượng, mã lỗi đã có, hay sửa/xóa đối tượng của mẫu không |
+| [`check_sql_conflicts.py`](../../.claude/skills/python-windows-app-template/scripts/check_sql_conflicts.py) | 371 | Soát script SQL mới có đụng đối tượng, mã lỗi đã có, hay sửa/xóa đối tượng của mẫu không |
 | [`template_changes.py`](../../.claude/skills/python-windows-app-template/scripts/template_changes.py) | 107 | Liệt kê thay đổi của mẫu kể từ một commit |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-26. Sau khi sửa mã, chạy
@@ -928,18 +928,18 @@ if __name__ == "__main__":    # ◄ chỉ chạy khi gọi trực tiếp
 | Thành phần | Dòng | Nhiệm vụ |
 |---|---|---|
 | Docstring, import | 1–23 | Cách dùng, ba nguồn so sánh |
-| `BASELINE*` | 25–61 | Danh sách đối tượng và mã lỗi có sẵn của mẫu |
-| Quy ước | 63–75 | Mã dùng chung, dải mã của mẫu, tiền tố dành riêng |
-| Biểu thức chính quy | 77–103 | Nhận ra câu `CREATE ...`, câu sửa/xóa (`ALTER`, `DROP`, `TRUNCATE`, chỉ mục), `THROW` |
-| `strip_comments()`, `norm()` | 106–118 | Bỏ chú thích, chuẩn hóa tên |
-| `scan()` | 121–132 | Rút đối tượng được tạo và mã lỗi |
-| `modifications()` | 135–163 | Rút các lệnh sửa/xóa đối tượng |
-| `module_of()` | 166–169 | Đoán module từ tên tệp |
-| `collect_sources()` | 172–194 | Gom SQL đã có trong dự án |
-| `dump_baseline()` | 197–209 | In danh sách để cập nhật `BASELINE` |
-| `live_check()` | 212–247 | Tạo câu SQL kiểm tra trên CSDL thật |
-| `_utf8_console()` | 251–258 | In được tiếng Việt |
-| `main()` | 260–364 | So sánh và báo kết quả |
+| `BASELINE*` | 25–64 | Danh sách đối tượng và mã lỗi có sẵn của mẫu |
+| Quy ước | 66–78 | Mã dùng chung, dải mã của mẫu, tiền tố dành riêng |
+| Biểu thức chính quy | 80–106 | Nhận ra câu `CREATE ...`, câu sửa/xóa (`ALTER`, `DROP`, `TRUNCATE`, chỉ mục), `THROW` |
+| `strip_comments()`, `norm()` | 109–121 | Bỏ chú thích, chuẩn hóa tên |
+| `scan()` | 124–135 | Rút đối tượng được tạo và mã lỗi |
+| `modifications()` | 138–166 | Rút các lệnh sửa/xóa đối tượng |
+| `module_of()` | 169–172 | Đoán module từ tên tệp |
+| `collect_sources()` | 175–197 | Gom SQL đã có trong dự án |
+| `dump_baseline()` | 200–212 | In danh sách để cập nhật `BASELINE` |
+| `live_check()` | 215–250 | Tạo câu SQL kiểm tra trên CSDL thật |
+| `_utf8_console()` | 254–261 | In được tiếng Việt |
+| `main()` | 263–367 | So sánh và báo kết quả |
 
 ### Dòng 1–18 — Docstring: cách dùng, ba nguồn so sánh và lệnh bị cấm
 
@@ -985,9 +985,9 @@ from pathlib import Path    # ◄ đường dẫn hướng đối tượng
 # ---------------------------------------------------------------------------
 # ◄ Loại đối tượng -> tập tên có sẵn. Tên viết thường, có "dbo." với loại thuộc schema, để so không phân biệt hoa/thường.
 BASELINE = {
-    # ◄ sáu bảng gốc; `authsessionactivity` (script 07_) là bảng thêm sau cùng
+    # ◄ bảy bảng gốc; `authsessionactivity` (script 07_) và `usernotifications` (script 08_) là hai bảng thêm sau
     "TABLE": {"dbo.users", "dbo.userprofiles", "dbo.authsessions", "dbo.authsessionactivity", "dbo.userotp",
-              "dbo.userexternallogin"},
+              "dbo.userexternallogin", "dbo.usernotifications"},
     # ◄ Các procedure gốc: tài khoản, sao lưu, phiên của Chatbot.
     "PROCEDURE": {
         "dbo.usp_user_get", "dbo.usp_user_list", "dbo.usp_user_registerlocal", "dbo.usp_user_loginexternal",
@@ -1002,18 +1002,18 @@ BASELINE = {
     # chưa chạy lại 01/05 vẫn còn -> GIỮ trong danh sách (kể cả khi --dump-baseline không còn thấy).
     # ◄ Chỉ mục có sẵn; hai tên ux_... được giữ vì CSDL cũ có thể còn (xem chú thích gốc phía trên).
     "INDEX": {"ux_users_email", "ix_authsession_useractive", "ix_authsession_expiry", "ix_authsession_revoked",
-              "ux_externallogin_provider_provideruserid"},
-    "CONSTRAINT": set(),          # điền bởi --dump-baseline (xem BASELINE_CONSTRAINTS)    # ◄ điền ở dòng 58
-    "CODES": set(),               # điền bởi --dump-baseline (xem BASELINE_CODES)    # ◄ điền ở dòng 59
+              "ux_externallogin_provider_provideruserid", "ix_usernotifications_createdat"},
+    "CONSTRAINT": set(),          # điền bởi --dump-baseline (xem BASELINE_CONSTRAINTS)    # ◄ điền ở dòng 63
+    "CODES": set(),               # điền bởi --dump-baseline (xem BASELINE_CODES)    # ◄ điền ở dòng 64
 }
 ```
 
 **Vì sao ghi cứng danh sách này.** App mới có thể không còn mang theo SQL gốc của mẫu, nhưng CSDL thật vẫn có các bảng đó. Ghi cứng trong script thì vẫn bắt được trùng tên.
 
-### Dòng 47–61 — Ràng buộc và mã lỗi có sẵn
+### Dòng 47–64 — Ràng buộc và mã lỗi có sẵn
 
 ```python
-# ◄ Tên ràng buộc của sáu bảng gốc. PK = khóa chính, UQ = duy nhất, FK = khóa ngoại, DF = giá trị mặc định, CK = điều kiện kiểm tra.
+# ◄ Tên ràng buộc của bảy bảng gốc. PK = khóa chính, UQ = duy nhất, FK = khóa ngoại, DF = giá trị mặc định, CK = điều kiện kiểm tra.
 BASELINE_CONSTRAINTS = {
     "df_users_isactive", "df_users_privilege", "df_users_createdat", "df_users_updatedat", "df_users_authversion",
     "pk_users", "uq_users_email", "uq_email", "df_userprofiles_createdat", "df_userprofiles_updatedat",
@@ -1022,6 +1022,9 @@ BASELINE_CONSTRAINTS = {
     "df_userotp_attempts", "df_userotp_createdat", "pk_userotp", "fk_userotp_users", "ck_userotp_attempts",
     "ck_userotp_authversion", "ck_userotp_expires", "pk_userexternallogin", "fk_userexternallogin_users",
     "df_authsessionactivity_lastseenat", "pk_authsessionactivity", "fk_authsessionactivity_authsessions",
+    "pk_usernotifications", "uq_usernotifications_source", "fk_usernotifications_users",
+    "ck_usernotifications_severity", "df_usernotifications_body", "df_usernotifications_severity",
+    "df_usernotifications_kind", "df_usernotifications_createdat",
 }
 # THROW trong SQL của mẫu + các mã khai báo trong ERRORS (database_service.py) + 50001-50004 của usp_BackupDatabase
 # + 52000-52001 của usp_Chatbot_ResolveSession
@@ -1034,7 +1037,7 @@ BASELINE["CODES"] |= BASELINE_CODES    # ◄ tách riêng rồi gộp cho phần
 
 Trong một schema của SQL Server, tên ràng buộc phải duy nhất như tên bảng. Hai bảng khác nhau không thể cùng có `DF_Status`, nên script phải soát cả loại tên này.
 
-### Dòng 63–75 — Quy ước mã lỗi và tên dành riêng
+### Dòng 66–78 — Quy ước mã lỗi và tên dành riêng
 
 ```python
 # Mã dùng chung được phép tái sử dụng ở mọi module
@@ -1056,7 +1059,7 @@ ALLOWED_NEW_INFRA = {"dbo.appschemamigrations", "pk_appschemamigrations",
 
 Module mới lấy khối 100 mã kể từ 52100, ví dụ kho dùng 52100–52199, bán hàng dùng 52200–52299. Nhờ mỗi mã chỉ có một nghĩa, từ điển `ERRORS` trong `src/services/database_service.py` đổi được mã thành đúng câu tiếng Việt.
 
-### Dòng 77–103 — Biểu thức chính quy nhận ra câu SQL
+### Dòng 80–106 — Biểu thức chính quy nhận ra câu SQL
 
 ````python
 # ◄ Một tên SQL: kiểu [Tên có dấu cách], hoặc chữ/gạch dưới/#/@ rồi chữ, số.
@@ -1110,7 +1113,7 @@ Phần vẫn phải đọc bằng mắt (đã chạy thử, các lệnh sau **kh
 
 Mã lỗi truyền qua biến (`THROW @code, ...`) hoặc bằng `RAISERROR` cũng không được nhận ra.
 
-### Dòng 106–118 — `strip_comments()` và `norm()`: chuẩn hóa trước khi so
+### Dòng 109–121 — `strip_comments()` và `norm()`: chuẩn hóa trước khi so
 
 ```python
 def strip_comments(sql: str) -> str:
@@ -1131,7 +1134,7 @@ def norm(kind: str, raw: str) -> str:
 
 Nhờ vậy `[dbo].[Users]`, `Users`, `DBO.USERS` và `DucQuanApp.dbo.Users` đều thành `dbo.users`. Việc bỏ chú thích không phân biệt chuỗi: dấu `--` nằm trong một chuỗi SQL cũng làm phần sau của dòng đó bị bỏ.
 
-### Dòng 121–132 — `scan()`: rút đối tượng và mã lỗi từ một tệp SQL
+### Dòng 124–135 — `scan()`: rút đối tượng và mã lỗi từ một tệp SQL
 
 ```python
 def scan(sql: str):
@@ -1149,7 +1152,7 @@ def scan(sql: str):
     return found, codes    # ◄ trả về hai phần: đối tượng và mã lỗi
 ```
 
-### Dòng 135–163 — `modifications()`: các lệnh sửa/xóa đối tượng
+### Dòng 138–166 — `modifications()`: các lệnh sửa/xóa đối tượng
 
 ```python
 def modifications(sql: str):
@@ -1190,7 +1193,7 @@ Vòng `while` chỉ chạy với `DROP`, vì chỉ lệnh này nhận danh sách
 
 Kết quả của lệnh chỉ mục mang loại `TABLE` và tên bảng, không mang tên chỉ mục. `main()` chỉ báo LỖI khi tên đó nằm trong `BASELINE["TABLE"]`, nên `CREATE INDEX IX_KhoHang_Ma ON dbo.KhoHang(Ma)` trên bảng của chính module đi qua bình thường.
 
-### Dòng 166–169 — `module_of()`: tên module từ tên tệp
+### Dòng 169–172 — `module_of()`: tên module từ tên tệp
 
 ```python
 def module_of(path: Path) -> str:
@@ -1202,7 +1205,7 @@ def module_of(path: Path) -> str:
 
 Đặt tên tệp sai quy ước, ví dụ `011_inventory.sql` (thiếu phần mô tả), sẽ bị coi là module riêng tên `011_inventory`. Nếu nó dùng chung mã lỗi với `010_inventory_tables.sql`, script báo nhầm là "nhiều module dùng chung mã".
 
-### Dòng 172–194 — `collect_sources()`: gom SQL đã có
+### Dòng 175–197 — `collect_sources()`: gom SQL đã có
 
 ```python
 def collect_sources(root: Path, migrations: Path, include_readme: bool):
@@ -1235,7 +1238,7 @@ def collect_sources(root: Path, migrations: Path, include_readme: bool):
 
 Biến `parts` chỉ gồm phần đường dẫn **bên trong** dự án, và mọi phép xét tên thư mục (`.git`, `.venv*`, `.claude`, `tests`) đều dùng nó. Vì vậy dự án nằm dưới một thư mục cha tên `.claude` (ví dụ git worktree do Claude Code tạo ở `.claude/worktrees/...`) hay tên `tests` vẫn được đọc đầy đủ. Đã thử cả hai trường hợp: tệp `.sql` và `.py` bên trong đều được đem ra so.
 
-### Dòng 197–209 — `dump_baseline()`: in danh sách để cập nhật skill
+### Dòng 200–212 — `dump_baseline()`: in danh sách để cập nhật skill
 
 ```python
 def dump_baseline(root: Path) -> int:
@@ -1256,7 +1259,7 @@ def dump_baseline(root: Path) -> int:
     return 0    # ◄ chế độ này luôn thoát 0
 ```
 
-### Dòng 212–224 — `live_check()` phần 1: gom tên cần hỏi CSDL thật
+### Dòng 215–227 — `live_check()` phần 1: gom tên cần hỏi CSDL thật
 
 ```python
 def live_check(migration_files) -> str:    # ◄ nhận danh sách tệp migration, trả về một đoạn SQL
@@ -1277,7 +1280,7 @@ def live_check(migration_files) -> str:    # ◄ nhận danh sách tệp migrati
     values = ",\n    ".join(sorted(set(rows)))    # ◄ set() bỏ dòng trùng, sorted() cho thứ tự ổn định
 ```
 
-### Dòng 225–247 — `live_check()` phần 2: câu SQL được in ra
+### Dòng 228–250 — `live_check()` phần 2: câu SQL được in ra
 
 ```python
     # ◄ Chuỗi f-string nhiều dòng: toàn bộ phần dưới là SQL, chỉ {values} được Python điền vào.
@@ -1312,7 +1315,7 @@ DROP TABLE #Objects;    -- ◄ dọn bảng tạm
 
 **Vì sao xét mọi migration cùng định nghĩa một đối tượng.** Ví dụ `010_inventory_procs.sql` tạo `usp_Inventory_List`, sau đó `012_inventory_fix.sql` sửa lại bằng `CREATE OR ALTER`. Khi `010` đã chạy còn `012` chưa, kết quả có hai dòng cho cùng procedure và cả hai đều là `OK: do migration tạo`, vì `010` đã được ghi nhận. Nếu xét riêng từng cặp (đối tượng, tệp), dòng của `012` sẽ bị báo XUNG ĐỘT sai.
 
-### Dòng 251–258 — `_utf8_console()`: in tiếng Việt ra console
+### Dòng 254–261 — `_utf8_console()`: in tiếng Việt ra console
 
 ```python
 def _utf8_console() -> None:
@@ -1325,7 +1328,7 @@ def _utf8_console() -> None:
                 pass
 ```
 
-### Dòng 260–279 — `main()` phần 1: tham số và các chế độ phụ
+### Dòng 263–282 — `main()` phần 1: tham số và các chế độ phụ
 
 ```python
 def main() -> int:
@@ -1351,7 +1354,7 @@ def main() -> int:
         return 0    # ◄ không kiểm tra xung đột tĩnh trong chế độ này
 ```
 
-### Dòng 281–290 — `main()` phần 2: lập danh sách "đã có" trong dự án
+### Dòng 284–293 — `main()` phần 2: lập danh sách "đã có" trong dự án
 
 ```python
     errors, warnings = [], []    # ◄ errors làm script thất bại; warnings chỉ để xem
@@ -1368,7 +1371,7 @@ def main() -> int:
             existing_codes[code].add(str(rel))    # ◄ ghi lại nơi dùng mã
 ```
 
-### Dòng 292–323 — `main()` phần 3: so từng đối tượng của migration
+### Dòng 295–326 — `main()` phần 3: so từng đối tượng của migration
 
 ```python
     defined = defaultdict(list)              # (kind, name) -> [tệp migration]    # ◄ dùng để phát hiện hai migration tạo cùng tên
@@ -1408,7 +1411,7 @@ def main() -> int:
 
 Trùng tên và sửa/xóa đối tượng của mẫu là **LỖI**, sai quy ước đặt tên là **CẢNH BÁO**. Muốn thêm thông tin cho người dùng, module tạo bảng riêng có khóa ngoại tới `dbo.Users`, không thêm cột vào bảng của mẫu. Chỉ LỖI làm mã thoát thành 1.
 
-### Dòng 324–336 — `main()` phần 4: ghi nhận migration và mã lỗi
+### Dòng 327–339 — `main()` phần 4: ghi nhận migration và mã lỗi
 
 ```python
         # ◄ Tệp có tạo bảng mà cả tệp không nhắc tới AppSchemaMigrations: có thể quên ghi nhận đã chạy.
@@ -1427,7 +1430,7 @@ Trùng tên và sửa/xóa đối tượng của mẫu là **LỖI**, sai quy ư
             module_codes[module].add(code)    # ◄ để in tổng kết theo module
 ```
 
-### Dòng 338–354 — `main()` phần 5: so giữa các migration và với phía Python
+### Dòng 341–357 — `main()` phần 5: so giữa các migration và với phía Python
 
 ```python
     for (kind, name), where in defined.items():
@@ -1454,7 +1457,7 @@ Trùng tên và sửa/xóa đối tượng của mẫu là **LỖI**, sai quy ư
 
 Mã chưa khai báo trong `ERRORS` không có câu thông báo riêng cho người dùng, nên cảnh báo cuối này nên được xử lý dù không chặn kết quả.
 
-### Dòng 356–368 — `main()` phần 6: in kết quả
+### Dòng 359–371 — `main()` phần 6: in kết quả
 
 ```python
     print(f"Đã kiểm tra {len(files)} tệp migration trong {migrations.relative_to(root)}")    # ◄ số tệp đã soát
@@ -1482,7 +1485,7 @@ if __name__ == "__main__":    # ◄ chỉ chạy khi gọi trực tiếp
 **Lưu ý khi sửa tệp này**
 - Mẫu có bảng hoặc procedure mới thì cập nhật `BASELINE*`; tên phải viết thường, vì `norm()` luôn trả chữ thường.
 - `OK` nghĩa là không trùng tên trong phạm vi tệp của dự án và không có lệnh sửa/xóa nào mà `MODIFY_RE`, `INDEX_ON_RE` nhận ra nhắm vào đối tượng của mẫu. Đối tượng do người khác tạo thẳng trên CSDL thật chỉ được phát hiện bằng `--live-check`.
-- Đổi dải mã của mẫu thì sửa cả `TEMPLATE_CODE_RANGE`, câu báo lỗi ở dòng 331–332 và `references/database.md` của skill.
+- Đổi dải mã của mẫu thì sửa cả `TEMPLATE_CODE_RANGE`, câu báo lỗi ở dòng 334–335 và `references/database.md` của skill.
 
 ---
 

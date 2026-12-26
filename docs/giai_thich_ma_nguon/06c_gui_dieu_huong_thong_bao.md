@@ -4,7 +4,7 @@ Nhóm tệp này dựng phần "khung" bao quanh mọi trang của phần mềm:
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/utils/constants.py`](../../src/utils/constants.py) | 207 | Tên phần mềm, hành vi mặc định, màu, tên trang, quyền, đường dẫn tệp và ảnh |
+| [`src/utils/constants.py`](../../src/utils/constants.py) | 218 | Tên phần mềm, hành vi mặc định, màu, tên trang, quyền, đường dẫn tệp và ảnh |
 | [`src/gui/navigation.py`](../../src/gui/navigation.py) | 250 | Danh sách các trang, hàm tạo trang, thanh điều hướng bên trái |
 | [`src/gui/appearance.py`](../../src/gui/appearance.py) | 116 | Áp dụng và ghi nhớ lựa chọn sáng/tối |
 | [`src/gui/top_bar.py`](../../src/gui/top_bar.py) | 64 | Thanh trên cùng: tên trang, tài khoản, chuông |
@@ -32,13 +32,14 @@ Các nơi dùng chính: `src/main.py` (tên, cập nhật, nút X), `src/core/pa
 | Tên và thư mục | 4–11 | Danh tính của phần mềm trên máy |
 | Cập nhật tự động, mutex | 12–22 | Nhịp tải bản mới; khóa chỉ cho chạy một bản |
 | Hành vi giao diện | 24–41 | Nút X, cấu hình CSDL, sáng/tối, thông báo |
-| Phiên đăng nhập | 43–50 | Chu kỳ kiểm tra phiên, ghi nhịp hoạt động, tự nạp bảng phiên ở trang chủ |
-| `SCHEDULE` | 52–72 | Lịch ban đầu của các tác vụ tự động |
-| `COLOR` | 74–121 | Bảng màu |
-| Tên trang, quyền | 124–138 | Nhãn điều hướng và ba mức quyền |
-| `FILE_PATH`, `IMAGE` | 140–186 | Đường dẫn tệp cấu hình và ảnh |
-| Google OAuth | 188–194 | Tệp cấu hình và phạm vi xin quyền |
-| Cột bảng tài khoản | 197–207 | Thứ tự dữ liệu và thứ tự hiển thị |
+| Lưu thông báo, thông báo về cập nhật | 42–50 | Hạn giữ thông báo, chu kỳ hỏi CSDL, thời hạn của hai thông báo về cập nhật |
+| Phiên đăng nhập | 52–59 | Chu kỳ kiểm tra phiên, ghi nhịp hoạt động, tự nạp bảng phiên ở trang chủ |
+| `SCHEDULE` | 61–81 | Lịch ban đầu của các tác vụ tự động |
+| `COLOR` | 83–130 | Bảng màu |
+| Tên trang, quyền | 133–147 | Nhãn điều hướng và ba mức quyền |
+| `FILE_PATH`, `IMAGE` | 149–197 | Đường dẫn tệp cấu hình và ảnh |
+| Google OAuth | 199–205 | Tệp cấu hình và phạm vi xin quyền |
+| Cột bảng tài khoản | 208–218 | Thứ tự dữ liệu và thứ tự hiển thị |
 
 ### Dòng 1–22 — Tên phần mềm, nhịp cập nhật và mutex
 
@@ -99,7 +100,30 @@ NOTIFICATION_TOAST_WHEN_HIDDEN = True  # Cửa sổ đang ẩn ở khay hệ th�
 
 `NOTIFICATION_POLL_SECONDS` chỉ là giá trị mặc định. `NotificationServerSettings.load()` trong `src/services/notification_service.py` ưu tiên thông số cùng tên khai báo ngoài mã nguồn, và không nhận số nhỏ hơn 5 giây.
 
-### Dòng 43–50 — Chu kỳ của phiên đăng nhập: kiểm tra, ghi nhịp, tự nạp lại
+### Dòng 42–50 — Hạn giữ thông báo và hai thông báo về cập nhật
+
+```python
+NOTIFICATION_KEEP_DAYS = 30           # Thông báo chỉ được giữ chừng này ngày, cả trên chuông lẫn trong bảng    # ◄ một hằng số cho cả hai nơi: kho trong bộ nhớ và việc xóa dòng cũ trong CSDL
+                                      # dbo.UserNotifications (services/notification_store.py tự xóa dòng cũ hơn)
+NOTIFICATION_DB_POLL_SECONDS = 30     # Chu kỳ phần mềm đang mở hỏi bảng dbo.UserNotifications: thông báo gửi từ máy    # ◄ khác `NOTIFICATION_POLL_SECONDS` ở trên (chu kỳ hỏi Notification Server)
+                                      # khác tới chậm nhất sau chừng này giây
+# Thông báo về việc cập nhật phần mềm (services/app_notices.py)
+UPDATE_NOTICE_DAYS = 7                # Tài khoản đăng nhập trong chừng này ngày sau khi máy cập nhật thì được báo
+                                      # "đã cập nhật lên phiên bản mới" (mỗi tài khoản một lần)
+UPDATE_PENDING_NOTICE_HOURS = 24      # Bản mới đã tải mà chừng này giờ sau vẫn chưa được cài (vì phần mềm chưa thoát)
+                                      # thì nhắc người dùng thoát hẳn phần mềm
+```
+
+| Hằng số | Nơi đọc | Đổi giá trị thì |
+|---|---|---|
+| `NOTIFICATION_KEEP_DAYS` | `NotificationCenter` (bỏ thông báo quá hạn khỏi chuông) và `NotificationStore` (chỉ nạp, và xóa khỏi CSDL, theo hạn này) | Hạn giữ đổi theo ở cả hai nơi. Giảm giá trị thì lần đăng nhập kế tiếp xóa luôn các dòng cũ hơn hạn mới |
+| `NOTIFICATION_DB_POLL_SECONDS` | `NotificationStore` | Thông báo do máy khác ghi tới nhanh hơn hoặc chậm hơn; mỗi phần mềm đang mở gửi một truy vấn nhỏ mỗi chu kỳ |
+| `UPDATE_NOTICE_DAYS` | `UpdateJournal.applied_update()` trong `src/services/app_notices.py` | Người đăng nhập muộn hơn số ngày này sau khi máy cập nhật thì không còn được báo |
+| `UPDATE_PENDING_NOTICE_HOURS` | `App._remind_pending_update()` trong `src/main.py` | Sớm hay muộn hơn mới nhắc người dùng thoát phần mềm để cài bản đã tải |
+
+Chi tiết việc lưu thông báo: [12f_luu_thong_bao.md](12f_luu_thong_bao.md) và [HUONG_DAN_THONG_BAO.md](../HUONG_DAN_THONG_BAO.md), mục 4 và 5.
+
+### Dòng 52–59 — Chu kỳ của phiên đăng nhập: kiểm tra, ghi nhịp, tự nạp lại
 
 ```python
 # Phiên đăng nhập (services/session_watcher.py, gui/home_sessions.py; xem docs/HUONG_DAN_PHIEN_DANG_NHAP.md)
@@ -129,7 +153,7 @@ Sáu con số này quyết định "đăng xuất từ xa nhanh tới đâu" và
 
 Giữ `SESSION_ONLINE_SECONDS` bằng khoảng ba lần `SESSION_HEARTBEAT_SECONDS`: lỡ hai nhịp liên tiếp vẫn chưa bị coi là đã tắt phần mềm. Hướng dẫn cho người dùng: `docs/HUONG_DAN_PHIEN_DANG_NHAP.md`.
 
-### Dòng 52–72 — `SCHEDULE`: lịch ban đầu của các tác vụ tự động
+### Dòng 61–81 — `SCHEDULE`: lịch ban đầu của các tác vụ tự động
 
 ```python
 # Lịch MẶC ĐỊNH của các tác vụ tự động có sẵn (giờ địa phương, định dạng "HH:MM").
@@ -157,7 +181,7 @@ SCHEDULE = {    # ◄ từ điển này do src/schedule_work/builtin_tasks.py đ
 
 Sửa các số này không ảnh hưởng tới máy đã lưu lịch riêng. Trang "Lập lịch" ghi lựa chọn của Admin vào `scheduled_tasks.json`, và lựa chọn đó được ưu tiên.
 
-### Dòng 74–98 — `COLOR`: bảng màu (nửa đầu)
+### Dòng 83–107 — `COLOR`: bảng màu (nửa đầu)
 
 ```python
 # Màu sắc
@@ -190,7 +214,7 @@ COLOR = {
     "SUCCESS_BACKGROUND_COLOR": "#d4edda",  # Màu nền thành công
 ```
 
-### Dòng 99–121 — `COLOR`: bảng màu (nửa sau)
+### Dòng 108–130 — `COLOR`: bảng màu (nửa sau)
 
 ```python
     # ◄ tiếp nhóm màu nền theo trạng thái
@@ -226,7 +250,7 @@ COLOR = {
 
 Mỗi mã ở đây là một màu duy nhất cho cả hai chế độ. Muốn màu đổi theo sáng/tối thì truyền cặp `(màu_sáng, màu_tối)` như trong `notification_bell.py`.
 
-### Dòng 124–138 — Tên các trang và ba mức quyền
+### Dòng 133–147 — Tên các trang và ba mức quyền
 
 ```python
 # Các tên của navigation
@@ -249,7 +273,7 @@ LIST_PERMISSION = ["Admin", "User", "Guest"]    # ◄ danh sách để đổ và
 
 Thêm một mức quyền mới phải sửa cả `PERMISSION` và `LIST_PERMISSION`. `src/services/database_service.py` từ chối quyền không nằm trong `LIST_PERMISSION`. `src/gui/home_window.py` lấy phần tử cuối (`LIST_PERMISSION[-1]`, hiện là `Guest`) làm lựa chọn ban đầu trong ô chọn quyền, nên thứ tự của danh sách cũng có ý nghĩa.
 
-### Dòng 140–158 — `FILE_PATH`: đường dẫn các tệp cấu hình
+### Dòng 149–169 — `FILE_PATH`: đường dẫn các tệp cấu hình
 
 ```python
 # Đường dẫn tới các tệp tin
@@ -270,6 +294,8 @@ FILE_PATH = {    # ◄ các khóa KHÔNG tính từ cùng một gốc; chú thí
     "UI_SETTINGS": "ui_settings.json",    # ◄ tệp mà appearance.py ghi
     # Kho khóa bí mật của người dùng trên máy này (mã hóa DPAPI), xem services/secret_store.py
     "SECRETS": "secrets.json",    # ◄ nội dung được mã hóa bằng DPAPI, dịch vụ mã hóa có sẵn của Windows
+    # Phiên bản phần mềm đã chạy trên máy này, để báo "đã cập nhật lên phiên bản mới" (services/app_notices.py)
+    "UPDATE_JOURNAL": "update_journal.json",    # ◄ `UpdateJournal` đọc và ghi; mỗi người dùng Windows một tệp
     # Tính từ %APPDATA%/<APP_FOLDER_DATA> (xem core.paths.user_data_dir)
     "SCHEDULER_STATE": "scheduler_state.json",    # ◄ bộ lập lịch nhớ lần chạy gần nhất, để biết tác vụ nào bị lỡ giờ
 }
@@ -277,7 +303,7 @@ FILE_PATH = {    # ◄ các khóa KHÔNG tính từ cùng một gốc; chú thí
 
 `"src\\config\\..."` viết hai dấu `\\` vì trong chuỗi Python thường, một dấu `\` mở đầu ký tự đặc biệt. Các đường dẫn dùng `/` cũng chạy đúng trên Windows vì mã đi qua `pathlib`.
 
-### Dòng 160–186 — `IMAGE`: đường dẫn ảnh
+### Dòng 171–197 — `IMAGE`: đường dẫn ảnh
 
 ```python
 # Đường dẫn tới các hình ảnh mặc định
@@ -314,7 +340,7 @@ IMAGE = {
 
 Khi chạy kiểm tra bản mới (`--update-self-test`), `src/main.py` duyệt toàn bộ `IMAGE.values()` để chắc rằng ảnh nào cũng có trong gói. Vì vậy khai báo một ảnh mà quên đặt tệp vào `assets` sẽ bị phát hiện ở bước đó.
 
-### Dòng 188–207 — Google OAuth và cột của bảng tài khoản
+### Dòng 199–218 — Google OAuth và cột của bảng tài khoản
 
 ```python
 # Tệp cấu hình OAuth Google (loại Desktop app), không đưa lên git

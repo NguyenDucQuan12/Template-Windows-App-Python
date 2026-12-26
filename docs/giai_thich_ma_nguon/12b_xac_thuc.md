@@ -8,7 +8,7 @@ có tác dụng ngay. Vì đây là mã bảo mật, tài liệu nói rõ mỗi 
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/services/auth_adapter.py`](../../src/services/auth_adapter.py) | 441 | Lớp `DatabaseAuthAdapter`: đăng nhập bằng mật khẩu, bằng Google/Facebook, mở lại phiên đã ghi nhớ, cấp và thu hồi token phiên; kiểu kết quả `AuthSession`; họ lỗi `AuthError` |
+| [`src/services/auth_adapter.py`](../../src/services/auth_adapter.py) | 444 | Lớp `DatabaseAuthAdapter`: đăng nhập bằng mật khẩu, bằng Google/Facebook, mở lại phiên đã ghi nhớ, cấp và thu hồi token phiên; kiểu kết quả `AuthSession`; họ lỗi `AuthError` |
 | [`src/services/hash.py`](../../src/services/hash.py) | 171 | Lớp `Hash`: băm và kiểm tra mật khẩu bằng scrypt; kèm ba hàm AES hiện không nơi nào dùng |
 | [`src/services/session_watcher.py`](../../src/services/session_watcher.py) | 160 | Lớp `SessionWatcher`: luồng nền để phần mềm đang mở tự kiểm tra phiên của mình và ghi nhịp hoạt động; phiên bị thu hồi từ máy khác thì báo cho cửa sổ chính |
 
@@ -33,20 +33,20 @@ thời giữ `AuthSession` của người đang dùng trong `self.current_auth` 
 
 | Thành phần | Dòng | Nhiệm vụ |
 |---|---|---|
-| Docstring, import, `REMEMBER_DAYS`, `SESSION_DAYS`, `LEGACY_DB_TIMEZONE` | 1–18 | Nạp thư viện; hạn của hai loại phiên; múi giờ dự phòng |
-| `AuthError` và sáu lớp con | 20–53 | Các loại lỗi xác thực, mỗi lỗi mang một câu hiển thị được cho người dùng |
-| `AuthSession`, `record()` | 56–84 | Kết quả đăng nhập (không sửa được sau khi tạo); dữ liệu để ghi phiên ra đĩa |
-| `expiry_utc()`, `active()`, `role()` | 86–120 | Đổi hạn phiên về UTC; kiểm tra cờ "đang hoạt động"; kiểm tra quyền |
-| `DatabaseAuthAdapter.__init__()`, `_db()` | 122–149 | Giữ đối tượng CSDL; bộ lọc lỗi dùng với `with` |
-| `_rows()` | 151–169 | Lấy danh sách dòng từ dict kết quả của `MyDatabase` |
-| `_restore()` | 171–196 | Hỏi CSDL để đổi một token thành `AuthSession` |
-| `restore()` | 198–209 | Mở lại phiên đã ghi nhớ trên máy |
-| `_remember()` | 211–254 | Cấp token phiên sau khi đã xác thực xong |
-| `password_login()` | 256–302 | Đăng nhập bằng email và mật khẩu |
-| `oauth_login()` | 304–413 | Đăng nhập bằng Google/Facebook |
-| `_revoke()`, `revoke()` | 415–441 | Thu hồi token |
+| Docstring, import, `REMEMBER_DAYS`, `SESSION_DAYS`, `LEGACY_DB_TIMEZONE` | 1–19 | Nạp thư viện; hạn của hai loại phiên; múi giờ dự phòng |
+| `AuthError` và sáu lớp con | 21–54 | Các loại lỗi xác thực, mỗi lỗi mang một câu hiển thị được cho người dùng |
+| `AuthSession`, `record()` | 57–85 | Kết quả đăng nhập (không sửa được sau khi tạo); dữ liệu để ghi phiên ra đĩa |
+| `expiry_utc()`, `active()`, `role()` | 87–121 | Đổi hạn phiên về UTC; kiểm tra cờ "đang hoạt động"; kiểm tra quyền |
+| `DatabaseAuthAdapter.__init__()`, `_db()` | 123–150 | Giữ đối tượng CSDL; bộ lọc lỗi dùng với `with` |
+| `_rows()` | 152–170 | Lấy danh sách dòng từ dict kết quả của `MyDatabase` |
+| `_restore()` | 172–197 | Hỏi CSDL để đổi một token thành `AuthSession` |
+| `restore()` | 199–210 | Mở lại phiên đã ghi nhớ trên máy |
+| `_remember()` | 212–255 | Cấp token phiên sau khi đã xác thực xong |
+| `password_login()` | 257–303 | Đăng nhập bằng email và mật khẩu |
+| `oauth_login()` | 305–416 | Đăng nhập bằng Google/Facebook |
+| `_revoke()`, `revoke()` | 418–444 | Thu hồi token |
 
-### Dòng 1–18 — Docstring, import và ba hằng số
+### Dòng 1–19 — Docstring, import và ba hằng số
 
 ```python
 """
@@ -58,6 +58,7 @@ from contextlib import contextmanager    # ◄ biến một hàm có `yield` th�
 # ◄ `dataclass`: tự sinh `__init__`/`__repr__`/`__eq__` cho lớp chứa dữ liệu; `field`: chỉnh riêng một trường; `replace`: tạo bản sao có sửa vài trường
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone    # ◄ thời điểm, khoảng thời gian, múi giờ: dùng cho hạn của phiên
+from services import app_notices    # ◄ các thông báo do phần mềm tự tạo; ở đây dùng `notify_new_account()` khi Google/Facebook vừa tạo tài khoản chờ duyệt
 from services.database_service import MyDatabase    # ◄ lớp truy cập CSDL; trong tệp này chỉ dùng làm chú thích kiểu ở `__init__`
 from services.hash import Hash    # ◄ `Hash.verify()` so mật khẩu người dùng gõ với mã băm lưu trong CSDL
 from utils.device_info import describe_device    # ◄ dựng chuỗi "tên máy | người dùng Windows | hệ điều hành | ứng dụng" cho cột `DeviceInfo`
@@ -82,7 +83,7 @@ LEGACY_DB_TIMEZONE = timezone(timedelta(hours=7)) # Múi giờ +7 của Vietnam
   kết nối khi thoát: token tự chết sau tối đa một ngày.
 - `LEGACY_DB_TIMEZONE`: xem "cái bẫy múi giờ" ở phần `expiry_utc()` bên dưới.
 
-### Dòng 20–53 — `AuthError` và sáu loại lỗi cụ thể
+### Dòng 21–54 — `AuthError` và sáu loại lỗi cụ thể
 
 ```python
 class AuthError(RuntimeError):    # ◄ lớp gốc: nơi gọi viết `except AuthError` là bắt được cả sáu loại bên dưới
@@ -145,7 +146,7 @@ của `MyDatabase`. Nó không bao giờ chứa câu SQL, chuỗi kết nối, m
 Vì vậy chọn sai lớp khi `raise` có hậu quả thật. Ném `InvalidSession` khi chỉ mất mạng làm người dùng mất phiên ghi nhớ.
 Ném `BackendUnavailable` khi phiên đã chết làm phần mềm thử lại mãi một token vô dụng (xem phần `_restore()`).
 
-### Dòng 56–84 — `AuthSession`: kết quả của một lần đăng nhập
+### Dòng 57–85 — `AuthSession`: kết quả của một lần đăng nhập
 
 ```python
 # ◄ decorator: Python tự viết `__init__`, `__repr__`, `__eq__` từ danh sách trường bên dưới; `frozen=True` cấm gán lại trường sau khi tạo
@@ -194,7 +195,7 @@ Python sinh hàm khởi tạo nhận đúng các trường đó theo thứ tự 
 expires_at, ...)`). Thêm `frozen=True`, mọi lệnh gán kiểu `session.permission = "Admin"` ném `FrozenInstanceError`. Ở đây
 có hai cái lợi. Đối tượng được tạo trong luồng nền rồi chuyển qua hàng đợi cho luồng giao diện; đã không sửa được thì hai
 luồng không thể giẫm lên nhau. Và không đoạn mã nào lỡ tay nâng quyền của một phiên đang chạy. Cần "sửa" thì tạo bản sao
-bằng `replace()` (dòng 209).
+bằng `replace()` (dòng 210).
 
 **`repr=False` che token ở đâu.** In đối tượng ra log hay màn hình cho kết quả dạng
 `AuthSession(email='a@example.com', permission='User', provider='local', expires_at=..., warning=None,
@@ -217,7 +218,7 @@ khi `newly_issued` đúng. `_revoke_unremembered_session()` trong `src/main.py` 
 sai. Trong lúc dùng phần mềm, trang Trò chuyện lấy `session.token` gửi cho máy chủ Chatbot
 (`src/services/chatbot_client.py`).
 
-### Dòng 86–120 — `expiry_utc()`, `active()`, `role()`: ba hàm kiểm tra dữ liệu CSDL trả về
+### Dòng 87–121 — `expiry_utc()`, `active()`, `role()`: ba hàm kiểm tra dữ liệu CSDL trả về
 
 ```python
 def expiry_utc(value):
@@ -260,27 +261,27 @@ def role(value):
     return value    # ◄ trả lại nguyên giá trị (không cắt dấu cách) để nơi gọi dùng ngay trong biểu thức
 ```
 
-**`expiry_utc()` nhận gì trong thực tế.** Nơi gọi duy nhất là `_restore()` (dòng 189), với cột `ExpiresAt`.
+**`expiry_utc()` nhận gì trong thực tế.** Nơi gọi duy nhất là `_restore()` (dòng 190), với cột `ExpiresAt`.
 `get_user_by_session()` của `MyDatabase` đã đổi cột này thành `datetime` có múi giờ UTC trước khi trả về, nên hàm chỉ
-đi qua dòng 105 và không đổi gì. Hai nhánh "chuỗi" và "thiếu múi giờ" để hàm vẫn đúng khi lớp CSDL bị thay bằng nguồn
+đi qua dòng 106 và không đổi gì. Hai nhánh "chuỗi" và "thiếu múi giờ" để hàm vẫn đúng khi lớp CSDL bị thay bằng nguồn
 khác (một API trả chuỗi ISO, một lớp giả trong bài test).
 
 **Cái bẫy múi giờ của `LEGACY_DB_TIMEZONE`.** SQL Server của dự án ghi `ExpiresAt` bằng `SYSUTCDATETIME()`, tức giờ UTC,
 và pyodbc trả nó về KHÔNG kèm múi giờ. Nếu một ngày giá trị "naive" đó lọt thẳng tới đây (chẳng hạn ai đó bỏ bước đổi
-múi giờ trong `get_user_by_session()`), dòng 103 sẽ dán nhãn +7 lên một giờ vốn là UTC:
+múi giờ trong `get_user_by_session()`), dòng 104 sẽ dán nhãn +7 lên một giờ vốn là UTC:
 
 | CSDL lưu (UTC) | Dòng 102 hiểu là | Kết quả sau dòng 104 | Sai lệch |
 |---|---|---|---|
 | `08:00` | `08:00+07:00` | `01:00` UTC | hạn bị kéo SỚM 7 giờ |
 
-Phiên 1 ngày khi đó chỉ sống 17 giờ. Chú thích gốc ở dòng 17 đã nói đúng cách chữa: CSDL lưu UTC không kèm múi giờ thì
+Phiên 1 ngày khi đó chỉ sống 17 giờ. Chú thích gốc ở dòng 18 đã nói đúng cách chữa: CSDL lưu UTC không kèm múi giờ thì
 hằng số phải là `timezone.utc`. Lỗi này chưa lộ ra chỉ vì `MyDatabase` đã đổi múi giờ trước.
 
 **`active()` nghiêm ngặt có chủ ý.** pyodbc trả cột kiểu `BIT` thành `True`/`False` của Python (đã thử với pyodbc 5.2.0),
 nên vế `value is True` là vế chạy thật. Hàm không viết `if value:` vì khi đó chuỗi `"False"`, chuỗi `"0"` hay số `2` đều
 thành "đang hoạt động". `type(value) is int` (không phải `isinstance`) để chỉ nhận số nguyên thật.
 
-### Dòng 122–149 — `DatabaseAuthAdapter`: khởi tạo và bộ lọc lỗi `_db()`
+### Dòng 123–150 — `DatabaseAuthAdapter`: khởi tạo và bộ lọc lỗi `_db()`
 
 ```python
 class DatabaseAuthAdapter:
@@ -318,7 +319,7 @@ class DatabaseAuthAdapter:
 
 **Cách `with self._db() as db:` chạy.** `@contextmanager` cắt hàm `_db()` làm hai nửa tại chữ `yield`. Khi gặp `with`,
 nửa trên chạy tới `yield db` và trao `db` cho nơi gọi. Thân khối `with` chạy. Nếu thân ném lỗi, lỗi đó được ném lại
-đúng tại dòng `yield` (dòng 144), nên hai nhánh `except` ở dòng 145 và 147 bắt được lỗi phát sinh TRONG THÂN KHỐI `with`
+đúng tại dòng `yield` (dòng 145), nên hai nhánh `except` ở dòng 146 và 148 bắt được lỗi phát sinh TRONG THÂN KHỐI `with`
 của nơi gọi. Nói cách khác, `_db()` là một bộ lọc lỗi bọc quanh các hàm công khai của lớp:
 
 | Lỗi phát sinh trong khối `with` | Ra khỏi `_db()` thành |
@@ -327,27 +328,27 @@ của nơi gọi. Nói cách khác, `_db()` là một bộ lọc lỗi bọc qua
 | Lỗi nào khác (`ValueError`, `KeyError`, `TypeError`, `DatabaseError`...) | `BackendUnavailable("Không thể kết nối hoặc xử lý xác thực. Vui lòng thử lại.")` |
 
 **"Lỗi nào khác" đến từ đâu.** Lỗi SQL hay mất kết nối KHÔNG đi đường này: `MyDatabase` tự bắt chúng và trả dict
-`success=False`, rồi `_rows()` đổi dict đó thành `BackendUnavailable` kèm câu của `MyDatabase`. Thứ rơi vào dòng 147 là
+`success=False`, rồi `_rows()` đổi dict đó thành `BackendUnavailable` kèm câu của `MyDatabase`. Thứ rơi vào dòng 148 là
 các lỗi ném thẳng ra: `ValueError` từ các hàm kiểm tra đầu vào của `MyDatabase` (email sai dạng, token rỗng, `UserId`
-lạ), lỗi bung 10 biến ở dòng 370 khi stored procedure trả khác số cột, `KeyError` khi bản ghi phiên thiếu khóa.
+lạ), lỗi bung 10 biến ở dòng 371 khi stored procedure trả khác số cột, `KeyError` khi bản ghi phiên thiếu khóa.
 
 **Lưu ý khi gỡ lỗi.** Lỗi gốc được gắn vào `__cause__` nhưng hiện KHÔNG ai ghi nó ra: tệp này không có logger, còn
 `src/gui/login_gui.py` chỉ ghi `str(error)`, tức đúng câu chung ở trên. Khi người dùng báo gặp câu "Không thể kết nối
 hoặc xử lý xác thực", log không cho biết đó là lỗi lập trình hay lỗi dữ liệu. Cần lần ra thì thêm tạm một dòng ghi
-`type(exc).__name__` ngay trước dòng 149 (đừng ghi `str(exc)` khi chưa chắc nó không chứa dữ liệu nhạy cảm).
+`type(exc).__name__` ngay trước dòng 150 (đừng ghi `str(exc)` khi chưa chắc nó không chứa dữ liệu nhạy cảm).
 
-**Về cái tên `database_factory` và chú thích ở dòng 140.** Tham số tên là "factory" (nhà máy) nhưng thứ được truyền vào
+**Về cái tên `database_factory` và chú thích ở dòng 141.** Tham số tên là "factory" (nhà máy) nhưng thứ được truyền vào
 là chính đối tượng `MyDatabase` dùng chung: `LoginWindow` truyền `database_service`, `src/main.py` truyền
 `self.database_service`. `_db()` không gọi nó như một hàm, không mở và không đóng kết nối. Việc mở và đóng kết nối do
 từng hàm của `MyDatabase` tự làm, mỗi lần gọi một kết nối, ngay trong luồng đang gọi. Câu "Kết nối được tạo và sử dụng
-trong cùng worker" vì vậy đúng về kết quả, nhưng không phải do dòng 140 làm.
+trong cùng worker" vì vậy đúng về kết quả, nhưng không phải do dòng 141 làm.
 
 **An toàn luồng.** Adapter chỉ giữ hai thuộc tính gán một lần trong `__init__` và không ghi gì thêm, nên nhiều luồng
 dùng chung một adapter được: luồng "Authentication" (đăng nhập), "RevokeUnusedSession", "ExitRevoke" và tác vụ nền
 "LogoutRevoke" (thu hồi). Việc giới hạn số kết nối chạy cùng lúc thuộc về `MyDatabase` (xem `src/utils/db_concurrency.py`
 trong [`11b_sql_agent_va_phien_sql.md`](11b_sql_agent_va_phien_sql.md)).
 
-### Dòng 151–169 — `_rows()`: đọc dict kết quả của `MyDatabase`
+### Dòng 152–170 — `_rows()`: đọc dict kết quả của `MyDatabase`
 
 ```python
     @staticmethod    # ◄ decorator: hàm không dùng tới `self`; vẫn gọi được qua đối tượng (`self._rows(...)`)
@@ -383,7 +384,7 @@ này dùng để đọc dict đó, và nó chỉ nhìn ba khóa.
   một hành vi ngoài ý muốn ở `_restore()`, nói ngay dưới đây.
 - Nếu `result` không phải dict (ví dụ `None`), `result.get` ném `AttributeError` và `_db()` đổi nó thành câu chung.
 
-### Dòng 171–196 — `_restore()`: đổi một token thành `AuthSession`
+### Dòng 172–197 — `_restore()`: đổi một token thành `AuthSession`
 
 ```python
     def _restore(self, db, token, provider):
@@ -422,21 +423,21 @@ này dùng để đọc dict đó, và nó chỉ nhìn ba khóa.
 máy chủ SQL, tài khoản đang hoạt động, và `AuthVersion` ghi trong phiên bằng `AuthVersion` hiện tại của tài khoản. Điều
 kiện cuối làm mọi phiên cũ chết ngay khi tài khoản đổi mật khẩu, đổi quyền, bị khóa hoặc bị "thu hồi mọi phiên". Dòng
 trả về có 9 cột theo thứ tự `UserName, Email, IsActivate, Privilege, Status, ExpiresAt, UserId, AuthVersion, SessionId`;
-chú thích gốc ở dòng 183 liệt kê 6 cột đầu với tên hơi khác.
+chú thích gốc ở dòng 184 liệt kê 6 cột đầu với tên hơi khác.
 
-**Kiểm tra hai lớp.** Dòng 185 và 190 lặp lại hai điều kiện mà câu SQL đã lọc. Đó là chủ ý: nếu sau này lớp CSDL bị thay
+**Kiểm tra hai lớp.** Dòng 186 và 191 lặp lại hai điều kiện mà câu SQL đã lọc. Đó là chủ ý: nếu sau này lớp CSDL bị thay
 hoặc câu SQL bị nới, tệp này vẫn tự chặn được tài khoản bị khóa và phiên quá hạn.
 
-**Dòng 190 dùng đồng hồ của máy trạm.** `ExpiresAt` do máy chủ SQL tính, còn `datetime.now()` là giờ của máy đang chạy
+**Dòng 191 dùng đồng hồ của máy trạm.** `ExpiresAt` do máy chủ SQL tính, còn `datetime.now()` là giờ của máy đang chạy
 phần mềm. Nếu đồng hồ máy trạm chạy NHANH hơn máy chủ nhiều hơn thời gian sống còn lại của phiên, một phiên còn hạn
 trong CSDL vẫn bị từ chối tại đây. Với phiên ngắn `SESSION_DAYS = 1`, một máy đặt ngày sớm hơn thực tế từ một ngày trở
 lên sẽ luôn trượt bước xác nhận trong `_remember()`: người dùng vẫn vào được nhưng gặp cảnh báo "chưa tạo được phiên làm
 việc" và trang Trò chuyện không dùng được. Gặp triệu chứng đó, hãy xem ngày giờ của máy trước.
 
-**Điều cần biết: với `MyDatabase` hiện tại, nhánh `InvalidSession` ở dòng 177–178 không bao giờ chạy.** Khi không tìm
+**Điều cần biết: với `MyDatabase` hiện tại, nhánh `InvalidSession` ở dòng 178–179 không bao giờ chạy.** Khi không tìm
 thấy phiên còn sống, `get_user_by_session()` không trả "thành công, 0 dòng". Nó trả `success=False`,
 `code='INVALID_SESSION'`, kèm câu "Phiên không hợp lệ hoặc đã hết hạn.". `_rows()` thấy `success` không phải `True` nên
-ném `BackendUnavailable` với câu đó ngay ở dòng 176, trước khi tới dòng 177. Hậu quả nằm ở màn hình đăng nhập:
+ném `BackendUnavailable` với câu đó ngay ở dòng 177, trước khi tới dòng 178. Hậu quả nằm ở màn hình đăng nhập:
 
 | | Lỗi ném ra khi phiên đã chết | `_poll()` trong `login_gui.py` làm gì |
 |---|---|---|
@@ -450,7 +451,7 @@ khoản vừa đổi mật khẩu ở máy khác. Hướng chữa gọn nhất n
 `_rows()`, thấy `code` là `INVALID_SESSION` thì ném `InvalidSession`. Bài test hiện có (`tests/test_chatbot_client.py`)
 dùng một lớp CSDL giả luôn trả đúng một dòng hợp lệ, nên không bắt được chỗ lệch này.
 
-### Dòng 198–209 — `restore()`: mở lại phiên đã ghi nhớ trên máy
+### Dòng 199–210 — `restore()`: mở lại phiên đã ghi nhớ trên máy
 
 ```python
     def restore(self, record):
@@ -481,7 +482,7 @@ chuyển cho `restore()` trong luồng nền.
 - Mở lại phiên KHÔNG gia hạn phiên: `get_user_by_session()` chỉ đọc. Sau đúng `REMEMBER_DAYS` ngày kể từ lần đăng nhập,
   người dùng phải đăng nhập lại, dù ngày nào cũng mở phần mềm.
 
-**Vì sao so email (dòng 205).** Trước khi gọi hàm này, màn hình đăng nhập đã điền `record["email"]` vào ô email. Phép so
+**Vì sao so email (dòng 206).** Trước khi gọi hàm này, màn hình đăng nhập đã điền `record["email"]` vào ô email. Phép so
 bảo đảm tài khoản hiện trên màn hình đúng là tài khoản mà token mở ra. `casefold()` là bản mạnh hơn của `lower()`, dành
 cho việc so chuỗi không phân biệt hoa thường (ví dụ chữ `ß` của tiếng Đức thành `ss`).
 
@@ -490,7 +491,7 @@ cho việc so chuỗi không phân biệt hoa thường (ví dụ chữ `ß` c�
 KHÔNG bị thu hồi. Như vậy là đúng, vì đây là phiên dài hạn của người dùng chứ không phải một token vừa sinh ra rồi bị bỏ
 rơi.
 
-### Dòng 211–230 — `_remember()`: chọn hạn dùng và xin CSDL cấp phiên
+### Dòng 212–231 — `_remember()`: chọn hạn dùng và xin CSDL cấp phiên
 
 ```python
     def _remember(self, db, session, remember, expected_auth_version = 1):
@@ -538,7 +539,7 @@ dạng `KETOAN-01 | CONGTY\binh.tt | Windows 11 | DucQuan (local, Remember)`. Qu
 giây. Nếu đúng lúc đó quản trị viên khóa tài khoản, đổi mật khẩu hay bấm "thu hồi mọi phiên", `AuthVersion` tăng lên và
 CSDL từ chối cấp phiên dựa trên lần xác thực đã cũ.
 
-### Dòng 232–254 — `_remember()`: kiểm tra token, hỏi lại CSDL, và lối ra khi thất bại
+### Dòng 233–255 — `_remember()`: kiểm tra token, hỏi lại CSDL, và lối ra khi thất bại
 
 ```python
             # Nếu không được thì báo lỗi
@@ -583,9 +584,9 @@ Trò chuyện (cần token để nói chuyện với máy chủ Chatbot) và vi�
 - `REMEMBER_DAYS` hay `SESSION_DAYS` nằm ngoài khoảng 1–30, hoặc `expected_auth_version` không phải số nguyên dương:
   `create_session_by_email()` ném `ValueError`.
 - Tài khoản SQL mà phần mềm dùng thiếu quyền trên bảng `AuthSessions`.
-- Bước xác nhận ở dòng 242 thất bại, ví dụ vì đồng hồ máy trạm chạy quá nhanh (xem phần `_restore()`).
+- Bước xác nhận ở dòng 243 thất bại, ví dụ vì đồng hồ máy trạm chạy quá nhanh (xem phần `_restore()`).
 
-**Vì sao hỏi lại CSDL ngay sau khi cấp (dòng 242).** `create_session_by_email()` có trả kèm hạn dùng, nhưng hàm cố ý
+**Vì sao hỏi lại CSDL ngay sau khi cấp (dòng 243).** `create_session_by_email()` có trả kèm hạn dùng, nhưng hàm cố ý
 không dùng kết quả đó mà đi lại đúng con đường của một lần mở lại phiên. Nhờ vậy token chỉ được trao cho giao diện khi
 chắc chắn nó dùng được, và `email`, `permission`, `expires_at` của phiên luôn là giá trị CSDL đang giữ. Một hệ quả nhỏ:
 người dùng gõ `An@Example.com` thì phiên mang email đúng kiểu chữ CSDL lưu, ví dụ `an@example.com`.
@@ -593,10 +594,10 @@ người dùng gõ `An@Example.com` thì phiên mang email đúng kiểu chữ C
 **Điểm cần cân nhắc: hàm "mở khi lỗi".** Vì `AUTH_CHANGED` cũng đi vào nhánh `except`, một lần đăng nhập trùng đúng lúc
 tài khoản bị khóa vẫn vào được phần mềm (không có token). Khoảng hở chỉ vài phần nghìn giây và lần đăng nhập kế tiếp sẽ
 bị chặn, nên rủi ro thấp. Muốn chặt hơn thì tách riêng trường hợp `result.get("code") == "AUTH_CHANGED"` và ném
-`InvalidCredentials`; nhớ thêm nhánh `except InvalidCredentials: raise` phía trên dòng 248, nếu không lỗi đó lại bị
+`InvalidCredentials`; nhớ thêm nhánh `except InvalidCredentials: raise` phía trên dòng 249, nếu không lỗi đó lại bị
 `except Exception` nuốt.
 
-### Dòng 256–282 — `password_login()`: đọc tài khoản theo email
+### Dòng 257–283 — `password_login()`: đọc tài khoản theo email
 
 ```python
     def password_login(self, email, password, remember):
@@ -636,8 +637,8 @@ băm scrypt chậm có chủ ý.
 
 **`get_password_salt_password_privilege_user()` trả gì.** Hàm gọi stored procedure `usp_User_GetLocalCredentials` để
 lấy mã băm, salt, cờ hoạt động và `AuthVersion` theo email (không phân biệt hoa thường), rồi gọi `get_user()` để lấy
-thêm `ActivatedAt` và `Privilege`. Kết quả là đúng một dòng 7 cột, theo thứ tự ghi ở chú thích dòng 266. Email chưa đăng
-ký thì kết quả là "thành công, 0 dòng" và hàm rơi vào dòng 263.
+thêm `ActivatedAt` và `Privilege`. Kết quả là đúng một dòng 7 cột, theo thứ tự ghi ở chú thích dòng 267. Email chưa đăng
+ký thì kết quả là "thành công, 0 dòng" và hàm rơi vào dòng 264.
 
 **Ba câu trả lời và điều chúng tiết lộ.**
 
@@ -651,7 +652,7 @@ Hai dòng đầu dùng chung một câu để người thử không dò được
 cho người dùng thật (họ hiểu là phải bấm nút Google), nhưng cũng cho người ngoài biết email đó CÓ một tài khoản tạo qua
 Google/Facebook. Đó là cái giá của một câu thông báo dễ hiểu hơn; muốn kín hoàn toàn thì dùng chung một câu cho cả ba.
 
-### Dòng 284–302 — `password_login()`: so mật khẩu, ghi nhận, cấp phiên
+### Dòng 285–303 — `password_login()`: so mật khẩu, ghi nhận, cấp phiên
 
 ```python
             # Nếu truyền vào phương thức xác thực thì sử dụng nó, còn không thì mặc định sử dụng Hash
@@ -682,16 +683,16 @@ test, hay để đổi thuật toán băm) phải nhận đúng ba tên `stored_
 giá trị đúng/sai. `Hash.verify()` không bao giờ ném lỗi: salt hỏng, mã băm hỏng hay mật khẩu có ký tự lạ đều cho `False`,
 tức người dùng thấy "sai mật khẩu".
 
-**Thứ tự ở dòng 291.** Mật khẩu được so trước, cờ hoạt động xét sau, và cả hai dẫn tới cùng một câu. Một tài khoản bị
+**Thứ tự ở dòng 292.** Mật khẩu được so trước, cờ hoạt động xét sau, và cả hai dẫn tới cùng một câu. Một tài khoản bị
 khóa nhận cùng câu trả lời dù mật khẩu gõ đúng hay sai, nên việc khóa tài khoản không biến thành công cụ dò mật khẩu.
 
 **`record_local_login()` là việc "làm được thì tốt".** Hàm gọi `usp_User_RecordLocalLogin` để ghi `LastLoginAt`.
 Procedure này tự kiểm tra lại "còn hoạt động" và "`AuthVersion` chưa đổi". Nhưng khi nó từ chối, `MyDatabase` chỉ trả
-một dict `success=False`, mà dòng 297 không đọc giá trị trả về; khối `try/except: pass` còn bỏ qua cả ngoại lệ. Vì vậy
+một dict `success=False`, mà dòng 298 không đọc giá trị trả về; khối `try/except: pass` còn bỏ qua cả ngoại lệ. Vì vậy
 cột `LastLoginAt` có thể không được cập nhật mà không ai hay, và chốt chặn thật sự cho tình huống "tài khoản vừa thay
 đổi" nằm ở `create_session_by_email()` bên trong `_remember()`.
 
-### Dòng 304–328 — `oauth_login()`: nhận dữ liệu từ Google/Facebook
+### Dòng 305–329 — `oauth_login()`: nhận dữ liệu từ Google/Facebook
 
 ```python
     def oauth_login(self, provider, info, remember):
@@ -740,7 +741,7 @@ khoản theo cặp đó.
 "Đăng nhập Facebook hiện tại chưa thể cấu hình đăng nhập", trừ khi nơi tạo cửa sổ truyền `oauth_factories`, và
 `src/main.py` không truyền.
 
-### Dòng 330–347 — `oauth_login()`: kiểm tra mã định danh, email và tên
+### Dòng 331–348 — `oauth_login()`: kiểm tra mã định danh, email và tên
 
 ```python
         # ◄ mã định danh phải là chuỗi có nội dung, dài tối đa 255 ký tự; KHÔNG cắt dấu cách vì đây là mã do nhà cung cấp cấp, phải giữ nguyên từng ký tự
@@ -767,7 +768,7 @@ khoản theo cặp đó.
 
 **Vì sao `email_verified` quan trọng.** Email quyết định hai việc ở bước sau: có báo "email này đã có tài khoản nội bộ"
 hay không, và tài khoản mới (nếu phải tạo) mang email gì. Nếu chấp nhận một email mà Google chưa xác nhận, ai đó có thể
-lập tài khoản Google khai email của người khác rồi chiếm chỗ email đó trong phần mềm. Dòng 341 chỉ nhận giá trị `True`
+lập tài khoản Google khai email của người khác rồi chiếm chỗ email đó trong phần mềm. Dòng 342 chỉ nhận giá trị `True`
 thật (JSON `true` của Google thành `True` của Python); thiếu trường, `False` hay chuỗi `"true"` đều bị từ chối. Phép
 kiểm tra này chỉ áp dụng cho Google. Với Facebook, mã không có phép kiểm tra tương đương; cần cân nhắc điều đó khi bật
 đăng nhập Facebook.
@@ -776,7 +777,7 @@ kiểm tra này chỉ áp dụng cho Google. Với Facebook, mã không có phé
 (mã định danh 255, email 320, tên hiển thị 200). Kiểm tra sớm ở đây để người dùng nhận một câu dễ hiểu thay vì câu chung
 của `_db()`.
 
-### Dòng 349–370 — `oauth_login()`: để CSDL quyết định
+### Dòng 350–371 — `oauth_login()`: để CSDL quyết định
 
 ```python
         # ---------- Database quyết định trạng thái ----------
@@ -823,20 +824,20 @@ Google mang email đó sẽ chiếm được tài khoản nội bộ cùng email
 chủ làm sau khi đã đăng nhập bằng mật khẩu (trang quản lý tài khoản `src/gui/home_window.py` gọi
 `link_google_account()`).
 
-**Dòng 370 phụ thuộc chặt vào procedure.** Câu `SELECT` cuối của procedure trả `result_code` cộng 9 cột chi tiết:
+**Dòng 371 phụ thuộc chặt vào procedure.** Câu `SELECT` cuối của procedure trả `result_code` cộng 9 cột chi tiết:
 `UserId, UserName, Email, FullName, Privilege, IsActivate, Provider, ProviderUserId, AuthVersion`. Với `LINK_REQUIRED`
 và `ACCOUNT_INACTIVE`, 9 cột chi tiết là `NULL` (`None` trong Python), nhưng vẫn đủ 10 cột nên phép bung không lỗi. Nếu
-ai thêm hay bớt một cột trong procedure, dòng 370 ném `ValueError` và người dùng chỉ thấy câu chung "Không thể kết nối
+ai thêm hay bớt một cột trong procedure, dòng 371 ném `ValueError` và người dùng chỉ thấy câu chung "Không thể kết nối
 hoặc xử lý xác thực" của `_db()`.
 
 **Một tài khoản liên kết cả Google lẫn Facebook.** Bản cũ của procedure ghép mọi liên kết của tài khoản vào kết quả, nên
 trả MỖI liên kết một dòng. Tài khoản có hai liên kết cho 2 dòng, và người đó không đăng nhập được bằng cả Google lẫn
 Facebook ("Database trả kết quả đăng nhập không đúng cấu trúc"). Script `13_proc_user_login_external.sql` hiện nay đã lọc
-theo `@Provider` và `@ProviderUserId` nên chỉ trả một dòng. Đoạn lọc ở dòng 360–365 dành cho máy chủ chưa chạy lại script
+theo `@Provider` và `@ProviderUserId` nên chỉ trả một dòng. Đoạn lọc ở dòng 361–366 dành cho máy chủ chưa chạy lại script
 đó: phần mềm bản mới vẫn đăng nhập được mà không phải đợi cập nhật CSDL. Đoạn lọc không nới lỏng an toàn: nó chỉ giữ dòng
-khớp đúng nhà cung cấp và mã định danh vừa xác thực, và bước kiểm tra chéo ở dòng 394–400 vẫn chạy.
+khớp đúng nhà cung cấp và mã định danh vừa xác thực, và bước kiểm tra chéo ở dòng 397–403 vẫn chạy.
 
-### Dòng 372–391 — `oauth_login()`: ba mã kết quả không cho vào
+### Dòng 373–394 — `oauth_login()`: ba mã kết quả không cho vào
 
 ```python
             # internal_name hiện chưa dùng để cấp quyền.
@@ -848,6 +849,8 @@ khớp đúng nhà cung cấp và mã định danh vừa xác thực, và bướ
                 )
 
             if result_code == "CREATED_PENDING":    # ◄ lần đầu người này đăng nhập: CSDL vừa tạo tài khoản ở trạng thái chờ duyệt
+                # Báo cho các quản trị viên (chuông thông báo) rằng có tài khoản đang chờ họ kích hoạt
+                app_notices.notify_new_account(db, _user_name, internal_email or email, _user_id)    # ◄ ghi thông báo cho mọi quản trị viên; hàm không bao giờ ném lỗi nên không che mất `AccountPendingApproval` bên dưới
                 raise AccountPendingApproval(
                     "Tài khoản đã được tạo với quyền User. Vui lòng chờ quản trị viên kích hoạt trước khi sử dụng phần mềm."
                 )
@@ -861,15 +864,17 @@ khớp đúng nhà cung cấp và mã định danh vừa xác thực, và bướ
                 raise BackendUnavailable("Database trả trạng thái đăng nhập không được hỗ trợ")
 ```
 
+Ở nhánh `CREATED_PENDING`, trước khi báo cho người dùng, mã ghi thông báo "Tài khoản mới chờ kích hoạt" cho các quản trị viên (xem [12f_luu_thong_bao.md](12f_luu_thong_bao.md)). Chỉ nhánh này gọi, vì chỉ lần đầu CSDL mới trả mã đó: các lần đăng nhập sau của cùng người nhận `ACCOUNT_INACTIVE` và không sinh thêm thông báo.
+
 Ba lỗi đầu không phải sự cố. Chúng là câu trả lời bình thường của hệ thống: được hiện trong hộp cảnh báo "Đăng nhập",
 và người dùng ở lại màn hình đăng nhập. Một người dùng mới sẽ thấy hai câu khác nhau theo thời gian. Lần đầu là "Tài
 khoản đã được tạo... chờ quản trị viên kích hoạt" (`CREATED_PENDING`). Các lần sau, chừng nào Admin chưa kích hoạt, là
 "Tài khoản chưa được kích hoạt hoặc đã bị khóa" (`ACCOUNT_INACTIVE`), vì lúc đó liên kết đã tồn tại.
 
-Dòng 390 viết theo lối "chỉ cho qua thứ đã biết": mọi mã không phải `LOGIN_ALLOWED` đều bị chặn. Nếu sau này procedure
+Dòng 393 viết theo lối "chỉ cho qua thứ đã biết": mọi mã không phải `LOGIN_ALLOWED` đều bị chặn. Nếu sau này procedure
 có thêm mã mới mà quên sửa ở đây, kết quả là từ chối chứ không phải lỡ cho vào.
 
-### Dòng 393–413 — `oauth_login()`: kiểm tra chéo rồi cấp phiên
+### Dòng 396–416 — `oauth_login()`: kiểm tra chéo rồi cấp phiên
 
 ```python
             # ---------- Kiểm tra chéo trước khi cấp session ----------
@@ -906,9 +911,9 @@ có thể khác email Google (người dùng đã liên kết một tài khoản
 cùng, việc cấp phiên theo email, tệp phiên ghi nhớ) đều dùng email nội bộ.
 
 **Khác với đăng nhập bằng mật khẩu.** Ở đây không có bước so mật khẩu và không gọi `record_local_login()`: procedure đã
-tự cập nhật `LastLoginAt` khi trả `LOGIN_ALLOWED`. Từ dòng 413, hai đường nhập làm một ở `_remember()`.
+tự cập nhật `LastLoginAt` khi trả `LOGIN_ALLOWED`. Từ dòng 416, hai đường nhập làm một ở `_remember()`.
 
-### Dòng 415–441 — `_revoke()` và `revoke()`: thu hồi token
+### Dòng 418–444 — `_revoke()` và `revoke()`: thu hồi token
 
 ```python
     @staticmethod

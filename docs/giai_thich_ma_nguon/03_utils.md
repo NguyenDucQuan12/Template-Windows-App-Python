@@ -9,7 +9,7 @@ Nhóm tệp này là các tiện ích nhỏ, không gắn với màn hình nào,
 | [`src/utils/check_running.py`](../../src/utils/check_running.py) | 178 | Chỉ cho một bản phần mềm chạy (mutex) và gọi bản đang chạy hiện cửa sổ (event) |
 | [`src/utils/secret_box.py`](../../src/utils/secret_box.py) | 170 | Mã hóa chuỗi bí mật thành dạng `dpapi:...`; đọc/ghi tệp JSON có trường bí mật |
 | [`src/utils/secure_session_store.py`](../../src/utils/secure_session_store.py) | 330 | Lớp bọc Windows DPAPI, hàm ghi tệp kiểu nguyên tử, kho lưu phiên "ghi nhớ đăng nhập" |
-| [`src/utils/device_info.py`](../../src/utils/device_info.py) | 97 | Tạo và tách chuỗi mô tả thiết bị (tên máy, người dùng Windows, hệ điều hành, cách đăng nhập) ghi cùng mỗi phiên đăng nhập |
+| [`src/utils/device_info.py`](../../src/utils/device_info.py) | 102 | Tạo và tách chuỗi mô tả thiết bị (tên máy, người dùng Windows, hệ điều hành, cách đăng nhập) ghi cùng mỗi phiên đăng nhập |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-26. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
@@ -1576,7 +1576,8 @@ PHONG-KETOAN-03 | CONGTY\an.nguyen | Windows 11 | DucQuan (local, Remember) | 19
 | Hàm | Nơi gọi | Chạy lúc nào |
 |---|---|---|
 | `describe_device()` | `AuthAdapter._remember()` trong `src/services/auth_adapter.py` | Mỗi lần đăng nhập thành công, ngay trước khi cấp phiên |
-| `parse_device_info()` | `build_sessions()` trong `src/gui/home_sessions.py` | Mỗi lần trang chủ nạp danh sách phiên |
+| `parse_device_info()` | `build_sessions()` trong `src/gui/home_sessions.py`; `new_device_notice()` trong `src/services/app_notices.py` | Mỗi lần trang chủ nạp danh sách phiên; sau mỗi lần đăng nhập, để biết máy này đã từng dùng chưa |
+| `machine_name()` | `describe_device()`; `App._add_login_notices()` trong `src/main.py` | Khi ghép chuỗi; khi ghi tên máy vào thông báo "đã cập nhật lên phiên bản mới" |
 
 Bốn phần đầu do máy người dùng tự khai. Chúng giúp quản trị viên nhận ra máy, không phải bằng chứng an ninh: một người cố ý có thể đổi tên máy. Phần địa chỉ IP thì do SQL Server ghi nhận từ chính kết nối (xem `_DEVICE_INFO_WITH_ADDRESS` trong [12a_database_service.md](12a_database_service.md)).
 
@@ -1589,8 +1590,9 @@ Bốn phần đầu do máy người dùng tự khai. Chúng giúp quản trị 
 | `DeviceInfo` | 36–49 | Bản ghi năm phần đã tách; `address_text` để hiển thị |
 | `_clean()` | 52–56 | Làm sạch một phần trước khi ghép |
 | `_machine_name()`, `_windows_user()` | 59–72 | Hỏi Windows tên máy và tên người dùng |
-| `describe_device()` | 75–87 | Ghép bốn phần thành chuỗi gửi xuống CSDL |
-| `parse_device_info()` | 90–97 | Tách chuỗi đọc từ CSDL; chịu được chuỗi kiểu cũ |
+| `machine_name()` | 75–77 | Tên máy đã làm sạch, đúng như được ghi trong chuỗi |
+| `describe_device()` | 80–92 | Ghép bốn phần thành chuỗi gửi xuống CSDL |
+| `parse_device_info()` | 95–102 | Tách chuỗi đọc từ CSDL; chịu được chuỗi kiểu cũ |
 
 ### Dòng 1–23 — Docstring và import
 
@@ -1701,7 +1703,17 @@ def _windows_user() -> str:
 | Thuộc miền `CONGTY` | `CONGTY` | `CONGTY\an.nguyen` |
 | Máy cá nhân tên `LAPTOP-AN` | `LAPTOP-AN` | `an.nguyen` |
 
-### Dòng 75–87 — `describe_device()`: ghép chuỗi gửi xuống CSDL
+### Dòng 75–77 — `machine_name()`: tên máy đúng như trong chuỗi
+
+```python
+def machine_name() -> str:
+    """Tên máy này, viết đúng như trong chuỗi DeviceInfo (để so với lịch sử đăng nhập, ghi vào thông báo)."""
+    return _clean(_machine_name(), _MAX_MACHINE)            # ◄ cùng phép làm sạch và cắt mà `describe_device()` dùng cho phần 1
+```
+
+Hàm công khai (không có dấu gạch dưới) vì mô-đun khác cần đúng tên máy đã ghi vào CSDL. Thông báo "Đăng nhập trên thiết bị mới" so tên máy trong lịch sử đăng nhập; nếu một nơi dùng tên thô, nơi kia dùng tên đã cắt 48 ký tự thì hai tên của cùng một máy sẽ khác nhau.
+
+### Dòng 80–92 — `describe_device()`: ghép chuỗi gửi xuống CSDL
 
 ```python
 def describe_device(provider: str, kind: str) -> str:
@@ -1711,7 +1723,7 @@ def describe_device(provider: str, kind: str) -> str:
     - kind    : kiểu phiên ("Remember" = có ghi nhớ đăng nhập, "Session" = chỉ trong lần mở này).
     """
     parts = (
-        _clean(_machine_name(), _MAX_MACHINE),              # ◄ phần 1: tên máy
+        machine_name(),                                     # ◄ phần 1: tên máy (đã làm sạch và cắt cho vừa)
         _clean(_windows_user(), _MAX_USER),                 # ◄ phần 2: người dùng Windows
         _clean(f"{platform.system()} {platform.release()}", _MAX_SYSTEM),  # ◄ phần 3: ví dụ `Windows 11`
         _clean(f"{APP_NAME_SYSTEM} ({provider}, {kind})", _MAX_APP),  # ◄ phần 4: ví dụ `DucQuan (local, Remember)`
@@ -1723,7 +1735,7 @@ Hàm luôn trả đủ bốn phần. Phần rỗng vẫn giữ vị trí (hai d�
 
 Phần 4 là nơi `login_method()` của `src/gui/home_sessions.py` đọc ra cột "Đăng nhập bằng": `local` thành "Mật khẩu", `Remember` thành "(ghi nhớ)".
 
-### Dòng 90–97 — `parse_device_info()`: tách chuỗi đọc từ CSDL
+### Dòng 95–102 — `parse_device_info()`: tách chuỗi đọc từ CSDL
 
 ```python
 def parse_device_info(text) -> DeviceInfo:

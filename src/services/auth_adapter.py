@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
+from services import app_notices
 from services.database_service import MyDatabase
 from services.hash import Hash
 from utils.device_info import describe_device
@@ -378,6 +379,8 @@ class DatabaseAuthAdapter:
                 )
 
             if result_code == "CREATED_PENDING":
+                # Báo cho các quản trị viên (chuông thông báo) rằng có tài khoản đang chờ họ kích hoạt
+                app_notices.notify_new_account(db, _user_name, internal_email or email, _user_id)
                 raise AccountPendingApproval(
                     "Tài khoản đã được tạo với quyền User. Vui lòng chờ quản trị viên kích hoạt trước khi sử dụng phần mềm."
                 )

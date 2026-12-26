@@ -35,6 +35,7 @@ from services.notification_service import (EVENT_ADDED, EVENT_READ, EVENT_READ_A
                                            NotificationApiError, NotificationAuthError, NotificationCenter,
                                            NotificationServerClient, NotificationServerSettings,
                                            NotificationServerSource)
+from utils.constants import NOTIFICATION_KEEP_DAYS
 
 
 def wait_until(condition, timeout: float = 5.0) -> bool:
@@ -47,8 +48,13 @@ def wait_until(condition, timeout: float = 5.0) -> bool:
     return bool(condition())
 
 
+# Kho chỉ giữ thông báo trong NOTIFICATION_KEEP_DAYS ngày, nên thời điểm mẫu phải tính từ HÔM NAY:
+# một ngày cố định sẽ làm kiểm thử tự hỏng khi ngày đó trôi quá hạn giữ.
+RECENT = datetime.now().replace(microsecond=0) - timedelta(days=2)
+
+
 def server_item(identifier: str, title: str = "Tiêu đề", *, read: bool = False,
-                created_at: datetime = datetime(2026, 12, 25, 8, 0)) -> Notification:
+                created_at: datetime = RECENT) -> Notification:
     return Notification(notification_id=identifier, title=title, created_at=created_at, read=read,
                         source=SOURCE_SERVER)
 
@@ -64,15 +70,15 @@ class NotificationCenterTests(unittest.TestCase):
         self.center.subscribe(lambda event, item: self.events.append((event, item)))
 
     def test_add_orders_newest_first_and_counts_unread(self):
-        old = self.center.add("Cũ", created_at=datetime(2026, 1, 1, 8, 0))
-        new = self.center.add("Mới", "Nội dung", severity="warning", created_at=datetime(2026, 1, 2, 8, 0))
+        old = self.center.add("Cũ", created_at=RECENT)
+        new = self.center.add("Mới", "Nội dung", severity="warning", created_at=RECENT + timedelta(days=1))
         self.assertEqual([item.title for item in self.center.items()], ["Mới", "Cũ"])
         self.assertEqual(self.center.unread_count, 2)
         self.assertEqual((new.severity, new.body, new.source, new.read), ("warning", "Nội dung", SOURCE_LOCAL, False))
         self.assertEqual(self.events, [(EVENT_ADDED, old), (EVENT_ADDED, new)])
 
     def test_same_time_keeps_insertion_order(self):
-        moment = datetime(2026, 1, 1, 8, 0)
+        moment = RECENT
         for title in ("một", "hai", "ba"):
             self.center.add(title, created_at=moment)
         self.assertEqual([item.title for item in self.center.items()], ["ba", "hai", "một"])
@@ -184,7 +190,7 @@ class NotificationCenterTests(unittest.TestCase):
 
     def test_oldest_items_are_dropped_beyond_the_limit(self):
         center = NotificationCenter(max_items=10)
-        start = datetime(2026, 1, 1)
+        start = RECENT
         for index in range(15):
             center.add(f"T{index}", created_at=start + timedelta(minutes=index))
         self.assertEqual([item.title for item in center.items()], [f"T{index}" for index in range(14, 4, -1)])
@@ -230,6 +236,76 @@ class NotificationCenterTests(unittest.TestCase):
             thread.join(10)
         self.assertEqual(len(center.items()), 300)
         self.assertEqual(len({item.notification_id for item in center.items()}), 300)
+
+    # ------------------------------------------------------------ hạn giữ, lưu lại, nạp lại
+    def test_generated_ids_do_not_repeat_between_runs(self):
+        """Mã tự sinh không được đếm lại từ 1 ở mỗi lần mở phần mềm: thông báo cũ được nạp lại từ CSDL."""
+        first, second = NotificationCenter().add("Lần chạy trước"), NotificationCenter().add("Lần chạy này")
+        self.assertTrue(first.notification_id.startswith("local-"))
+        self.assertNotEqual(first.notification_id, second.notification_id)
+
+    def test_notifications_older_than_the_retention_are_not_kept(self):
+        self.center.add("Quá hạn", created_at=datetime.now() - timedelta(days=NOTIFICATION_KEEP_DAYS, minutes=1))
+        fresh = self.center.add("Còn hạn", created_at=datetime.now() - timedelta(days=NOTIFICATION_KEEP_DAYS - 1))
+        self.assertEqual(self.center.items(), [fresh])
+        self.assertEqual(self.center.unread_count, 1)
+        self.assertEqual(self.events, [(EVENT_ADDED, fresh)], "thông báo quá hạn không được báo là 'mới'")
+
+    def test_notifications_expire_while_the_app_stays_open(self):
+        """Phần mềm mở nhiều ngày liền: thông báo tự rời khỏi danh sách khi quá hạn giữ, không cần thêm gì."""
+        center = NotificationCenter(keep_days=1)
+        center.add("Sáng nay", created_at=datetime.now() - timedelta(hours=23))
+        self.assertEqual(len(center.items()), 1)
+        later = datetime.now() + timedelta(hours=2)
+        with mock.patch.object(center, "_cutoff", return_value=later - timedelta(days=1)):
+            self.assertEqual(center.items(), [])
+            self.assertEqual(center.unread_count, 0)
+
+    def test_persist_flag(self):
+        self.assertTrue(self.center.add("Lưu vào CSDL").persist)
+        self.assertFalse(self.center.add("Chỉ trong lần chạy này", persist=False).persist)
+
+    def test_restore_loads_history_in_one_step_without_announcing(self):
+        saved = [Notification("a", "Đã đọc", created_at=RECENT, read=True),
+                 Notification("b", "Chưa đọc", created_at=RECENT + timedelta(hours=1)),
+                 Notification("c", "Quá hạn", created_at=datetime.now() - timedelta(days=NOTIFICATION_KEEP_DAYS + 1))]
+        self.assertEqual(self.center.restore(saved), 2)
+        self.assertEqual([(item.notification_id, item.read) for item in self.center.items()],
+                         [("b", False), ("a", True)])
+        self.assertEqual(self.center.unread_count, 1)
+        self.assertEqual(self.events, [(EVENT_RESET, None)], "nạp lịch sử không được dội bong bóng từng thông báo")
+        self.events.clear()
+        self.assertEqual(self.center.restore(saved), 0)
+        self.assertEqual(self.events, [])
+
+    def test_restore_keeps_what_is_on_screen_and_only_merges_the_read_state(self):
+        self.center.add("Nội dung đang hiển thị", notification_id="x", created_at=RECENT)
+        self.center.restore([Notification("x", "Nội dung cũ trong CSDL", created_at=RECENT, read=True)])
+        item = self.center.items()[0]
+        self.assertEqual((item.title, item.read), ("Nội dung đang hiển thị", True))
+        # Chiều ngược lại: đã đọc ở đây, CSDL còn ghi chưa đọc -> vẫn là đã đọc
+        self.center.add("Khác", notification_id="y", created_at=RECENT, read=True)
+        self.center.restore([Notification("y", "Khác", created_at=RECENT)])
+        self.assertTrue(next(item for item in self.center.items() if item.notification_id == "y").read)
+
+    def test_restored_read_state_survives_the_first_server_sync(self):
+        """Đã đọc ở lần mở trước; máy chủ vẫn trả 'chưa đọc' (chưa kịp ghi nhận) -> không được bật lại."""
+        self.center.restore([server_item("S1", read=True)])
+        self.center.replace_source(SOURCE_SERVER, [server_item("S1")], unread_total=1, keep_missing=True)
+        self.assertTrue(self.center.items()[0].read)
+
+    def test_keep_missing_keeps_items_the_server_no_longer_returns(self):
+        self.center.replace_source(SOURCE_SERVER, [server_item("S1"), server_item("S2", read=True)])
+        fresh = self.center.replace_source(
+            SOURCE_SERVER, [server_item("S3", created_at=RECENT + timedelta(hours=1))], unread_total=2,
+            keep_missing=True)
+        self.assertEqual([item.notification_id for item in fresh], ["S3"])
+        self.assertEqual(sorted(item.notification_id for item in self.center.items()), ["S1", "S2", "S3"])
+        # 2 chưa đọc trên máy chủ = S3 + S1 (đang giữ): không được cộng thêm phần "chưa tải về"
+        self.assertEqual(self.center.unread_count, 2)
+        # Không có keep_missing thì vẫn thay toàn bộ như trước
+        self.center.replace_source(SOURCE_SERVER, [server_item("S3")])
+        self.assertEqual([item.notification_id for item in self.center.items()], ["S3"])
 
 
 # ---------------------------------------------------------------------------
@@ -671,9 +747,18 @@ class SourceTests(unittest.TestCase):
         source.start()
         self.assertTrue(wait_until(lambda: self.server_ids() == ["S1"]))
         self.assertEqual([item for event, item in self.events if event == EVENT_ADDED], [])
-        client.items.insert(0, server_item("S2", "Mới tới", created_at=datetime(2026, 12, 25, 9, 0)))
+        client.items.insert(0, server_item("S2", "Mới tới", created_at=RECENT + timedelta(hours=1)))
         self.assertTrue(wait_until(
             lambda: [item.notification_id for event, item in self.events if event == EVENT_ADDED] == ["S2"]))
+
+    def test_items_that_left_the_feed_stay_as_history(self):
+        """Máy chủ chỉ trả một số thông báo gần nhất và tự xóa thông báo hết hạn; chuông vẫn giữ làm lịch sử."""
+        client = FakeClient([server_item("S1"), server_item("S2")])
+        source = self.make_source(client)
+        source.start()
+        self.assertTrue(wait_until(lambda: sorted(self.server_ids()) == ["S1", "S2"]))
+        client.items[:] = [server_item("S3", created_at=RECENT + timedelta(hours=1))]
+        self.assertTrue(wait_until(lambda: sorted(self.server_ids()) == ["S1", "S2", "S3"]))
 
     def test_wrong_account_is_shown_and_not_hammered(self):
         client = FakeClient()

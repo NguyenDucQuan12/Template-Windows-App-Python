@@ -26,6 +26,7 @@ from utils.constants import FILE_PATH, GOOGLE_CLIENT_SECRET_FILE, GOOGLE_OAUTH_S
 from utils.resource import resource_path
 from utils.secure_session_store import SessionStore, StoreError, scrub_legacy_config
 from services.auth_adapter import DatabaseAuthAdapter, AuthSession, AuthError, InvalidSession, BackendUnavailable, REMEMBER_DAYS
+from services import app_notices
 from services.database_service import MyDatabase
 from services.email_service import InternalEmailSender
 from auth.google_auth import GoogleAuthError, GoogleAuthService
@@ -1082,6 +1083,11 @@ class LoginWindow(AppToplevel):
             activated = isinstance(records[0], dict) and bool(records[0].get("IsActivate"))
             if activated:
                 return f"Bạn đã tạo tài khoản thành công với email: {email}. \nHãy đăng nhập để sử dụng phần mềm."
+            # Báo cho các quản trị viên (chuông thông báo) rằng có tài khoản đang chờ họ kích hoạt.
+            # Không báo được cũng không sao: tài khoản đã tạo xong.
+            app_notices.notify_new_account(
+                self.database, username, email,
+                records[0].get("UserId") if isinstance(records[0], dict) else None)
             return (f"Bạn đã tạo tài khoản thành công với email: {email}. \n"
                     "Tài khoản cần được quản trị viên kích hoạt; sau khi được kích hoạt bạn mới đăng nhập được.")
 

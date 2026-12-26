@@ -55,6 +55,10 @@ class FakeDatabase:
         self.calls.append(("revoke_session", token))
         return ok()
 
+    def send_notification(self, title, body="", **options):
+        self.calls.append(("send_notification", title, options))
+        return ok([(1,)])
+
 
 def google_info(**overrides):
     info = {"sub": GOOGLE_ID, "email": EMAIL, "email_verified": True, "name": "Nguyễn Thị Lan"}
@@ -113,6 +117,19 @@ class OAuthLoginTests(unittest.TestCase):
             self.login([link_row("google", GOOGLE_ID, active=False)])
         with self.assertRaises(BackendUnavailable):
             self.login([("TRANG_THAI_LA",) + empty])
+
+    def test_admins_are_notified_about_a_new_account_waiting_for_activation(self):
+        database = FakeDatabase([link_row("google", GOOGLE_ID, "CREATED_PENDING", active=False)])
+        with self.assertRaises(AccountPendingApproval):
+            DatabaseAuthAdapter(database).oauth_login("google", google_info(), remember=False)
+        sent = [call for call in database.calls if call[0] == "send_notification"]
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0][1], "Tài khoản mới chờ kích hoạt")
+        self.assertEqual((sent[0][2]["permission"], sent[0][2]["source_id"]), ("Admin", "account.pending.U001"))
+
+    def test_other_login_results_notify_nobody(self):
+        _session, database = self.login([link_row("google", GOOGLE_ID)])
+        self.assertNotIn("send_notification", [call[0] for call in database.calls])
 
     def test_provider_data_is_validated_before_touching_the_database(self):
         for provider, info in (("github", google_info()), ("google", "không phải dict"),
