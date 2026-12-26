@@ -10,7 +10,7 @@ Bản sao trên máy người dùng: `D:\Project\Window_App_Template` (máy khá
 Skill nằm trong repo mẫu tại `.claude/skills/python-windows-app-template/` (Claude Code tự nạp);
 bản `.zip` của cùng thư mục được tải lên Claude app. Hướng dẫn cho người: `docs/HUONG_DAN_CLAUDE.md`.
 
-**Skill này được tóm tắt từ commit: `68019b945989e68f6d008adb6235392e65e5b1bf` (2026-12-26).**
+**Skill này được tóm tắt từ commit: `28b21a415fe44edf9bf86ab97c59bdc58d00ce8b` (2026-12-26).**
 Dòng trên là mốc để biết mẫu đã thay đổi gì kể từ lần tóm tắt (xem mục "Cập nhật skill").
 
 Đường dẫn script: `${CLAUDE_SKILL_DIR}/scripts/...` (trong Claude Code, biến trỏ tới thư mục chứa SKILL.md;
@@ -83,6 +83,8 @@ src/
 │  ├─ theme.py        table_font(), scaled() – co giãn theo DPI
 │  ├─ dpi.py          hide_grid_widget()/show_grid_widget()
 │  ├─ images.py       load_ctk_image(light, dark, size)
+│  ├─ app_toplevel.py AppToplevel: lớp cha của mọi cửa sổ phụ/hộp thoại có thanh tiêu đề (present() ở dòng cuối __init__);
+│  │                  AppInputDialog(...).get_input(): hỏi một dòng chữ
 │  ├─ top_bar.py      Thanh trên cùng (tên trang, tài khoản, chuông) do main.py tạo; notification_bell.py = chuông +
 │  │                  bảng thông báo; appearance.py = nhớ giao diện sáng/tối. Trang mới KHÔNG cần làm gì để có chúng.
 │  ├─ home_window.py  Trang chủ = quản lý tài khoản (tìm, lọc, xuất CSV, tạo/khóa/đổi quyền...) – trang mẫu đầy đủ nhất
@@ -138,6 +140,11 @@ docs/images/, docs/vi_du/  Ảnh và mã ví dụ của tài liệu (docs/vi_du/
 - Ẩn/hiện widget CTk: `hide_grid_widget()`/`show_grid_widget()` hoặc `grid_forget()`. **Không** dùng `grid_remove()`.
 - Canvas/Text thuần Tk: cỡ chữ từ `table_font()`; kích thước theo `scaled()`.
 - Ảnh: `load_ctk_image(IMAGE["..."], IMAGE["..."], (w, h))`, bọc try/except `(OSError, ValueError)`.
+- Cửa sổ phụ/hộp thoại riêng (có thanh tiêu đề): kế thừa `gui.app_toplevel.AppToplevel`, dựng xong nội dung rồi gọi
+  `self.present(center_on=master, modal=True, focus=<ô đầu>)` ở **dòng cuối** `__init__`. **Không** dùng thẳng
+  `ctk.CTkToplevel` (cửa sổ nháy: hiện–ẩn–hiện, đổi icon ba lần), không tự `after()` để đặt icon/vị trí/`grab_set`.
+  Hỏi một dòng chữ: `AppInputDialog(self, title=..., text=..., initial_value=...).get_input()` (None = hủy), không
+  dùng `ctk.CTkInputDialog`. Mẫu: `references/patterns.md` mục 7.
 
 **CSDL (phía Python)**
 - Chỉ **một** instance `MyDatabase` (tạo trong main.py, truyền xuống trang) vì có semaphore giới hạn kết nối.

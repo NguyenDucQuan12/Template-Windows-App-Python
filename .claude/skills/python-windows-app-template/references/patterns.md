@@ -225,3 +225,49 @@ class InventoryPageTests(GuiTestCase):
 # sys.path.append(PROJECT_DIR)
 ```
 Giữ dạng comment khi bàn giao.
+
+## 7. Hộp thoại / cửa sổ phụ riêng (`gui/app_toplevel.py`)
+
+Hỏi/báo đơn giản vẫn dùng `self.show_info/ask_yes_no...` của `BasePage`. Hỏi một dòng chữ (không dùng `ctk.CTkInputDialog`):
+
+```python
+from gui.app_toplevel import AppInputDialog
+
+name = AppInputDialog(self, title="Đổi tên", text="Tên mới:", initial_value=old).get_input()   # chặn tới khi đóng
+if name is None:        # người dùng bấm Hủy / Esc / nút X
+    return
+```
+
+Cần biểu mẫu riêng thì kế thừa `AppToplevel`
+(không dùng thẳng `ctk.CTkToplevel`: CustomTkinter 5.2.2 cho cửa sổ hiện – ẩn – hiện lại và đổi icon sau 200 ms):
+
+```python
+import customtkinter as ctk
+
+from gui.app_toplevel import AppToplevel
+
+
+class InventoryItemDialog(AppToplevel):
+    """Hộp thoại nhập một mặt hàng; trả kết quả qua hàm on_submit."""
+
+    def __init__(self, master, on_submit):
+        super().__init__(master)                       # cửa sổ được tạo ở trạng thái ẨN, đã có icon của app
+        self.title("Thêm mặt hàng")
+        self.resizable(False, False)
+        self._on_submit = on_submit
+        self.ent_code = ctk.CTkEntry(self, width=260, placeholder_text="Mã hàng")
+        self.ent_code.pack(padx=24, pady=(24, 8))
+        ctk.CTkButton(self, text="Lưu", command=self._submit).pack(padx=24, pady=(8, 24))
+        self.bind("<Escape>", lambda _event: self.destroy())
+        # LUÔN là dòng cuối: hiện MỘT lần phía trên cửa sổ chính, giữ quyền nhập liệu, con trỏ ở ô đầu
+        self.present(center_on=master, modal=True, focus=self.ent_code)
+
+    def _submit(self):
+        self._on_submit(self.ent_code.get().strip())
+        self.destroy()
+```
+- Mở từ trang: `InventoryItemDialog(self, self._save_item)`. Việc nặng (ghi CSDL) do TRANG chạy bằng `self.run_async(...)`.
+- `present()`: `center_on=None` hoặc cửa sổ mốc đang ẩn → cửa sổ độc lập giữa màn hình; `modal=False` → không giữ quyền nhập liệu.
+- Quên `present()` → cửa sổ không bao giờ hiện. Ghi đè `destroy()` → phải gọi `super().destroy()`.
+- Không tự `after()` để đặt icon, vị trí, `transient`, `grab_set`, `focus`: `present()` đã làm đủ, đúng thứ tự.
+- Test: kế thừa `GuiTestCase`, mẫu ở `tests/test_gui_app_toplevel.py` (đếm `<Map>`/`<Unmap>` phải là 1 và 0).
