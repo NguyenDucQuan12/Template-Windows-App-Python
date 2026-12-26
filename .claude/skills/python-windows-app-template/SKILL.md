@@ -29,6 +29,7 @@ trong Claude app, dùng thư mục `scripts/` nằm cạnh SKILL.md).
   `docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md`, `docs/HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md`, `docs/HUONG_DAN_MAY_CHU_CAP_NHAT.md`, `docs/HUONG_DAN_CHATBOT.md`,
   `docs/HUONG_DAN_KHOA_BI_MAT.md` (nhúng/cấp mật khẩu SQL, Gmail, API key), `docs/HUONG_DAN_GUI_EMAIL.md`,
   `docs/HUONG_DAN_CO_SO_DU_LIEU.md` (sơ đồ CSDL, luồng đăng nhập), `docs/HUONG_DAN_THONG_BAO.md` (chuông, Notification Server),
+  `docs/HUONG_DAN_PHIEN_DANG_NHAP.md` (xem ai đang đăng nhập ở đâu, đăng xuất từ xa),
   `docs/HUONG_DAN_THEM_TRANG_DIEU_HUONG.md` (thêm trang, có ảnh + mã mẫu ở `docs/vi_du/`), `docs/BAO_CAO_RA_SOAT_LOI_VAN_HANH.md`
   (lỗi đã sửa / chưa sửa / nghi vấn), `docs/HUONG_DAN_CLAUDE.md`, `update_app/README.md`.
 - **KHÔNG đọc `docs/giai_thich_ma_nguon/`** (giải thích từng dòng cho người, hàng chục nghìn dòng): mã nguồn mới là
@@ -88,6 +89,8 @@ src/
 │  ├─ top_bar.py      Thanh trên cùng (tên trang, tài khoản, chuông) do main.py tạo; notification_bell.py = chuông +
 │  │                  bảng thông báo; appearance.py = nhớ giao diện sáng/tối. Trang mới KHÔNG cần làm gì để có chúng.
 │  ├─ home_window.py  Trang chủ = quản lý tài khoản (tìm, lọc, xuất CSV, tạo/khóa/đổi quyền...) – trang mẫu đầy đủ nhất
+│  ├─ home_sessions.py SessionsPanel (CTkFrame đặt trong trang chủ, mượn run_async/later của trang): ai đang đăng nhập ở
+│  │                  máy nào, lịch sử đăng nhập, "Đăng xuất thiết bị đã chọn"
 │  ├─ chat_window.py, chat_widgets.py (trang Trò chuyện), markdown_view.py (hiển thị Markdown, dùng lại được)
 │  └─ <trang>_window.py, <trang_lớn>_page/ (thư mục các frame con, ví dụ backup_page/)
 ├─ services/          database_service.py (MyDatabase), db_config.py, email_service.py,
@@ -95,9 +98,11 @@ src/
 │                     chatbot_client.py (gọi máy chủ Chatbot, địa chỉ CHATBOT_API_URL trong .env),
 │                     secret_store.py (get_secret: kho khóa bí mật 4 nguồn), secret_cli.py (--provision-secrets),
 │                     db_embedded_config.py / db_machine_config.py (cấu hình CSDL nhúng trong exe / của cả máy),
-│                     notification_service.py (NotificationCenter + nguồn Notification Server) ...
+│                     notification_service.py (NotificationCenter + nguồn Notification Server),
+│                     session_watcher.py (SessionWatcher: phần mềm đang mở tự kiểm tra phiên, do main.py chạy) ...
 ├─ schedule_work/     scheduler.py, tasks.py (TaskDefinition...), builtin_tasks.py (thêm tác vụ ở đây)
-├─ utils/             constants.py (tên, quyền, ảnh, đường dẫn, màu), modal_loading, secret_box...
+├─ utils/             constants.py (tên, quyền, ảnh, đường dẫn, màu, chu kỳ SESSION_*), modal_loading, secret_box,
+│                     device_info.py (mô tả máy ghi vào AuthSessions.DeviceInfo)...
 └─ logger/logger.py   setup_logging() gọi 1 lần trong main.py
 tests/                unittest; CSDL giả lập (FakeDatabase) – không cần SQL Server
 assets/sql/migrations/ Script SQL của nghiệp vụ mới (NNN_<module>_<mô tả>.sql)
@@ -194,6 +199,17 @@ docs/images/, docs/vi_du/  Ảnh và mã ví dụ của tài liệu (docs/vi_du/
   `NotificationServerSource` rồi `center.replace_source(...)` – xem `docs/HUONG_DAN_THONG_BAO.md` mục 7.
 - Quyền chỉ nhận giá trị trong `LIST_PERMISSION`; trang chủ chặn Admin tự khóa/xóa/hạ quyền chính mình – giữ các chốt này.
 
+**Phiên đăng nhập (đăng xuất từ xa có tác dụng ngay)**
+- `main.py` chạy `SessionWatcher` sau khi đăng nhập: `db.check_session(token)` mỗi `SESSION_CHECK_SECONDS` (5 giây),
+  `db.touch_session(token)` mỗi 30 giây. Phiên bị thu hồi / tài khoản bị khóa / đổi mật khẩu-quyền (`AuthVersion` lệch) →
+  phần mềm tự về màn hình đăng nhập kèm lý do (`App.logout(confirm=False)`). Trang mới KHÔNG cần làm gì.
+- Mất kết nối CSDL KHÔNG được coi là hết phiên (`check_session` thất bại → thử lại thưa dần). Đừng thêm chỗ nào tự
+  đăng xuất khi truy vấn lỗi. Hộp thoại đang mở thì chờ đóng rồi mới đăng xuất.
+- Thao tác làm tăng `AuthVersion` của CHÍNH tài khoản đang đăng nhập sẽ đưa người đó ra: hộp xác nhận phải báo trước
+  (xem `HomePage._relogin_note()`).
+- `dbo.AuthSessionActivity` (script `07_`) là tùy chọn: thiếu bảng thì `touch_session`/`list_login_sessions` tự lùi về,
+  ghi một cảnh báo rồi thử lại sau 10 phút. Chi tiết: `docs/HUONG_DAN_PHIEN_DANG_NHAP.md`.
+
 **Phong cách code**
 - Docstring và chú thích **tiếng Việt**; `logger = logging.getLogger(__name__)` ở mỗi tệp; type hint.
 - Hằng số, tên hiển thị, màu (`COLOR[...]`), quyền, đường dẫn ảnh → `utils/constants.py`.
@@ -210,7 +226,7 @@ chạy bằng SSMS: tham số (tên CSDL, login, mật khẩu, giá trị thử)
 
 Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới, không cần hỏi, với điều kiện:
 - **Không tạo trùng, không ALTER/DROP** đối tượng có sẵn: `dbo.Users`, `UserProfiles`, `AuthSessions`,
-  `UserOTP`, `UserExternalLogin`, `usp_User_*`, `usp_UpdateLastLoginAt`, `usp_BackupDatabase`, `usp_Chatbot_ResolveSession`.
+  `AuthSessionActivity`, `UserOTP`, `UserExternalLogin`, `usp_User_*`, `usp_UpdateLastLoginAt`, `usp_BackupDatabase`, `usp_Chatbot_ResolveSession`.
   Cũng không `TRUNCATE`, không tạo/xóa chỉ mục trên các bảng đó, không `sp_rename`, không sửa dữ liệu của chúng trong
   migration. Cần thêm thông tin cho người dùng → bảng riêng của module có khóa ngoại tới `dbo.Users`.
 - Đặt tên theo module: bảng `dbo.<Module><Thực thể>`, procedure `dbo.usp_<Module>_<Hành động>`,

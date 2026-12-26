@@ -9,9 +9,10 @@ Ngày rà soát: 26/12/2026. Phạm vi: toàn bộ mã trong `src/`, `update_app
   khi phần mềm chạy thật, rồi chạy thử những chỗ rõ ràng. Lỗi nào chắc chắn và sửa gọn được thì đã sửa kèm kiểm thử.
 - **Kết quả.** 40 lỗi có sẵn trong mã và tài liệu đã được sửa (mục 2.1 tới 2.5), cùng 8 lỗi trong các công cụ của
   skill Claude (mục 2.7). 26 lỗi trong phần mới viết ở đợt này được tìm ra khi rà soát lại và sửa trước khi bàn
-  giao (mục 2.6). 34 điểm đã xác nhận bằng cách đọc mã nhưng **chưa sửa**, kèm lý do và hướng xử lý (mục 3).
+  giao (mục 2.6). 33 điểm đã xác nhận bằng cách đọc mã nhưng **chưa sửa**, kèm lý do và hướng xử lý (mục 3).
   76 dòng nghi vấn **chưa kiểm chứng**, phần lớn ở các trang sao lưu/giám sát SQL Server và ở script SQL (mục 4).
-  Sau khi bàn giao, 1 lỗi giao diện do người dùng báo đã được sửa (mục 2.8).
+  Sau khi bàn giao, 1 lỗi giao diện do người dùng báo đã được sửa (mục 2.8), và việc đăng xuất từ xa được làm cho có
+  tác dụng ngay với phần mềm đang mở, kèm khung xem phiên đăng nhập ở trang chủ (mục 2.9).
 - **Việc bạn cần tự làm** vì tôi không làm thay được: mục 1.
 - **Trạng thái kiểm thử sau khi sửa:** xem mục 6.
 
@@ -84,6 +85,19 @@ Giải thích đầy đủ: [HUONG_DAN_KHOA_BI_MAT.md](HUONG_DAN_KHOA_BI_MAT.md)
   thấp; tôi giữ nguyên vì đó là cấu hình đang dùng của bạn.
 - Mật khẩu nhúng trong exe chỉ được **làm rối**, không phải mã hóa an toàn tuyệt đối. Luôn dùng tài khoản quyền tối
   thiểu cho mọi thứ nhúng vào exe.
+
+### 1.7. Chạy script 07 và thử đăng xuất từ xa trên hai máy (Thấp)
+
+Phần bổ sung ở mục 2.9 chạy được ngay với CSDL hiện tại. Hai việc cần bạn làm khi tiện:
+
+- Chạy [`docs/database/07_table_auth_session_activity.sql`](database/07_table_auth_session_activity.sql) bằng SSMS, trên
+  CSDL thử nghiệm trước rồi tới CSDL thật. Tệp chỉ tạo một bảng mới, không sửa bảng nào. Chưa chạy thì trang chủ
+  không biết phiên nào đang mở phần mềm; mọi thứ khác vẫn hoạt động.
+- Thử trên hai máy thật: đăng nhập một tài khoản thường ở máy A, đăng nhập Admin ở máy B, bấm "Đăng xuất thiết bị đã
+  chọn"; máy A phải về màn hình đăng nhập trong khoảng 5 giây. Tôi mới thử việc này với CSDL giả lập.
+
+Máy còn chạy bản phần mềm cũ không tự thoát khi bị đăng xuất từ xa; hãy phát hành bản mới để mọi máy cập nhật.
+Chi tiết: [HUONG_DAN_PHIEN_DANG_NHAP.md](HUONG_DAN_PHIEN_DANG_NHAP.md).
 
 ---
 
@@ -217,6 +231,25 @@ Lỗi do người dùng báo sau đợt rà soát. Số đo trước và sau khi
 |---|---|---|---|---|
 | 49 | Thấp | Bấm "Thêm tài khoản" ở trang chủ: một cửa sổ kiểu Tk (thanh tiêu đề sáng, icon lông vũ) hiện ra ở chỗ Windows tự chọn, biến mất, rồi hiện lại giữa cửa sổ chính với icon CustomTkinter, sau đó mới đổi sang icon của ứng dụng. Hộp thoại cấu hình CSDL, cửa sổ đăng nhập và hộp "Đổi tên cuộc trò chuyện" (`CTkInputDialog`, nút ghi "Ok"/"Cancel") bị cùng kiểu. Nguyên nhân: `CTkToplevel` của CustomTkinter 5.2.2 tự cho cửa sổ hiện sau 5 ms, ẩn rồi hiện lại sau mỗi lệnh `resizable()`, và tự đặt icon của nó sau 200 ms | Bốn cửa sổ dùng lớp chung `AppToplevel` (`src/gui/app_toplevel.py`; hộp đổi tên dùng `AppInputDialog` cùng tệp): cửa sổ ẩn cho tới khi dựng xong, `present()` cho hiện một lần, đã vẽ đủ nội dung, đúng vị trí và màu thanh tiêu đề; icon của thư viện bị từ chối. `main.py` đặt icon của ứng dụng làm icon mặc định cho mọi cửa sổ phụ | `test_gui_app_toplevel`, `test_gui_chat` |
 
+### 2.9. Bổ sung sau khi bàn giao: đăng xuất từ xa có tác dụng ngay, xem phiên đăng nhập
+
+Xuất phát từ câu hỏi của người dùng: bấm "Đăng xuất mọi thiết bị" thì người đang dùng có bị đưa ra ngay không.
+Hướng dẫn sử dụng: [HUONG_DAN_PHIEN_DANG_NHAP.md](HUONG_DAN_PHIEN_DANG_NHAP.md).
+
+| # | Mức | Vấn đề | Đã sửa thế nào | Kiểm thử |
+|---|---|---|---|---|
+| 50 | Vừa | "Đăng xuất mọi thiết bị", khóa tài khoản, đổi quyền, đổi mật khẩu chỉ ghi vào CSDL. Phần mềm **đang mở** ở máy khác không kiểm tra lại phiên, nên người dùng vẫn làm việc tiếp cho tới khi tự đóng phần mềm; chỉ lần mở sau mới bị từ chối | Luồng nền `SessionWatcher` hỏi CSDL 5 giây một lần (`check_session()`). Phiên hết hiệu lực thì phần mềm về màn hình đăng nhập kèm lý do. Mất kết nối CSDL không làm ai bị đăng xuất; hộp thoại đang mở không bị cắt ngang | `tests/test_login_sessions.py`, kịch bản `remote-logout` của `tests/test_app_smoke.py`. Đo trên phần mềm thật với CSDL giả lập: về màn hình đăng nhập sau khoảng 3 giây |
+| 51 | Thấp | Cột `DeviceInfo` của phiên chỉ ghi "Remember" hoặc "Session", không cho biết phiên thuộc máy nào | Ghi tên máy, người dùng Windows, hệ điều hành, cách đăng nhập; SQL Server nối thêm địa chỉ IP của kết nối | `DeviceInfoTests`, `CreateSessionDeviceTests`; biểu thức SQL đã chạy thử (chỉ đọc) trên SQL Server cục bộ |
+| 52 | Thấp | Lỗi 229 của SQL Server (thiếu quyền) hiện thành "Không thể xử lý cơ sở dữ liệu." | Thêm mã `PERMISSION_DENIED` với câu báo riêng | `TouchSessionTests` |
+| 53 | Thấp | Admin tự đổi mật khẩu hoặc tự đặt lại quyền của chính mình thì phiên của mình hết hiệu lực mà không được báo trước (trước đây nằm ở mục 3.1) | Hộp xác nhận thêm câu "làm xong, phần mềm sẽ quay về màn hình đăng nhập"; câu báo sau khi liên kết Google cho chính mình cũng được sửa cho đúng | `SelfProtectionTests` |
+
+Chức năng mới đi kèm: khung "Phiên đăng nhập" ở trang chủ (tài khoản nào đang đăng nhập ở máy nào, lịch sử đăng nhập,
+nút "Đăng xuất thiết bị đã chọn") và bảng tùy chọn `dbo.AuthSessionActivity` để biết phiên nào đang mở phần mềm.
+
+Những gì **chưa** được thử: script [`07_table_auth_session_activity.sql`](database/07_table_auth_session_activity.sql)
+chưa chạy trên CSDL nào, và câu `MERGE` ghi nhịp mới được biên dịch và chạy thử trên một bảng tạm trong bộ nhớ. Hai máy
+thật đăng xuất lẫn nhau qua SQL Server thật cũng chưa được thử. Xem mục 1.7.
+
 ---
 
 ## 3. Đã xác nhận, chưa sửa
@@ -232,7 +265,6 @@ tác bằng dòng lệnh (`email_service.py`).
 | Vừa | `auth_adapter.py` | Kết quả của bước ghi nhận đăng nhập (`record_local_login`) không được kiểm tra. Tài khoản bị khóa đúng lúc đang đăng nhập vẫn vào được phiên đó, không có token | Kiểm tra `success` và từ chối đăng nhập |
 | Vừa | `login_gui.py` | Lỗi lạ khi đăng nhập được ghép nguyên văn vào câu báo cho người dùng và vào log | Chỉ ghi tên loại lỗi |
 | Vừa | Thiết kế | Không khóa tạm khi nhập sai mật khẩu nhiều lần. Mã OTP giới hạn 5 lần thử mỗi mã nhưng không giới hạn số lần xin mã mới | Thêm bộ đếm ở CSDL (thay đổi bảng, cần bạn quyết định) |
-| Thấp | `home_window.py` | Admin tự đổi mật khẩu hoặc tự đặt lại quyền của chính mình ở trang chủ làm phiên ghi nhớ của mình mất hiệu lực mà không báo trước | Thêm một câu cảnh báo trong hộp xác nhận |
 | Thấp | `login_gui.py` | Hủy lúc đang chờ Google: luồng chờ và cổng tạm vẫn sống tới 120 giây; bấm lại nhiều lần thì dồn nhiều luồng | Thêm hàm hủy cho dịch vụ Google |
 | Thấp | `login_gui.py` | Xác nhận Google sát giây thứ 120 trên mạng chậm có thể bị báo hết giờ | Nới thời gian chờ phía giao diện thêm vài giây |
 | Thấp | `database_service.py` | Bảy chỗ ghi nguyên văn lỗi của ODBC vào log ngay trước khi gọi `_failure()`, trái với quy ước của chính tệp này (không ghi nội dung lỗi ODBC, vì có thể chứa email hoặc giá trị trùng khóa) | Chỉ ghi tên loại lỗi và mã lỗi |
@@ -429,7 +461,7 @@ pháp). Sửa chúng là sửa bảng và thủ tục có sẵn, nên phần nà
 |---|---|---|
 | `tests/test_notification_service.py` | 59 | Kho thông báo, lời gọi API, luồng nền, WebSocket, đồng bộ "đã đọc" |
 | `tests/test_secret_store.py` | 46 | Kho khóa bí mật: bốn nguồn, DPAPI, tệp hỏng, chủ sở hữu kho của máy, lệnh cấp khóa |
-| `tests/test_gui_home.py` | 23 | Trang chủ: tự tải, tìm, lọc, xuất, chốt tự bảo vệ, tạo tài khoản, liên kết Google |
+| `tests/test_gui_home.py` | 24 | Trang chủ: tự tải, tìm, lọc, xuất, chốt tự bảo vệ, tạo tài khoản, liên kết Google, báo trước khi thao tác làm mất phiên của chính mình |
 | `tests/test_secret_tools.py` | 20 | Công cụ nhúng khóa và cấu hình CSDL |
 | `tests/test_safety_guards.py` | 22 | Các chốt an toàn ở mục 2.1 và 2.2, hạn dùng của mã OTP |
 | `tests/test_home_helpers.py` | 15 | Hàm tính toán của trang chủ |
@@ -440,7 +472,9 @@ pháp). Sửa chúng là sửa bảng và thủ tục có sẵn, nên phần nà
 | `tests/test_gui_doc_examples.py` | 4 | Ví dụ đi kèm tài liệu |
 | `tests/test_gui_app_toplevel.py` | 12 | Cửa sổ phụ hiện một lần, đúng chỗ, đúng icon, giữ con trỏ nhập liệu; hộp hỏi một dòng chữ (mục 2.8) |
 | `tests/test_gui_chat.py` | +1 | Hộp đổi tên được điền sẵn tiêu đề cũ (mục 2.8) |
-| `tests/test_app_smoke.py` | +3 | Khởi động lỗi, cấu hình bị khóa, báo trước khi khởi động lại |
+| `tests/test_login_sessions.py` | 50 | Mô tả thiết bị, ba hàm CSDL của phiên, luồng tự kiểm tra phiên, chữ hiển thị (mục 2.9) |
+| `tests/test_gui_home_sessions.py` | 29 | Khung "Phiên đăng nhập": liệt kê, lọc, tự nạp lại, đăng xuất từng thiết bị (mục 2.9) |
+| `tests/test_app_smoke.py` | +4 | Khởi động lỗi, cấu hình bị khóa, báo trước khi khởi động lại, phiên bị thu hồi từ máy khác (mục 2.9) |
 | `tests/test_update_server.py` | +4 | Máy chủ cập nhật chạy bằng thông số trong tệp |
 | `tests/test_db_machine_config.py` | +20 | Cấu hình của máy: lỗi đĩa, chủ sở hữu tệp và thư mục, thư mục lạ bị gạt sang bên, lệnh `icacls` thật trên thư mục tạm |
 | `update_app/tests/` | +30 | Công cụ chạy bằng thông số trong tệp (tệp mới `test_run_scripts.py`), hỏi lại trước khi phát hành, kiểm tra bản build |
@@ -457,17 +491,17 @@ python .claude\skills\python-windows-app-template\scripts\run_checks.py
 python docs\giai_thich_ma_nguon\kiem_tra_tai_lieu.py
 ```
 
-Kết quả lần chạy cuối (26/12/2026, Windows 11, Python 3.12; sau bản sửa ở mục 2.8):
+Kết quả lần chạy cuối (26/12/2026, Windows 11, Python 3.12; sau phần bổ sung ở mục 2.9):
 
 | Bước | Kết quả |
 |---|---|
 | Biên dịch `src`, `tests`, `tools` | Đạt |
 | Quét mật khẩu viết cứng và tệp cấu hình theo máy nằm trong git | Đạt |
-| `unittest` mức full (26 module) | 511 kiểm thử, đạt hết |
+| `unittest` mức full (28 module) | 592 kiểm thử, đạt hết |
 | `pytest` của `update_app` | 96 đạt, 1 bỏ qua |
 | Đối chiếu tài liệu giải thích mã nguồn với mã | 40 tài liệu, khớp hết |
 
-Ngoài ra, trước bản sửa ở mục 2.8, đã thử tạo một app mới bằng `new_app.py` từ bản mã lúc đó (ẩn hai trang demo) rồi chạy
+Ngoài ra, trước các bản sửa ở mục 2.8 và 2.9, đã thử tạo một app mới bằng `new_app.py` từ bản mã lúc đó (ẩn hai trang demo) rồi chạy
 `run_checks.py --level full` trong app đó: đạt, 497 kiểm thử. Phần kiểm thử của `update_app` không chạy trong lần thử
 này vì app thử chưa có môi trường ảo riêng của `update_app`.
 
@@ -480,6 +514,7 @@ Những gì kiểm thử tự động **không** bao phủ, cần thử tay khi 
 - Lệnh `--provision-db` / `--provision-secrets` chạy bằng quyền Administrator trên một máy thật (mục 1.5).
 - Các lệnh cài dịch vụ, mở tường lửa, Task Scheduler trong hướng dẫn máy chủ cập nhật.
 - Câu lệnh tạo mã OTP mới (mục 2.2) và các script SQL trong `docs/database/` (mục 4.7) với một CSDL thật.
+- Đăng xuất từ xa giữa hai máy thật qua SQL Server thật, và script `07_` (mục 1.7).
 - Các phần chưa có kiểm thử nào nhắc tới theo tên: đăng nhập Google/Facebook (`google_auth.py`, `facebook_auth.py`),
   biểu tượng khay (`tray_icon.py`), màn hình chờ (`modal_loading.py`), `db_concurrency.py`, và các khung
   `connection_frame`, `logs_frame`, `restore_frame`, `databases_frame`, `dashboard_frame` của trang Cơ sở dữ liệu.

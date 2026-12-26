@@ -10,6 +10,9 @@ Bố cục của trang (từ trên xuống):
     ├──────────────────────────────────────────────────┬────────────────────────────┤
     │ Bảng tài khoản (bấm tiêu đề cột để sắp xếp)      │ Tài khoản đang chọn        │
     │                                                  │ chi tiết + các nút thao tác│
+    ├──────────────────────────────────────────────────┤                            │
+    │ Phiên đăng nhập: ai đang đăng nhập ở máy nào,    │                            │
+    │ lịch sử đăng nhập, đăng xuất từng thiết bị       │                            │
     └──────────────────────────────────────────────────┴────────────────────────────┘
 
 Các chức năng:
@@ -17,6 +20,8 @@ Các chức năng:
 - Tìm kiếm không phân biệt hoa/thường và dấu tiếng Việt; lọc theo trạng thái, theo quyền.
 - Tạo tài khoản, kích hoạt / khóa, đổi quyền, đổi mật khẩu, đăng xuất mọi thiết bị, liên kết Google, xóa.
 - Xuất danh sách đang hiển thị ra tệp CSV (mở được bằng Excel).
+- Khung "Phiên đăng nhập" (gui/home_sessions.py): tài khoản nào đang đăng nhập ở máy nào, lịch sử đăng nhập,
+  đăng xuất từng thiết bị; phần mềm đang mở ở máy bị đăng xuất tự quay về màn hình đăng nhập sau vài giây.
 - Chặn thao tác tự khóa / tự xóa / tự hạ quyền chính tài khoản đang đăng nhập (tránh mất quyền quản trị).
 
 Mọi truy vấn CSDL chạy ở luồng nền qua self.run_async (xem gui/base_page.py); giao diện không bị đơ.
@@ -42,6 +47,7 @@ import customtkinter
 from auth.google_auth import GoogleAuthService
 from gui.app_toplevel import AppToplevel
 from gui.base_page import BasePage
+from gui.home_sessions import SessionsPanel
 from gui.theme import MISSING_VALUE_FOREGROUND, scaled
 from gui.widgets import create_table
 from services.database_service import MyDatabase
@@ -53,6 +59,7 @@ from utils.constants import (
     GOOGLE_OAUTH_SCOPES,
     LIST_PERMISSION,
     PERMISSION,
+    SESSION_CHECK_SECONDS,
 )
 from utils.resource import resource_path
 
@@ -391,9 +398,11 @@ class HomePage(BasePage):
         # Truyền vào đối tượng của phần mềm chính
         super().__init__(parent, database_service, app_context=app_context)
 
-        # Lưới của trang: cột 0 (bảng) co giãn, cột 1 (khung thao tác) rộng cố định; hàng 2 co giãn
+        # Lưới của trang: cột 0 (bảng) co giãn, cột 1 (khung thao tác) rộng cố định; hàng 2 (bảng tài khoản)
+        # và hàng 3 (phiên đăng nhập) chia nhau chiều cao còn lại theo tỉ lệ 3 : 2
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
+        self.grid_rowconfigure(2, weight=3)
+        self.grid_rowconfigure(3, weight=2)
 
         # Tài khoản đang chọn và dữ liệu gốc của từng dòng trong bảng (khóa là mã dòng của Treeview)
         self._selected: Optional[SelectedAccount] = None
@@ -419,7 +428,10 @@ class HomePage(BasePage):
         self.create_toolbar(row=1)
         self.treeview_account = self.create_treeview_account_login_frame(
             row=2, column=0, title="Danh sách tài khoản")
-        self.create_setting_account_login_frame(row=2, column=1, rowspan=1, title="Tài khoản đang chọn")
+        self.create_setting_account_login_frame(row=2, column=1, rowspan=2, title="Tài khoản đang chọn")
+        # Khung phiên đăng nhập nằm dưới bảng tài khoản; chọn một tài khoản thì khung chỉ hiện phiên của tài khoản đó
+        self.sessions_panel = SessionsPanel(self, format_moment=format_moment)
+        self.sessions_panel.grid(row=3, column=0, padx=5, pady=(0, 6), sticky="nsew")
         self._refresh_action_buttons()
         self._show_account_details(None)
 
@@ -430,6 +442,12 @@ class HomePage(BasePage):
         """Mở trang lần đầu thì tự nạp danh sách (không bật màn hình chờ, không bật hộp thoại)."""
         if not self._loaded_once and not self._loading:
             self.get_info_all_user(silent=True)
+        # Nạp phiên đăng nhập và tự nạp lại định kỳ trong lúc trang đang hiện
+        self.sessions_panel.on_show()
+
+    def on_hide(self) -> None:
+        """Chuyển sang trang khác: khung phiên đăng nhập thôi tự nạp lại."""
+        self.sessions_panel.on_hide()
 
     # ------------------------------------------------------------------
     # Dựng giao diện
@@ -686,6 +704,7 @@ class HomePage(BasePage):
         self._selected = account if account is not None and account.user_id else None
         self._refresh_action_buttons()
         self._show_account_details(self._selected)
+        self.sessions_panel.set_account(self._selected)
 
     def clear_selected_account(self):
         """
@@ -694,6 +713,7 @@ class HomePage(BasePage):
         self._selected = None
         self._refresh_action_buttons()
         self._show_account_details(None)
+        self.sessions_panel.set_account(None)
 
     def _require_selection(self) -> Optional[SelectedAccount]:
         """Trả về tài khoản đang chọn; nếu chưa chọn thì nhắc người dùng."""
@@ -744,6 +764,10 @@ class HomePage(BasePage):
         Nạp danh sách tài khoản từ CSDL và hiển thị lên bảng.
         silent=True (tự nạp khi mở trang): không bật màn hình chờ, lỗi chỉ ghi ở dòng trạng thái.
         """
+        if not silent:
+            # Bấm "Làm mới" hoặc vừa thao tác xong với một tài khoản (khóa, đổi quyền, đăng xuất mọi thiết bị...):
+            # phiên đăng nhập cũng có thể vừa đổi theo
+            self.sessions_panel.reload()
         if self._loading:
             # Đang nạp dở (ví dụ lượt tự nạp lúc mở trang) mà dữ liệu vừa thay đổi: ghi nhớ để nạp thêm
             # một lượt nữa, vì lượt đang chạy có thể đã đọc CSDL TRƯỚC thay đổi đó.
@@ -1079,6 +1103,16 @@ class HomePage(BasePage):
                           "Hãy nhờ một quản trị viên khác thực hiện.")
         return True
 
+    def _relogin_note(self, account: SelectedAccount) -> str:
+        """
+        Câu thêm vào hộp xác nhận khi thao tác (đổi mật khẩu, đặt lại quyền) nhắm vào CHÍNH tài khoản đang đăng
+        nhập: thao tác làm phiên hiện tại hết hiệu lực, phần mềm sẽ đưa người dùng về màn hình đăng nhập.
+        """
+        if not self._is_current_user(account):
+            return ""
+        return ("\n\nĐây là tài khoản bạn đang dùng: làm xong, phần mềm sẽ quay về màn hình đăng nhập "
+                "và bạn phải đăng nhập lại.")
+
     def activate_account_user(self, activate=True):
         """
         Nút bấm kích hoạt (activate=True) hoặc khóa (activate=False) tài khoản người dùng
@@ -1137,7 +1171,8 @@ class HomePage(BasePage):
             return
         if not self.ask_ok_cancel(
                 "Thay đổi quyền hạn",
-                f"Bạn có chắc chắn muốn thay đổi quyền hạn người dùng: {account.username} thành {privilege}"):
+                f"Bạn có chắc chắn muốn thay đổi quyền hạn người dùng: {account.username} thành {privilege}"
+                + self._relogin_note(account)):
             return
 
         logger.info("Sử dụng chức năng thay đổi quyền hạn người dùng: %s", account.username)
@@ -1162,8 +1197,9 @@ class HomePage(BasePage):
             return
         if not self.ask_ok_cancel(
                 "Đăng xuất mọi thiết bị",
-                f"Thu hồi mọi phiên đăng nhập của {account.username}?\n"
-                "Mọi máy đang ghi nhớ đăng nhập tài khoản này sẽ phải đăng nhập lại."):
+                f"Thu hồi mọi phiên đăng nhập của {account.username}?\n\n"
+                f"Phần mềm đang mở bằng tài khoản này ở mọi máy sẽ quay về màn hình đăng nhập trong khoảng "
+                f"{SESSION_CHECK_SECONDS} giây; máy đang ghi nhớ đăng nhập sẽ phải đăng nhập lại."):
             return
 
         logger.info("Sử dụng chức năng thu hồi mọi phiên đăng nhập của người dùng: %s", account.username)
@@ -1181,7 +1217,8 @@ class HomePage(BasePage):
         if account is None:
             return
         if not self.ask_ok_cancel("Thay đổi mật khẩu",
-                                  f"Bạn có chắc chắn muốn thay đổi mật khẩu người dùng: {account.username}"):
+                                  f"Bạn có chắc chắn muốn thay đổi mật khẩu người dùng: {account.username}"
+                                  + self._relogin_note(account)):
             return
 
         new_password = self.input_change_password.get()
@@ -1334,13 +1371,13 @@ class HomePage(BasePage):
 
         if code == "LINKED":
             # Procedure tăng AuthVersion của tài khoản khi liên kết: mọi phiên đăng nhập đã cấp trước đó hết hiệu
-            # lực (ghi nhớ đăng nhập, token mà trang Trò chuyện gửi đi). Phải nói rõ điều này, nếu không người
-            # dùng chỉ thấy các tính năng đó báo lỗi phiên mà không biết vì sao.
+            # lực, phần mềm đang mở bằng tài khoản đó tự quay về màn hình đăng nhập (services/session_watcher.py).
+            # Phải nói trước điều này, nếu không người dùng bị đưa ra mà không biết vì sao.
             if account is not None and self._is_current_user(account):
-                note = ("Vì lý do an toàn, phiên đăng nhập hiện tại của bạn không còn hiệu lực. Hãy đăng xuất rồi "
-                        "đăng nhập lại để dùng tiếp trang Trò chuyện và tính năng ghi nhớ đăng nhập.")
+                note = ("Vì lý do an toàn, phiên đăng nhập hiện tại của bạn không còn hiệu lực: phần mềm sẽ tự "
+                        "quay về màn hình đăng nhập sau ít giây. Hãy đăng nhập lại để dùng tiếp.")
             else:
-                note = ("Vì lý do an toàn, các phiên đăng nhập đã lưu của tài khoản này không còn hiệu lực: "
+                note = ("Vì lý do an toàn, mọi phiên đăng nhập của tài khoản này không còn hiệu lực: "
                         "người dùng đó sẽ phải đăng nhập lại.")
             self.show_info("Liên kết Google", f"Liên kết tài khoản Google thành công.\n\n{note}")
         elif code == "ALREADY_LINKED":

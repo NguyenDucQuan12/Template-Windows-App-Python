@@ -4,13 +4,13 @@ Nhóm tệp này dựng phần "khung" bao quanh mọi trang của phần mềm:
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/utils/constants.py`](../../src/utils/constants.py) | 198 | Tên phần mềm, hành vi mặc định, màu, tên trang, quyền, đường dẫn tệp và ảnh |
+| [`src/utils/constants.py`](../../src/utils/constants.py) | 207 | Tên phần mềm, hành vi mặc định, màu, tên trang, quyền, đường dẫn tệp và ảnh |
 | [`src/gui/navigation.py`](../../src/gui/navigation.py) | 250 | Danh sách các trang, hàm tạo trang, thanh điều hướng bên trái |
 | [`src/gui/appearance.py`](../../src/gui/appearance.py) | 116 | Áp dụng và ghi nhớ lựa chọn sáng/tối |
 | [`src/gui/top_bar.py`](../../src/gui/top_bar.py) | 64 | Thanh trên cùng: tên trang, tài khoản, chuông |
 | [`src/gui/notification_bell.py`](../../src/gui/notification_bell.py) | 424 | Nút chuông có huy hiệu số chưa đọc và bảng danh sách thông báo |
 
-> Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-25. Sau khi sửa mã, chạy
+> Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-26. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
 
 Quy ước đọc: phần sau dấu `# ◄` là lời giải thích của tài liệu, không có trong tệp nguồn. Chú thích `#` thường là chú thích gốc của tác giả.
@@ -32,12 +32,13 @@ Các nơi dùng chính: `src/main.py` (tên, cập nhật, nút X), `src/core/pa
 | Tên và thư mục | 4–11 | Danh tính của phần mềm trên máy |
 | Cập nhật tự động, mutex | 12–22 | Nhịp tải bản mới; khóa chỉ cho chạy một bản |
 | Hành vi giao diện | 24–41 | Nút X, cấu hình CSDL, sáng/tối, thông báo |
-| `SCHEDULE` | 43–63 | Lịch ban đầu của các tác vụ tự động |
-| `COLOR` | 65–112 | Bảng màu |
-| Tên trang, quyền | 115–129 | Nhãn điều hướng và ba mức quyền |
-| `FILE_PATH`, `IMAGE` | 131–177 | Đường dẫn tệp cấu hình và ảnh |
-| Google OAuth | 179–185 | Tệp cấu hình và phạm vi xin quyền |
-| Cột bảng tài khoản | 188–198 | Thứ tự dữ liệu và thứ tự hiển thị |
+| Phiên đăng nhập | 43–50 | Chu kỳ kiểm tra phiên, ghi nhịp hoạt động, tự nạp bảng phiên ở trang chủ |
+| `SCHEDULE` | 52–72 | Lịch ban đầu của các tác vụ tự động |
+| `COLOR` | 74–121 | Bảng màu |
+| Tên trang, quyền | 124–138 | Nhãn điều hướng và ba mức quyền |
+| `FILE_PATH`, `IMAGE` | 140–186 | Đường dẫn tệp cấu hình và ảnh |
+| Google OAuth | 188–194 | Tệp cấu hình và phạm vi xin quyền |
+| Cột bảng tài khoản | 197–207 | Thứ tự dữ liệu và thứ tự hiển thị |
 
 ### Dòng 1–22 — Tên phần mềm, nhịp cập nhật và mutex
 
@@ -98,7 +99,37 @@ NOTIFICATION_TOAST_WHEN_HIDDEN = True  # Cửa sổ đang ẩn ở khay hệ th�
 
 `NOTIFICATION_POLL_SECONDS` chỉ là giá trị mặc định. `NotificationServerSettings.load()` trong `src/services/notification_service.py` ưu tiên thông số cùng tên khai báo ngoài mã nguồn, và không nhận số nhỏ hơn 5 giây.
 
-### Dòng 43–63 — `SCHEDULE`: lịch ban đầu của các tác vụ tự động
+### Dòng 43–50 — Chu kỳ của phiên đăng nhập: kiểm tra, ghi nhịp, tự nạp lại
+
+```python
+# Phiên đăng nhập (services/session_watcher.py, gui/home_sessions.py; xem docs/HUONG_DAN_PHIEN_DANG_NHAP.md)
+# ◄ `SessionWatcher` (src/services/session_watcher.py) đọc ba hằng số CHECK, HEARTBEAT, RETRY
+SESSION_CHECK_SECONDS = 5             # Chu kỳ phần mềm đang mở hỏi CSDL "phiên của tôi còn dùng được không":
+                                      # bị đăng xuất từ xa thì chậm nhất sau chừng này giây là về màn hình đăng nhập
+SESSION_HEARTBEAT_SECONDS = 30        # Chu kỳ phần mềm đang mở ghi "tôi đang chạy" (bảng dbo.AuthSessionActivity)
+# ◄ `LoginSession.online` (src/gui/home_sessions.py) đọc hằng số này
+SESSION_ONLINE_SECONDS = 90           # Có ghi nhịp trong chừng này giây gần đây thì coi là "đang mở phần mềm"
+SESSION_RETRY_SECONDS = 30            # Không hỏi được CSDL (mất mạng): thử lại sau chừng này giây, rồi thưa dần
+# ◄ `SessionsPanel` (src/gui/home_sessions.py) đọc hằng số này
+SESSION_LIST_REFRESH_SECONDS = 20     # Bảng "Phiên đăng nhập" ở trang chủ tự nạp lại sau chừng này giây
+# ◄ `App._on_session_invalid()` (src/main.py) đọc hằng số này; đơn vị là MILI GIÂY, năm hằng số trên là giây
+SESSION_DIALOG_RETRY_MS = 700         # Bị đăng xuất từ xa lúc đang mở hộp thoại: chờ hộp thoại đóng, thử lại sau chừng này ms
+```
+
+Sáu con số này quyết định "đăng xuất từ xa nhanh tới đâu" và "tốn bao nhiêu truy vấn".
+
+| Hằng số | Mặc định | Tăng lên thì | Giảm xuống thì |
+|---|---|---|---|
+| `SESSION_CHECK_SECONDS` | 5 giây | Người bị đăng xuất từ xa ở lại lâu hơn | Mỗi máy đang mở gửi nhiều truy vấn hơn (5 giây = 12 truy vấn nhẹ mỗi phút mỗi máy) |
+| `SESSION_HEARTBEAT_SECONDS` | 30 giây | Ít lệnh ghi hơn; phải tăng `SESSION_ONLINE_SECONDS` theo | Cột "đang mở phần mềm" chính xác hơn, CSDL ghi nhiều hơn |
+| `SESSION_ONLINE_SECONDS` | 90 giây | Máy vừa tắt đột ngột còn hiện "đang mở" lâu hơn | Mạng chập chờn làm phiên bị hiện nhầm là "không mở phần mềm" |
+| `SESSION_RETRY_SECONDS` | 30 giây | Mất mạng xong, lâu hơn mới kiểm tra lại | Mất mạng thì ghi lỗi vào nhật ký dày hơn |
+| `SESSION_LIST_REFRESH_SECONDS` | 20 giây | Bảng ở trang chủ cũ hơn | Trang chủ truy vấn nhiều hơn trong lúc đang mở |
+| `SESSION_DIALOG_RETRY_MS` | 700 ms | Đóng hộp thoại xong lâu hơn mới bị đưa ra | Kiểm tra "còn hộp thoại không" dày hơn (rất nhẹ) |
+
+Giữ `SESSION_ONLINE_SECONDS` bằng khoảng ba lần `SESSION_HEARTBEAT_SECONDS`: lỡ hai nhịp liên tiếp vẫn chưa bị coi là đã tắt phần mềm. Hướng dẫn cho người dùng: `docs/HUONG_DAN_PHIEN_DANG_NHAP.md`.
+
+### Dòng 52–72 — `SCHEDULE`: lịch ban đầu của các tác vụ tự động
 
 ```python
 # Lịch MẶC ĐỊNH của các tác vụ tự động có sẵn (giờ địa phương, định dạng "HH:MM").
@@ -126,7 +157,7 @@ SCHEDULE = {    # ◄ từ điển này do src/schedule_work/builtin_tasks.py đ
 
 Sửa các số này không ảnh hưởng tới máy đã lưu lịch riêng. Trang "Lập lịch" ghi lựa chọn của Admin vào `scheduled_tasks.json`, và lựa chọn đó được ưu tiên.
 
-### Dòng 65–89 — `COLOR`: bảng màu (nửa đầu)
+### Dòng 74–98 — `COLOR`: bảng màu (nửa đầu)
 
 ```python
 # Màu sắc
@@ -159,7 +190,7 @@ COLOR = {
     "SUCCESS_BACKGROUND_COLOR": "#d4edda",  # Màu nền thành công
 ```
 
-### Dòng 90–112 — `COLOR`: bảng màu (nửa sau)
+### Dòng 99–121 — `COLOR`: bảng màu (nửa sau)
 
 ```python
     # ◄ tiếp nhóm màu nền theo trạng thái
@@ -195,7 +226,7 @@ COLOR = {
 
 Mỗi mã ở đây là một màu duy nhất cho cả hai chế độ. Muốn màu đổi theo sáng/tối thì truyền cặp `(màu_sáng, màu_tối)` như trong `notification_bell.py`.
 
-### Dòng 115–129 — Tên các trang và ba mức quyền
+### Dòng 124–138 — Tên các trang và ba mức quyền
 
 ```python
 # Các tên của navigation
@@ -218,7 +249,7 @@ LIST_PERMISSION = ["Admin", "User", "Guest"]    # ◄ danh sách để đổ và
 
 Thêm một mức quyền mới phải sửa cả `PERMISSION` và `LIST_PERMISSION`. `src/services/database_service.py` từ chối quyền không nằm trong `LIST_PERMISSION`. `src/gui/home_window.py` lấy phần tử cuối (`LIST_PERMISSION[-1]`, hiện là `Guest`) làm lựa chọn ban đầu trong ô chọn quyền, nên thứ tự của danh sách cũng có ý nghĩa.
 
-### Dòng 131–149 — `FILE_PATH`: đường dẫn các tệp cấu hình
+### Dòng 140–158 — `FILE_PATH`: đường dẫn các tệp cấu hình
 
 ```python
 # Đường dẫn tới các tệp tin
@@ -246,7 +277,7 @@ FILE_PATH = {    # ◄ các khóa KHÔNG tính từ cùng một gốc; chú thí
 
 `"src\\config\\..."` viết hai dấu `\\` vì trong chuỗi Python thường, một dấu `\` mở đầu ký tự đặc biệt. Các đường dẫn dùng `/` cũng chạy đúng trên Windows vì mã đi qua `pathlib`.
 
-### Dòng 151–177 — `IMAGE`: đường dẫn ảnh
+### Dòng 160–186 — `IMAGE`: đường dẫn ảnh
 
 ```python
 # Đường dẫn tới các hình ảnh mặc định
@@ -283,7 +314,7 @@ IMAGE = {
 
 Khi chạy kiểm tra bản mới (`--update-self-test`), `src/main.py` duyệt toàn bộ `IMAGE.values()` để chắc rằng ảnh nào cũng có trong gói. Vì vậy khai báo một ảnh mà quên đặt tệp vào `assets` sẽ bị phát hiện ở bước đó.
 
-### Dòng 179–198 — Google OAuth và cột của bảng tài khoản
+### Dòng 188–207 — Google OAuth và cột của bảng tài khoản
 
 ```python
 # Tệp cấu hình OAuth Google (loại Desktop app), không đưa lên git

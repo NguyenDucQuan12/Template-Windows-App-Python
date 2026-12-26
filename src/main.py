@@ -13,6 +13,7 @@ Mọi hành vi sao chép, sử dụng lại code này mà không ghi rõ nguồn
 =================================================================================
 """
 from typing import Dict, Optional
+import ctypes
 import logging
 import multiprocessing
 import random
@@ -50,6 +51,7 @@ from services.db_config import (DatabaseConfigError, DatabaseNotConfiguredError,
 from services import db_machine_config, secret_cli
 from services.notification_service import (Notification, NotificationCenter, NotificationServerSettings,
                                            NotificationServerSource)
+from services.session_watcher import SessionWatcher, session_end_message
 from services.update_service import (SELF_TEST_FLAG, UpdateService, apply_on_startup,
                                      load_update_config, pop_skip_update_flag, run_self_test)
 from utils.secure_session_store import SessionStore, StoreError
@@ -66,6 +68,7 @@ from utils.constants import (
     NOTIFICATION_TOAST_WHEN_HIDDEN,
     PERMISSION,
     SCHEDULE_NAV,
+    SESSION_DIALOG_RETRY_MS,
     UPDATE_CHECK_INTERVAL_MS,
     UPDATE_CHECK_JITTER_MS,
     UPDATE_FIRST_CHECK_MS,
@@ -201,6 +204,9 @@ class App(ctk.CTk):
         # (xem _start_notifications); chưa cấu hình máy chủ thì chuông vẫn dùng được cho thông báo nội bộ.
         self.notifications = NotificationCenter()
         self._notification_source: Optional[NotificationServerSource] = None
+        # Bộ theo dõi phiên đăng nhập của chính phần mềm này: chỉ chạy trong lúc có người đăng nhập
+        # (xem _start_session_watch). Phiên bị thu hồi từ máy khác -> tự về màn hình đăng nhập.
+        self._session_watcher: Optional[SessionWatcher] = None
         # Tác vụ tự động chạy lỗi / bị lỡ giờ -> báo lên chuông (hàm được gọi từ luồng của bộ lập lịch)
         self.scheduler.add_listener(self._on_scheduler_event)
 
@@ -389,6 +395,73 @@ class App(ctk.CTk):
         return self.permission in allowed
 
     # ------------------------------------------------------------------
+    # Theo dõi phiên đăng nhập (bị đăng xuất từ xa thì ra ngay)
+    # ------------------------------------------------------------------
+    def _start_session_watch(self):
+        """
+        Sau khi đăng nhập: luồng nền định kỳ hỏi CSDL xem phiên của phần mềm này còn hiệu lực không và ghi
+        nhịp "đang mở phần mềm" (services/session_watcher.py). Không có token (chưa tạo được phiên) hoặc
+        dịch vụ CSDL không hỗ trợ thì bỏ qua.
+        """
+        self._stop_session_watch()
+        auth = self.current_auth
+        if auth is None or not auth.token or not SessionWatcher.supported(self.database_service):
+            return
+        # generation: kết quả của một lượt đăng nhập cũ (đã đăng xuất rồi đăng nhập lại) sẽ bị bỏ qua
+        generation = self._login_generation
+        watcher = SessionWatcher(
+            self.database_service, auth.token, post=self.ui.post,
+            on_invalid=lambda state: self._on_session_invalid(generation, state))
+        if watcher.start():
+            self._session_watcher = watcher
+
+    def _stop_session_watch(self):
+        """Dừng theo dõi phiên (khi đăng xuất/thoát). Không chờ luồng nền."""
+        watcher, self._session_watcher = self._session_watcher, None
+        if watcher is not None:
+            watcher.stop()
+
+    def _has_open_dialog(self) -> bool:
+        """
+        Cửa sổ chính có đang bị một hộp thoại chặn không: hộp thoại của ứng dụng đang giữ quyền nhập liệu,
+        hoặc hộp thông báo của Windows (Windows vô hiệu hóa cửa sổ chủ trong lúc hộp thông báo mở).
+        """
+        try:
+            if self.grab_current() is not None:
+                return True
+            frame = ctypes.windll.user32.GetParent(self.winfo_id())
+            return bool(frame) and not ctypes.windll.user32.IsWindowEnabled(frame)
+        except (AttributeError, OSError, TclError):
+            return False
+
+    def _on_session_invalid(self, generation, state):
+        """
+        Phiên đăng nhập hết hiệu lực trong lúc đang dùng (bị đăng xuất từ xa, tài khoản bị khóa, đổi mật
+        khẩu/quyền...): đưa người dùng về màn hình đăng nhập và nói rõ lý do. Chạy trên luồng giao diện.
+        """
+        if self._closing or generation != self._login_generation or self.permission is None:
+            return
+        if self._logout_in_progress or self._has_open_dialog():
+            # Đang có hộp thoại chờ người dùng trả lời: hủy các trang lúc này thì đoạn mã đang chờ hộp thoại
+            # sẽ chạy tiếp trên widget đã bị hủy. Chờ hộp thoại đóng rồi mới đăng xuất.
+            self.after(SESSION_DIALOG_RETRY_MS, self._on_session_invalid, generation, state)
+            return
+        logger.warning("Phiên đăng nhập hết hiệu lực (%s): về màn hình đăng nhập", state)
+        self.logout(forget_device=True, confirm=False)
+        if self.permission is not None:     # Không đăng xuất được (phần mềm đang thoát)
+            return
+        # Báo lý do ở một lượt after riêng: hộp thoại chờ người dùng bấm OK, không được giữ hàng đợi của
+        # UiDispatcher (nơi gọi hàm này) trong lúc chờ
+        self.after(0, self._show_session_end, state)
+
+    def _show_session_end(self, state):
+        """Hộp thoại cho người dùng biết vì sao họ vừa bị đưa về màn hình đăng nhập."""
+        if self._closing:
+            return
+        parent = self._login_window if self._login_window is not None else self
+        messagebox.showwarning("Phiên đăng nhập đã kết thúc", session_end_message(state), parent=parent)
+
+    # ------------------------------------------------------------------
     # Công việc tự động hằng ngày
     # ------------------------------------------------------------------
     def _register_scheduled_jobs(self):
@@ -405,17 +478,19 @@ class App(ctk.CTk):
     # ------------------------------------------------------------------
     # Đăng xuất
     # ------------------------------------------------------------------
-    def logout(self, forget_device: bool = True):
+    def logout(self, forget_device: bool = True, confirm: bool = True):
         """
         Đổi tài khoản trong cùng App; tray thuộc ứng dụng, không thuộc user.
         - forget_device: nếu True thì xóa session_token trong config để lần sau không auto login nữa
+        - confirm: True = hỏi người dùng trước (bấm nút Đăng xuất). False = bị buộc đăng xuất vì phiên đã
+          hết hiệu lực (_on_session_invalid): không hỏi, và không dừng lại khi không xóa được phiên đã lưu.
         """
         if self._closing or self._logout_in_progress or self.permission is None:
             return
 
         self._logout_in_progress = True
         try:
-            if not messagebox.askyesno("Đăng xuất", "Đăng xuất và bỏ ghi nhớ tài khoản trên máy này?", parent=self):
+            if confirm and not messagebox.askyesno("Đăng xuất", "Đăng xuất và bỏ ghi nhớ tài khoản trên máy này?", parent=self):
                 return
             # Xóa local trước; không để tài khoản cũ tự đăng nhập khi đổi user.
             if forget_device:
@@ -423,8 +498,12 @@ class App(ctk.CTk):
                     if self.session_store is not None:
                         self.session_store.clear()
                 except StoreError:
-                    messagebox.showerror("Đăng xuất", "Không xóa được phiên đã lưu. Kiểm tra quyền thư mục trước khi tiếp tục.", parent=self)
-                    return
+                    if confirm:
+                        messagebox.showerror("Đăng xuất", "Không xóa được phiên đã lưu. Kiểm tra quyền thư mục trước khi tiếp tục.", parent=self)
+                        return
+                    # Bị buộc đăng xuất: phiên đã hết hiệu lực trên CSDL nên tệp ghi nhớ còn sót lại cũng
+                    # không tự đăng nhập được nữa. Vẫn đăng xuất.
+                    logger.warning("Không xóa được phiên đã lưu trên máy khi bị buộc đăng xuất")
 
             # Đưa các giá trị về mặc định
             token = self.current_auth.token if self.current_auth else None
@@ -437,6 +516,7 @@ class App(ctk.CTk):
 
             # Thông báo thuộc về phiên vừa kết thúc: dừng nguồn máy chủ và xóa hết để người đăng nhập sau
             # không thấy thông báo của người trước
+            self._stop_session_watch()
             self._stop_notifications()
             self.notifications.clear()
             self.top_bar.close_popups()
@@ -451,11 +531,13 @@ class App(ctk.CTk):
             # Mở lại cửa sổ đăng nhập
             self.open_window_login()
             if token:
-                # Thu hồi token trên server trong luồng nền; kết quả trả về luồng giao diện
+                # Thu hồi token trên server trong luồng nền; kết quả trả về luồng giao diện.
+                # Bị buộc đăng xuất thì phiên vốn đã hết hiệu lực trên server: không cần báo kết quả thu hồi.
+                report = self._on_logout_revoked if confirm else (lambda _success: None)
                 self.ui.tasks.submit(
                     self.auth_adapter.revoke, token,
-                    on_success=self._on_logout_revoked,
-                    on_error=lambda _error: self._on_logout_revoked(False),
+                    on_success=report,
+                    on_error=lambda _error: report(False),
                     name="LogoutRevoke",
                 )
         finally:
@@ -717,7 +799,8 @@ class App(ctk.CTk):
         self.current_auth = None
         self.current_session_token = None
 
-        # Dừng luồng lấy thông báo từ máy chủ trước khi hủy giao diện
+        # Dừng luồng theo dõi phiên và luồng lấy thông báo từ máy chủ trước khi hủy giao diện
+        self._stop_session_watch()
         self._stop_notifications()
         self._clear_session_frames()
         self._destroy_login_window()
@@ -946,6 +1029,8 @@ class App(ctk.CTk):
         # Thanh trên cùng: hiện tài khoản vừa đăng nhập; bắt đầu lấy thông báo từ máy chủ (nếu đã cấu hình)
         self.top_bar.set_user(auth.email, auth.permission)
         self._start_notifications()
+        # Từ lúc này phần mềm tự kiểm tra phiên của mình: bị đăng xuất từ xa thì về màn hình đăng nhập ngay
+        self._start_session_watch()
         self.deiconify()
         # Tạo tray_icon cho phần mềm nếu đã login thành công
         self.create_tray_icon()

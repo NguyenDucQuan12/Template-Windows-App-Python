@@ -8,6 +8,7 @@ import hmac
 import logging
 import re
 import secrets
+import time
 import uuid
 import pyodbc
 
@@ -85,6 +86,7 @@ ERRORS = {
     2627: ('DUPLICATE', 'Dữ liệu đã tồn tại.'),
     547: ('RELATED_DATA', 'Dữ liệu liên quan không cho phép thao tác này.'),
     208: ('MISSING_SCHEMA', 'Thiếu bảng; kiểm tra script cài đặt.'),
+    229: ('PERMISSION_DENIED', 'Tài khoản kết nối CSDL chưa được cấp quyền cho thao tác này.'),
     2812: ('MISSING_PROCEDURE', 'Chưa cài đủ procedure cần thiết.'),
     51300: ('INVALID_OTP_EXPIRY', 'Hạn OTP phải ở tương lai và không quá 15 phút.'),
     1205: ('BUSY', 'Giao dịch bị xung đột; vui lòng thử lại.'),
@@ -220,6 +222,19 @@ def _odbc_value(value):
         logger.error('Giá trị kết nối không hợp lệ (chứa ký tự NUL)')
         raise ValueError('Giá trị kết nối không hợp lệ')
     return '{' + value.replace('}', '}}') + '}'
+
+# Giá trị cột DeviceInfo lúc tạo phiên: mô tả thiết bị do phần mềm gửi lên, nối thêm địa chỉ IP của kết nối do
+# chính máy chủ CSDL ghi nhận (đáng tin hơn địa chỉ do máy người dùng tự khai). Xem utils/device_info.py.
+# CAST(? AS NVARCHAR(256)): cho trình điều khiển ODBC biết kiểu của tham số (CONCAT nhận mọi kiểu nên không tự suy ra được).
+_DEVICE_INFO_WITH_ADDRESS = ("LEFT(CONCAT(CAST(? AS NVARCHAR(256)), N' | ', "
+                             "CONVERT(NVARCHAR(48), CONNECTIONPROPERTY('client_net_address'))), 256)")
+# Mã lỗi cho biết CSDL chưa có (hoặc chưa cấp quyền) bảng dbo.AuthSessionActivity - bảng tùy chọn tạo bằng
+# docs/database/07_table_auth_session_activity.sql. Gặp mã này thì bỏ qua phần "lần hoạt động cuối".
+_ACTIVITY_UNAVAILABLE_CODES = ('MISSING_SCHEMA', 'PERMISSION_DENIED')
+# Sau khi biết bảng trên chưa dùng được: bấy nhiêu giây sau mới thử lại (để không ghi lỗi vào log liên tục,
+# mà quản trị viên chạy script xong thì tính năng tự bật, không phải mở lại phần mềm)
+_ACTIVITY_RETRY_SECONDS = 600
+
 
 def _error(code, message):
     """
@@ -1076,6 +1091,10 @@ class MyDatabase(DatabaseConcurrencyMixin):
         days = _positive(days, 'Thời gian ghi nhớ', 30)
         device_info = _optional(device_info, 'Thiết bị', 256)
 
+        # Có mô tả thiết bị thì để máy chủ CSDL nối thêm địa chỉ IP của kết nối; không có thì cột là NULL.
+        # Chỉ ghép một trong hai đoạn SQL cố định; giá trị vẫn truyền qua tham số "?".
+        device_sql = _DEVICE_INFO_WITH_ADDRESS if device_info else '?'
+
         # Tạo token ngẫu nhiên để sử dụng làm khóa phiên đăng nhập. Token này sẽ được hash trước khi lưu vào cơ sở dữ liệu.
         token = secrets.token_urlsafe(32)
         try:
@@ -1091,14 +1110,14 @@ class MyDatabase(DatabaseConcurrencyMixin):
                     return result
 
                 # Chèn một bản ghi mới vào bảng AuthSessions với thông tin người dùng, token hash, thời gian hết hạn và thông tin thiết bị.
-                cursor.execute("""
+                cursor.execute(f"""
                     INSERT dbo.AuthSessions
                         (UserId, UserEmail, AuthVersion,TokenHash,ExpiresAt,DeviceInfo)
                     OUTPUT 
                         inserted.SessionId,
                         inserted.ExpiresAt
                     VALUES
-                        (?,?,?,?,DATEADD(DAY,?,SYSUTCDATETIME()),?)
+                        (?,?,?,?,DATEADD(DAY,?,SYSUTCDATETIME()),{device_sql})
                     """, (user['UserId'], email, version, _token_hash(token), days, device_info))
 
                 # Đọc kết quả từ con trỏ và lấy bản ghi vừa chèn vào. Nếu không có bản ghi nào, ném lỗi DatabaseError.
@@ -1249,6 +1268,186 @@ class MyDatabase(DatabaseConcurrencyMixin):
                 AND s.AuthVersion=u.AuthVersion 
                 ORDER BY s.SessionId DESC
                 """,(limit, profile['user']['UserId']), transactional=False)
+
+    # Thời điểm (time.monotonic) sớm nhất được thử lại bảng dbo.AuthSessionActivity sau một lần thất bại.
+    # 0.0 = chưa thất bại lần nào. Xem _ACTIVITY_RETRY_SECONDS.
+    _activity_retry_at = 0.0
+
+    def _activity_usable(self):
+        """Có nên dùng bảng dbo.AuthSessionActivity ở lần gọi này không (xem _activity_retry_at)."""
+        return time.monotonic() >= self._activity_retry_at
+
+    def _note_activity_result(self, result):
+        """
+        Ghi nhớ kết quả của một câu lệnh có dùng bảng dbo.AuthSessionActivity.
+        Trả True nếu câu lệnh thất bại VÌ bảng chưa dùng được (chưa tạo hoặc chưa cấp quyền).
+        """
+        if result['success'] or result['code'] not in _ACTIVITY_UNAVAILABLE_CODES:
+            return False
+        if self._activity_retry_at == 0.0:
+            logger.warning('CSDL chưa dùng được bảng dbo.AuthSessionActivity (chạy '
+                           'docs/database/07_table_auth_session_activity.sql): tạm bỏ qua lần hoạt động cuối của phiên')
+        self._activity_retry_at = time.monotonic() + _ACTIVITY_RETRY_SECONDS
+        return True
+
+    def check_session(self, session_token):
+        """
+        Hỏi CSDL: phiên đăng nhập này còn dùng được không. Phần mềm đang mở gọi hàm này định kỳ
+        (services/session_watcher.py) để tự đăng xuất ngay khi phiên bị thu hồi từ máy khác.
+        - session_token: token phiên đăng nhập.
+
+        Kết quả thành công có thêm khóa 'state':
+          ACTIVE  - còn hiệu lực
+          LOCKED  - tài khoản đã bị khóa
+          REVOKED - phiên đã bị thu hồi (đăng xuất từ xa)
+          CHANGED - mật khẩu / quyền / liên kết đăng nhập đã đổi (AuthVersion của phiên không còn khớp tài khoản)
+          EXPIRED - phiên hết hạn
+          MISSING - không còn dòng phiên (tài khoản bị xóa, hoặc phiên cũ đã bị dọn)
+        success=False nghĩa là KHÔNG HỎI ĐƯỢC (mất mạng, máy chủ bận): nơi gọi không được coi đó là
+        "phiên hết hiệu lực".
+        """
+        result = self._execute_query("""
+            SELECT
+                s.SessionId,
+                CASE
+                    WHEN u.IsActivate <> 1 THEN 'LOCKED'
+                    WHEN s.RevokedAt IS NOT NULL THEN 'REVOKED'
+                    WHEN s.AuthVersion <> u.AuthVersion THEN 'CHANGED'
+                    WHEN s.ExpiresAt <= SYSUTCDATETIME() THEN 'EXPIRED'
+                    ELSE 'ACTIVE'
+                END AS State
+            FROM dbo.AuthSessions s
+            JOIN dbo.Users u
+            ON u.UserId = s.UserId
+            WHERE s.TokenHash = ?
+            """, (_token_hash(session_token),), transactional=False)
+
+        if result['success']:
+            record = result['records'][0] if result['records'] else None
+            result['state'] = record['State'] if record else 'MISSING'
+            result['session_id'] = record['SessionId'] if record else None
+        return result
+
+    def touch_session(self, session_token):
+        """
+        Ghi "phiên này vừa hoạt động" vào dbo.AuthSessionActivity (thêm dòng nếu chưa có, không thì cập nhật
+        LastSeenAt). Chỉ ghi cho phiên còn hiệu lực. Phần mềm đang mở gọi hàm này định kỳ.
+        - session_token: token phiên đăng nhập.
+
+        CSDL chưa có bảng (chưa chạy docs/database/07_table_auth_session_activity.sql) hoặc chưa cấp quyền:
+        trả lỗi mã ACTIVITY_UNAVAILABLE và tạm thôi thử trong _ACTIVITY_RETRY_SECONDS giây.
+        """
+        token_hash = _token_hash(session_token)
+        unavailable = _error('ACTIVITY_UNAVAILABLE', 'CSDL chưa có bảng ghi lần hoạt động của phiên.')
+        if not self._activity_usable():
+            return unavailable
+
+        # HOLDLOCK: hai phần mềm dùng chung một phiên (cùng token đã ghi nhớ) không cùng lúc thêm hai dòng
+        result = self._execute_query("""
+            MERGE dbo.AuthSessionActivity WITH (HOLDLOCK) AS a
+            USING (
+                SELECT s.SessionId
+                FROM dbo.AuthSessions s
+                JOIN dbo.Users u
+                ON u.UserId = s.UserId
+                WHERE
+                    s.TokenHash = ?
+                    AND s.RevokedAt IS NULL
+                    AND s.ExpiresAt > SYSUTCDATETIME()
+                    AND u.IsActivate = 1
+                    AND s.AuthVersion = u.AuthVersion
+            ) AS v
+            ON a.SessionId = v.SessionId
+            WHEN MATCHED THEN
+                UPDATE SET LastSeenAt = SYSUTCDATETIME()
+            WHEN NOT MATCHED THEN
+                INSERT (SessionId) VALUES (v.SessionId);
+            """, (token_hash,))
+        return unavailable if self._note_activity_result(result) else result
+
+    def list_login_sessions(self, user_id=None, *, include_ended=True, limit=300, current_token=None):
+        """
+        Liệt kê phiên đăng nhập, mới nhất trước: quản trị viên xem tài khoản nào đang đăng nhập ở máy nào
+        và lịch sử đăng nhập (trang chủ, gui/home_sessions.py).
+        - user_id: chỉ lấy phiên của tài khoản này; None = mọi tài khoản.
+        - include_ended: True = cả phiên đã kết thúc (lịch sử); False = chỉ phiên còn hiệu lực.
+        - limit: số dòng tối đa.
+        - current_token: token của phiên đang dùng phần mềm này, để đánh dấu cột IsCurrent.
+
+        Mỗi dòng: SessionId, UserId, UserName, UserEmail (email hiện tại của tài khoản), DeviceInfo,
+        CreatedAt, ExpiresAt, RevokedAt, LastSeenAt, State (ACTIVE / REVOKED / EXPIRED / LOCKED / CHANGED),
+        IsCurrent, NowUtc.
+        NowUtc là giờ của máy chủ CSDL: dùng nó (không dùng đồng hồ máy người dùng) để tính "vừa hoạt động".
+        Kết quả có thêm khóa 'activity_available': False khi CSDL chưa có bảng dbo.AuthSessionActivity
+        (khi đó LastSeenAt luôn là None).
+
+        Lịch sử chỉ dài bằng thời gian giữ phiên: tác vụ dọn phiên xóa phiên đã hết hạn / bị thu hồi quá
+        30 ngày (cleanup_expired_sessions).
+        """
+        limit = _positive(limit, 'limit', 1000)
+        user_id = _user_id(user_id)
+        # Không có token: so với 32 byte 0, không trùng mã băm SHA-256 của token nào
+        current_hash = _token_hash(current_token) if current_token else bytes(32)
+
+        conditions, filters = [], []
+        if user_id:
+            conditions.append('s.UserId = ?')
+            filters.append(user_id)
+        if not include_ended:
+            conditions.append('s.RevokedAt IS NULL AND s.ExpiresAt > SYSUTCDATETIME() '
+                              'AND u.IsActivate = 1 AND s.AuthVersion = u.AuthVersion')
+        # Chỉ ghép các đoạn SQL cố định ở trên; giá trị luôn đi qua tham số "?"
+        where = ('WHERE ' + ' AND '.join(conditions)) if conditions else ''
+
+        def query(with_activity):
+            last_seen = 'a.LastSeenAt' if with_activity else 'CAST(NULL AS DATETIME2(7))'
+            join = ('LEFT JOIN dbo.AuthSessionActivity a ON a.SessionId = s.SessionId'
+                    if with_activity else '')
+            return self._execute_query(f"""
+                SELECT TOP (?)
+                    s.SessionId,
+                    s.UserId,
+                    u.UserName,
+                    u.Email AS UserEmail,
+                    s.DeviceInfo,
+                    s.CreatedAt,
+                    s.ExpiresAt,
+                    s.RevokedAt,
+                    {last_seen} AS LastSeenAt,
+                    CASE
+                        WHEN s.RevokedAt IS NOT NULL THEN 'REVOKED'
+                        WHEN s.ExpiresAt <= SYSUTCDATETIME() THEN 'EXPIRED'
+                        WHEN u.IsActivate <> 1 THEN 'LOCKED'
+                        WHEN s.AuthVersion <> u.AuthVersion THEN 'CHANGED'
+                        ELSE 'ACTIVE'
+                    END AS State,
+                    CASE WHEN s.TokenHash = ? THEN 1 ELSE 0 END AS IsCurrent,
+                    SYSUTCDATETIME() AS NowUtc
+                FROM dbo.AuthSessions s
+                JOIN dbo.Users u
+                ON u.UserId = s.UserId
+                {join}
+                {where}
+                ORDER BY s.SessionId DESC
+                """, (limit, current_hash, *filters), transactional=False)
+
+        with_activity = self._activity_usable()
+        result = query(with_activity)
+        if with_activity and self._note_activity_result(result):
+            # CSDL chưa có bảng ghi lần hoạt động: vẫn trả danh sách phiên, chỉ thiếu cột LastSeenAt
+            with_activity = False
+            result = query(False)
+
+        if result['success']:
+            result['activity_available'] = with_activity
+            for row in result['records']:
+                for column in ('CreatedAt', 'ExpiresAt', 'RevokedAt', 'LastSeenAt', 'NowUtc'):
+                    if row[column] is not None:
+                        row[column] = _utc(row[column])
+            # Đồng bộ múi giờ trong cả records/data/result_sets
+            result['data'] = [tuple(r[c] for c in result['columns']) for r in result['records']]
+            result['result_sets'][0]['data'] = result['data']
+        return result
 
     def cleanup_expired_sessions(self, batch_size=1000, retention_days=30):
         """

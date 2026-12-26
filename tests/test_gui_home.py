@@ -298,7 +298,7 @@ class SelfProtectionTests(HomePageTestCase):
 
         messages = [message for kind, title, message in dialogs if kind == "info" and title == "Liên kết Google"]
         self.assertEqual(len(messages), 3)
-        self.assertIn("đăng xuất rồi đăng nhập lại", messages[0])
+        self.assertIn("quay về màn hình đăng nhập", messages[0])
         self.assertIn("người dùng đó sẽ phải đăng nhập lại", messages[1])
         self.assertNotIn("đăng nhập lại", messages[2], "không liên kết mới thì phiên vẫn còn hiệu lực")
 
@@ -311,6 +311,38 @@ class SelfProtectionTests(HomePageTestCase):
         self.assertTrue(self.pump(
             lambda: ("change_role_user", "Admin", "admin@example.com", "U001") in database.calls))
         self.settle(0.3)
+
+    def test_actions_that_end_ones_own_session_say_so_before_asking(self):
+        """
+        Đổi mật khẩu / đặt lại quyền của CHÍNH mình làm phiên đang dùng hết hiệu lực: phần mềm sẽ đưa quản trị
+        viên về màn hình đăng nhập, nên hộp xác nhận phải báo trước. Với tài khoản khác thì không thêm gì.
+        """
+        page, database, _dialogs = self.make_page()
+        self.load(page, 4)
+        questions = []
+        # Trả lời "Cancel": chỉ xem câu hỏi, không thao tác gì
+        page.ask_ok_cancel = lambda title, message: bool(questions.append(message))
+
+        self.select(page, "admin@example.com")
+        page.optionmenu_privilege_user.set("Admin")
+        page.change_role_user()
+        page.change_password_user()
+        self.assertEqual(len(questions), 2)
+        for question in questions:
+            self.assertIn("quay về màn hình đăng nhập", question)
+
+        del questions[:]
+        self.select(page, "binh@example.com")
+        page.change_role_user()
+        page.change_password_user()
+        self.assertEqual(len(questions), 2)
+        for question in questions:
+            self.assertNotIn("màn hình đăng nhập", question)
+
+        self.settle(0.2)
+        self.assertFalse([call for call in database.calls
+                          if isinstance(call, tuple) and call[0] in ("change_role_user", "update_password_user")])
+        self.assert_no_tk_errors()
 
     def test_other_accounts_can_be_managed(self):
         page, database, dialogs = self.make_page()

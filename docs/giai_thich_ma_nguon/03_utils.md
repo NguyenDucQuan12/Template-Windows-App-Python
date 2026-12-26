@@ -1,6 +1,6 @@
 # Tiện ích dùng chung (src/utils)
 
-Nhóm tệp này là các tiện ích nhỏ, không gắn với màn hình nào, được nhiều phần của phần mềm dùng lại: tìm tài nguyên, liệt kê driver ODBC, bảo đảm chỉ một bản phần mềm chạy, và bảo vệ bí mật bằng Windows DPAPI. Ba tệp cuối gắn chặt với Windows (mutex, event, DPAPI) và gọi thẳng hàm của hệ điều hành qua `ctypes`, nên tài liệu giải thích kỹ từng lời gọi. Thư mục `src/utils` còn những tệp khác (`constants.py`, `app_config.py`, `loading_gif.py`, `modal_loading.py`...) không thuộc tài liệu này.
+Nhóm tệp này là các tiện ích nhỏ, không gắn với màn hình nào, được nhiều phần của phần mềm dùng lại: tìm tài nguyên, liệt kê driver ODBC, bảo đảm chỉ một bản phần mềm chạy, bảo vệ bí mật bằng Windows DPAPI, và mô tả máy đang chạy phần mềm để ghi cùng phiên đăng nhập. Ba tệp `check_running.py`, `secret_box.py`, `secure_session_store.py` gắn chặt với Windows (mutex, event, DPAPI) và gọi thẳng hàm của hệ điều hành qua `ctypes`, nên tài liệu giải thích kỹ từng lời gọi. Thư mục `src/utils` còn những tệp khác (`constants.py`, `app_config.py`, `loading_gif.py`, `modal_loading.py`...) không thuộc tài liệu này.
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
@@ -9,8 +9,9 @@ Nhóm tệp này là các tiện ích nhỏ, không gắn với màn hình nào,
 | [`src/utils/check_running.py`](../../src/utils/check_running.py) | 178 | Chỉ cho một bản phần mềm chạy (mutex) và gọi bản đang chạy hiện cửa sổ (event) |
 | [`src/utils/secret_box.py`](../../src/utils/secret_box.py) | 170 | Mã hóa chuỗi bí mật thành dạng `dpapi:...`; đọc/ghi tệp JSON có trường bí mật |
 | [`src/utils/secure_session_store.py`](../../src/utils/secure_session_store.py) | 330 | Lớp bọc Windows DPAPI, hàm ghi tệp kiểu nguyên tử, kho lưu phiên "ghi nhớ đăng nhập" |
+| [`src/utils/device_info.py`](../../src/utils/device_info.py) | 97 | Tạo và tách chuỗi mô tả thiết bị (tên máy, người dùng Windows, hệ điều hành, cách đăng nhập) ghi cùng mỗi phiên đăng nhập |
 
-> Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-25. Sau khi sửa mã, chạy
+> Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-26. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
 
 Quy ước đọc: trong các khối mã, phần sau dấu `# ◄` là lời giải thích của tài liệu, không có trong tệp nguồn. Chú thích bắt đầu bằng `#` thường (không có `◄`) là chú thích gốc của tác giả. Các tệp khác được nhắc bằng tên hàm hoặc tên lớp; chỗ nào có kèm số dòng thì số đó tính theo mã nguồn ngày 2026-12-25. Danh sách nơi gọi lấy bằng Grep và không tính `src/services/email_service.py` (tệp đó không được mở trong đợt viết tài liệu này). Các tệp `src/core/...` được nhắc ở đây đã có giải thích trong [`02_core.md`](02_core.md).
@@ -1559,3 +1560,189 @@ Cả hai tình huống chỉ hết khi tệp cấu hình cũ được sửa ho�
 - Tập trường trong `_validate()` phải khớp với `AuthSession.record()` trong `src/services/auth_adapter.py`. Thêm trường ở một bên mà quên bên kia thì `save()` luôn ném "Phiên chứa trường không hợp lệ", và chức năng ghi nhớ đăng nhập ngừng hoạt động.
 - `atomic_write()` được nhiều mô-đun gọi (cấu hình CSDL, lịch tác vụ, giao diện, kho khóa). Đổi chữ ký hay cách báo lỗi của nó là đổi hành vi ghi tệp của tất cả.
 - Đưa lớp `Blob` ra ngoài hàm `_transform()` sẽ hết phần bộ nhớ không được trả lại đã nêu ở trên. Khi làm vậy, các khai báo `argtypes` phải dùng đúng lớp đó.
+
+---
+
+## `src/utils/device_info.py`
+
+**Vai trò.** Tệp tạo và tách chuỗi mô tả thiết bị ghi ở cột `DeviceInfo` của bảng `dbo.AuthSessions`. Nhờ chuỗi này, quản trị viên nhìn bảng "Phiên đăng nhập" ở trang chủ là biết một tài khoản đang đăng nhập ở máy nào, bằng tài khoản Windows nào.
+
+```text
+PHONG-KETOAN-03 | CONGTY\an.nguyen | Windows 11 | DucQuan (local, Remember) | 192.168.1.57
+└── tên máy ──┘   └ người dùng ──┘   └ hệ điều ┘   └ ứng dụng (cách đăng     └ địa chỉ IP,
+                    Windows            hành         nhập, kiểu phiên) ┘        do MÁY CHỦ CSDL nối thêm
+```
+
+| Hàm | Nơi gọi | Chạy lúc nào |
+|---|---|---|
+| `describe_device()` | `AuthAdapter._remember()` trong `src/services/auth_adapter.py` | Mỗi lần đăng nhập thành công, ngay trước khi cấp phiên |
+| `parse_device_info()` | `build_sessions()` trong `src/gui/home_sessions.py` | Mỗi lần trang chủ nạp danh sách phiên |
+
+Bốn phần đầu do máy người dùng tự khai. Chúng giúp quản trị viên nhận ra máy, không phải bằng chứng an ninh: một người cố ý có thể đổi tên máy. Phần địa chỉ IP thì do SQL Server ghi nhận từ chính kết nối (xem `_DEVICE_INFO_WITH_ADDRESS` trong [12a_database_service.md](12a_database_service.md)).
+
+**Bản đồ tệp**
+
+| Thành phần | Dòng | Nhiệm vụ |
+|---|---|---|
+| Docstring, import | 1–23 | Định dạng của chuỗi; thư viện chuẩn để hỏi tên máy, người dùng, hệ điều hành |
+| Hằng số | 25–33 | Dấu phân cách, giá trị "chạy trên máy chủ", độ dài tối đa của từng phần |
+| `DeviceInfo` | 36–49 | Bản ghi năm phần đã tách; `address_text` để hiển thị |
+| `_clean()` | 52–56 | Làm sạch một phần trước khi ghép |
+| `_machine_name()`, `_windows_user()` | 59–72 | Hỏi Windows tên máy và tên người dùng |
+| `describe_device()` | 75–87 | Ghép bốn phần thành chuỗi gửi xuống CSDL |
+| `parse_device_info()` | 90–97 | Tách chuỗi đọc từ CSDL; chịu được chuỗi kiểu cũ |
+
+### Dòng 1–23 — Docstring và import
+
+```python
+# ◄ docstring của module: định dạng chuỗi và ai tạo phần nào
+"""
+Mô tả máy đang chạy phần mềm, để ghi vào cột DeviceInfo của phiên đăng nhập (bảng dbo.AuthSessions).
+
+Quản trị viên đọc cột này ở bảng "Phiên đăng nhập" của trang chủ để biết một tài khoản đang đăng nhập ở
+máy nào. Chuỗi gồm các phần cách nhau bằng " | ", theo đúng thứ tự:
+
+    <tên máy> | <người dùng Windows> | <hệ điều hành> | <ứng dụng (cách đăng nhập, kiểu phiên)> | <địa chỉ IP>
+
+Bốn phần đầu do describe_device() tạo trên máy người dùng. Phần địa chỉ IP do máy chủ CSDL nối thêm lúc lưu
+phiên (create_session_by_email trong services/database_service.py), vì máy chủ thấy địa chỉ thật của kết nối.
+
+Phiên do bản phần mềm cũ tạo chỉ có một phần ("Quan Desktop (local, Remember)"): parse_device_info() trả
+phần đó ở trường `app`, các trường còn lại rỗng.
+"""
+from __future__ import annotations                          # ◄ cho phép viết kiểu dữ liệu dưới dạng ghi chú
+
+import getpass                                              # ◄ `getpass.getuser()`: tên người dùng đang đăng nhập Windows
+import os                                                   # ◄ đọc biến môi trường `COMPUTERNAME`, `USERDOMAIN`
+import platform                                             # ◄ tên và phiên bản hệ điều hành
+import socket                                               # ◄ `socket.gethostname()`: tên máy, dùng khi không có biến môi trường
+from dataclasses import dataclass                           # ◄ tạo lớp chỉ chứa dữ liệu
+
+from utils.constants import APP_NAME_SYSTEM                 # ◄ tên nội bộ của phần mềm, ghi vào phần "ứng dụng"
+```
+
+### Dòng 25–33 — Hằng số: dấu phân cách và độ dài tối đa
+
+```python
+SEPARATOR = " | "                                           # ◄ có khoảng trắng hai bên cho dễ đọc khi xem thẳng trong SSMS
+# Giá trị SQL Server trả về khi phần mềm chạy ngay trên máy chủ CSDL (kết nối không qua mạng)
+LOCAL_MACHINE_ADDRESS = "<local machine>"                   # ◄ `CONNECTIONPROPERTY('client_net_address')` trả đúng chuỗi này khi kết nối không qua mạng
+# Độ dài tối đa của từng phần. Tổng bốn phần + dấu cách phải chừa chỗ cho địa chỉ IP (tối đa 48 ký tự)
+# trong cột DeviceInfo NVARCHAR(256).
+_MAX_MACHINE = 48                                           # ◄ tên máy NetBIOS dài nhất 15 ký tự; tên DNS có thể dài hơn
+_MAX_USER = 64                                              # ◄ đủ cho dạng `MIỀN\người_dùng`
+_MAX_SYSTEM = 32
+_MAX_APP = 48                                               # ◄ tên phần mềm + cách đăng nhập + kiểu phiên
+```
+
+**Phép cộng bảo đảm vừa cột.** Cột `DeviceInfo` là `NVARCHAR(256)`.
+
+| Phần | Tối đa |
+|---|---|
+| Tên máy + người dùng + hệ điều hành + ứng dụng | 48 + 64 + 32 + 48 = 192 |
+| Ba dấu phân cách giữa bốn phần | 3 × 3 = 9 |
+| Dấu phân cách và địa chỉ IP do máy chủ nối thêm | 3 + 48 = 51 |
+| Tổng | 252 ký tự |
+
+Biểu thức SQL còn bọc `LEFT(..., 256)` làm lớp phòng thứ hai.
+
+### Dòng 36–49 — `DeviceInfo`: năm phần đã tách
+
+```python
+@dataclass(frozen=True)                                     # ◄ bất biến; mọi trường mặc định là chuỗi rỗng nên không bao giờ là `None`
+class DeviceInfo:
+    """Các phần của một chuỗi DeviceInfo đã tách ra; phần không có là chuỗi rỗng."""
+
+    machine: str = ""           # Tên máy tính
+    windows_user: str = ""      # Người dùng Windows đang mở phần mềm
+    system: str = ""            # Hệ điều hành
+    app: str = ""               # Ứng dụng, cách đăng nhập, kiểu phiên
+    address: str = ""           # Địa chỉ IP mà máy chủ CSDL nhìn thấy
+
+    @property
+    def address_text(self) -> str:
+        """Địa chỉ IP để hiển thị cho người dùng (phần mềm chạy ngay trên máy chủ CSDL thì không có IP)."""
+        return "Máy chủ CSDL" if self.address == LOCAL_MACHINE_ADDRESS else self.address  # ◄ người đọc thấy "Máy chủ CSDL" thay cho chuỗi kỹ thuật `<local machine>`
+```
+
+### Dòng 52–56 — `_clean()`: làm sạch một phần
+
+```python
+def _clean(value, maximum: int) -> str:
+    """Bỏ ký tự điều khiển và dấu "|" (dấu phân cách), gộp khoảng trắng, cắt bớt cho vừa `maximum` ký tự."""
+    text = "".join(" " if (character == "|" or not character.isprintable()) else character  # ◄ dấu `|` và ký tự không in được (xuống dòng, tab, ký tự điều khiển) thành khoảng trắng
+                   for character in str(value or ""))       # ◄ `value or ""`: `None` thành chuỗi rỗng
+    return " ".join(text.split())[:maximum].rstrip()        # ◄ gộp khoảng trắng liền nhau, cắt cho vừa, bỏ khoảng trắng cuối sau khi cắt
+```
+
+Dấu `|` phải bị thay vì nó là dấu phân cách: một tên máy chứa `|` sẽ làm `parse_device_info()` tách sai số phần. Thứ tự "gộp khoảng trắng rồi mới cắt" bảo đảm phần giữ lại chứa nhiều chữ nhất có thể.
+
+### Dòng 59–72 — `_machine_name()` và `_windows_user()`
+
+```python
+def _machine_name() -> str:
+    return os.environ.get("COMPUTERNAME") or socket.gethostname()  # ◄ Windows luôn đặt `COMPUTERNAME`; `gethostname()` là đường lùi
+
+
+def _windows_user() -> str:
+    try:
+        user = getpass.getuser()                            # ◄ đọc các biến môi trường `LOGNAME`, `USER`, `LNAME`, `USERNAME` theo thứ tự
+    except (KeyError, OSError, ImportError):                # ◄ không biến nào có giá trị: bỏ qua phần này thay vì làm hỏng việc đăng nhập
+        return ""
+    domain = os.environ.get("USERDOMAIN", "")               # ◄ tên miền Windows, hoặc tên máy nếu máy không thuộc miền nào
+    # Máy trong miền: thêm tên miền để phân biệt hai người trùng tên ở hai miền
+    if domain and domain.casefold() != _machine_name().casefold():  # ◄ tài khoản cục bộ: `USERDOMAIN` trùng tên máy, thêm vào chỉ lặp chữ
+        return f"{domain}\\{user}"                          # ◄ trong mã nguồn, hai dấu `\\` liền nhau là MỘT dấu gạch chéo ngược
+    return user
+```
+
+| Máy | `USERDOMAIN` | Kết quả |
+|---|---|---|
+| Thuộc miền `CONGTY` | `CONGTY` | `CONGTY\an.nguyen` |
+| Máy cá nhân tên `LAPTOP-AN` | `LAPTOP-AN` | `an.nguyen` |
+
+### Dòng 75–87 — `describe_device()`: ghép chuỗi gửi xuống CSDL
+
+```python
+def describe_device(provider: str, kind: str) -> str:
+    """
+    Chuỗi mô tả máy này, chưa có địa chỉ IP.
+    - provider: cách đăng nhập ("local", "google"...).
+    - kind    : kiểu phiên ("Remember" = có ghi nhớ đăng nhập, "Session" = chỉ trong lần mở này).
+    """
+    parts = (
+        _clean(_machine_name(), _MAX_MACHINE),              # ◄ phần 1: tên máy
+        _clean(_windows_user(), _MAX_USER),                 # ◄ phần 2: người dùng Windows
+        _clean(f"{platform.system()} {platform.release()}", _MAX_SYSTEM),  # ◄ phần 3: ví dụ `Windows 11`
+        _clean(f"{APP_NAME_SYSTEM} ({provider}, {kind})", _MAX_APP),  # ◄ phần 4: ví dụ `DucQuan (local, Remember)`
+    )
+    return SEPARATOR.join(parts)                            # ◄ bốn phần luôn có mặt, kể cả khi một phần rỗng
+```
+
+Hàm luôn trả đủ bốn phần. Phần rỗng vẫn giữ vị trí (hai dấu phân cách đứng liền nhau), nên `parse_device_info()` không bao giờ đọc lệch cột.
+
+Phần 4 là nơi `login_method()` của `src/gui/home_sessions.py` đọc ra cột "Đăng nhập bằng": `local` thành "Mật khẩu", `Remember` thành "(ghi nhớ)".
+
+### Dòng 90–97 — `parse_device_info()`: tách chuỗi đọc từ CSDL
+
+```python
+def parse_device_info(text) -> DeviceInfo:
+    """Tách chuỗi DeviceInfo đọc từ CSDL. Chuỗi kiểu cũ (không đủ bốn phần) nằm trọn trong trường `app`."""
+    raw = str(text or "").strip()                           # ◄ `None` (cột NULL) thành chuỗi rỗng
+    parts = [part.strip() for part in raw.split(SEPARATOR.strip())]  # ◄ tách theo dấu `|` rồi bỏ khoảng trắng hai đầu từng phần
+    if len(parts) < 4:
+        return DeviceInfo(app=raw)                          # ◄ chuỗi kiểu cũ: giữ nguyên văn trong `app`, các trường khác rỗng
+    return DeviceInfo(machine=parts[0], windows_user=parts[1], system=parts[2], app=parts[3],
+                      address=parts[4] if len(parts) > 4 else "")  # ◄ phần thứ năm (địa chỉ IP) có thể chưa có
+```
+
+| Chuỗi trong CSDL | Kết quả |
+|---|---|
+| `PC-01 \| an \| Windows 11 \| DucQuan (local, Session) \| 10.0.0.5` | Đủ năm trường |
+| `PC-01 \| an \| Windows 11 \| DucQuan (local, Session)` | Bốn trường, `address` rỗng |
+| `Remember` (phiên do bản phần mềm cũ tạo) | `app = "Remember"`, bốn trường còn lại rỗng |
+| `NULL` | Cả năm trường rỗng |
+
+Trường hợp thứ ba là lý do bảng phiên ở trang chủ hiện "(không rõ)" ở cột "Máy tính" cho các phiên tạo trước khi cập nhật phần mềm.
+
+**Kiểm thử.** Lớp `DeviceInfoTests` trong `tests/test_login_sessions.py`: ghép rồi tách phải ra đúng các phần, dấu `|` trong tên máy bị thay, chuỗi kiểu cũ và giá trị `None` không ném lỗi, tổng độ dài không vượt cột.

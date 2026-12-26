@@ -966,7 +966,7 @@ GO
 - Nếu gọi tay: chuẩn hóa email, rỗng thì thoát, còn lại cập nhật hai cột thời gian.
 
 **Lưu ý khi sửa tệp này**
-- Muốn bỏ hẳn thủ tục thì kiểm tra công cụ bên ngoài trước, rồi sửa cả `99_run_all.sql` (dòng 78) và `docs/database/README.md`.
+- Muốn bỏ hẳn thủ tục thì kiểm tra công cụ bên ngoài trước, rồi sửa cả `99_run_all.sql` (dòng 79) và `docs/database/README.md`.
 
 ---
 

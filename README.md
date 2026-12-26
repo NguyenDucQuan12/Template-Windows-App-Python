@@ -41,6 +41,12 @@ Sau khi đăng nhập phần mềm thành công sẽ tiến vào trang chủ `(n
 
 Tại đây có thể `kích hoạt tài khoản`, `Xóa tài khoản`, `Thay đổi quyền hạn`, ...  
 
+Nửa dưới của trang là khung **Phiên đăng nhập**: tài khoản nào đang đăng nhập ở máy nào, lịch sử đăng nhập, và nút
+`Đăng xuất thiết bị đã chọn`. Phần mềm đang mở ở máy bị đăng xuất quay về màn hình đăng nhập sau khoảng 5 giây.
+Xem [HUONG_DAN_PHIEN_DANG_NHAP.md](docs/HUONG_DAN_PHIEN_DANG_NHAP.md).  
+
+![image](docs/images/phien_dang_nhap/phien_tat_ca_light.png)
+
 # Lập trình phần mềm với Python  
 
 > Danh mục tài liệu: [docs/README.md](docs/README.md) — tạo CSDL bằng SSMS ([docs/database](docs/database/README.md)), đóng gói + phát hành + cập nhật tự động ([HUONG_DAN_CAP_NHAT_PHAN_MEM.md](docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md)), làm việc với Claude ([HUONG_DAN_CLAUDE.md](docs/HUONG_DAN_CLAUDE.md)).  
@@ -137,6 +143,9 @@ Sau khi đã có bảng `Users` và `UserProfiles` thì thêm 1 tài khoản Adm
 Bảng `AuthSessions` lưu trữ các phiên đăng nhập (chỉ lưu hash của token) kèm 3 chỉ mục tối ưu: [03_table_auth_sessions.sql](docs/database/03_table_auth_sessions.sql).  
 
 ![image](assets/github/images/create_authsessions_table.png)
+
+Bảng đi kèm `AuthSessionActivity` ghi lần hoạt động gần nhất của từng phiên, để trang chủ biết phiên nào đang mở phần mềm:
+[07_table_auth_session_activity.sql](docs/database/07_table_auth_session_activity.sql). CSDL đã cài từ trước chỉ cần chạy riêng tệp này một lần.  
 
 ## 2.4 Tạo bảng UserOTP
 Bảng chứa thông tin mã OTP: [04_table_user_otp.sql](docs/database/04_table_user_otp.sql).  
@@ -537,6 +546,7 @@ src/
 │  ├─ login_gui.py          Cửa sổ đăng nhập
 │  ├─ db_setup_dialog.py    Hộp thoại "Cấu hình kết nối cơ sở dữ liệu" (lần chạy đầu tiên / đổi máy chủ)
 │  ├─ home_window.py        Trang chủ (quản lý tài khoản)
+│  ├─ home_sessions.py      Khung "Phiên đăng nhập" của trang chủ: ai đang đăng nhập ở đâu, lịch sử, đăng xuất từng thiết bị
 │  ├─ schedule_window.py    Trang "Lập lịch" tác vụ tự động
 │  ├─ database_window.py    Trang "Cơ sở dữ liệu"
 │  └─ backup_page/          Các mục con: kết nối, dashboard, giám sát, quản trị, lịch backup, restore, logs
@@ -551,6 +561,7 @@ src/
 │  ├─ sql_server_session.py SqlServerSession: kết nối quản trị cho trang "Cơ sở dữ liệu"
 │  ├─ sql_server_monitor.py Giám sát SQL Server: Agent, job sao lưu, nhật ký lỗi, sức khỏe CSDL (chỉ đọc)
 │  ├─ auth_adapter.py       Xác thực đăng nhập
+│  ├─ session_watcher.py    Phần mềm đang mở tự kiểm tra phiên: bị đăng xuất từ xa thì về màn hình đăng nhập
 │  ├─ chatbot_client.py     Gọi REST API của Chatbot (trang "Trò chuyện")
 │  ├─ email_service.py      Gửi email
 │  └─ update_service.py     Kiểm tra / chạy cập nhật phần mềm

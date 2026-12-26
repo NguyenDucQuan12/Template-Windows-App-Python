@@ -40,6 +40,15 @@ NOTIFICATION_MAX_ITEMS = 200          # Số thông báo tối đa giữ trong b
 NOTIFICATION_POLL_SECONDS = 30        # Chu kỳ hỏi máy chủ Notification Server khi không dùng WebSocket
 NOTIFICATION_TOAST_WHEN_HIDDEN = True  # Cửa sổ đang ẩn ở khay hệ thống: hiện bong bóng khi có thông báo mới
 
+# Phiên đăng nhập (services/session_watcher.py, gui/home_sessions.py; xem docs/HUONG_DAN_PHIEN_DANG_NHAP.md)
+SESSION_CHECK_SECONDS = 5             # Chu kỳ phần mềm đang mở hỏi CSDL "phiên của tôi còn dùng được không":
+                                      # bị đăng xuất từ xa thì chậm nhất sau chừng này giây là về màn hình đăng nhập
+SESSION_HEARTBEAT_SECONDS = 30        # Chu kỳ phần mềm đang mở ghi "tôi đang chạy" (bảng dbo.AuthSessionActivity)
+SESSION_ONLINE_SECONDS = 90           # Có ghi nhịp trong chừng này giây gần đây thì coi là "đang mở phần mềm"
+SESSION_RETRY_SECONDS = 30            # Không hỏi được CSDL (mất mạng): thử lại sau chừng này giây, rồi thưa dần
+SESSION_LIST_REFRESH_SECONDS = 20     # Bảng "Phiên đăng nhập" ở trang chủ tự nạp lại sau chừng này giây
+SESSION_DIALOG_RETRY_MS = 700         # Bị đăng xuất từ xa lúc đang mở hộp thoại: chờ hộp thoại đóng, thử lại sau chừng này ms
+
 # Lịch MẶC ĐỊNH của các tác vụ tự động có sẵn (giờ địa phương, định dạng "HH:MM").
 # Đây chỉ là giá trị ban đầu: người dùng (Admin) đổi giờ/bật/tắt ở trang "Lập lịch" và thiết lập
 # đó được lưu trong data/scheduled_tasks.json. Thêm tác vụ mới: xem schedule_work/builtin_tasks.py.

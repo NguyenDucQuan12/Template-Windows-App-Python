@@ -1,6 +1,8 @@
 """
 Chạy thử TOÀN BỘ ứng dụng (main.App) với dịch vụ giả lập, trong một tiến trình riêng:
 đăng nhập Admin -> mở lần lượt mọi trang -> đăng xuất -> đăng nhập bằng một quyền khác -> thoát.
+Các kịch bản khác (tham số dòng lệnh): cấu hình CSDL lần đầu, bản vá khẩn, lỗi khởi động, và
+"remote-logout" - phiên bị thu hồi từ máy khác trong lúc phần mềm đang mở.
 
 Danh sách trang lấy từ gui/navigation.py (app.nav_items), không viết cứng ở đây: thêm hay bỏ trang trong
 build_nav_items() thì kịch bản tự đi theo. Trang mới gọi CSDL ngay khi mở thì thêm hàm tương ứng vào FakeDatabase
@@ -551,6 +553,169 @@ def run_restart_notice() -> int:
     return _report(failures, started)
 
 
+def run_remote_logout() -> int:
+    """
+    Phiên đăng nhập bị thu hồi từ máy khác TRONG LÚC phần mềm đang mở (xem services/session_watcher.py):
+    phần mềm phải tự quay về màn hình đăng nhập và nói rõ lý do; mất kết nối CSDL thì KHÔNG được đăng xuất;
+    đang có hộp thoại mở thì chờ hộp thoại đóng; người dùng tự đăng xuất thì không bị báo "phiên đã kết thúc".
+    """
+    collector = ErrorCollector()
+    collector.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    logging.getLogger().addHandler(collector)
+    logging.getLogger().setLevel(logging.INFO)
+    failures, warnings = [], []
+    started = time.monotonic()
+
+    def check(condition, message):
+        if not condition:
+            failures.append(message)
+
+    class WatchedDatabase(FakeDatabase):
+        """Có thêm hai hàm mà bộ theo dõi phiên gọi. state=None giả lập mất kết nối CSDL."""
+
+        def __init__(self):
+            self.state = "ACTIVE"
+            self.checks = []
+            self.beats = []
+
+        def check_session(self, token):
+            self.checks.append(token)
+            if self.state is None:
+                return {"success": False, "code": "CONNECTION_FAILED", "message": "Không kết nối được database.",
+                        "data": [], "columns": [], "records": [], "result_sets": []}
+            result = self._ok()
+            result["state"] = self.state
+            return result
+
+        def touch_session(self, token):
+            self.beats.append(token)
+            return self._ok()
+
+    class FastWatcher(main.SessionWatcher):
+        """Bộ theo dõi thật, chỉ rút ngắn chu kỳ (mặc định 5 giây) để kịch bản chạy nhanh."""
+
+        def __init__(self, *args, **kwargs):
+            kwargs.update(check_seconds=0.1, heartbeat_seconds=0.2, retry_seconds=0.1)
+            super().__init__(*args, **kwargs)
+
+    with tempfile.TemporaryDirectory() as folder:
+        main.SessionStore = FakeSessionStore
+        main.TrayIcon = FakeTray
+        main.NotificationServerSettings = NoNotificationServer
+        main.SessionWatcher = FastWatcher
+        main.SESSION_DIALOG_RETRY_MS = 100
+        main.user_data_dir = lambda: Path(folder)
+        main.data_path = lambda relative, for_write=False: Path(folder) / Path(str(relative)).name
+        main.messagebox.askyesno = lambda *args, **kwargs: True
+        main.messagebox.askokcancel = lambda *args, **kwargs: True
+        for name in ("showinfo", "showerror"):
+            setattr(main.messagebox, name, lambda *args, **kwargs: None)
+        main.messagebox.showwarning = lambda title, message, **options: warnings.append((title, message, options))
+
+        database = WatchedDatabase()
+        app = main.App(database)
+
+        def login(token):
+            app._on_login_result(  # pylint: disable=protected-access
+                app._login_generation,  # pylint: disable=protected-access
+                AuthSession("admin@example.com", "Admin", token=token))
+
+        def logged_out():
+            return (app.permission is None and app.state() == "withdrawn" and not app.frames
+                    and app._login_window is not None  # pylint: disable=protected-access
+                    and app._session_watcher is None)  # pylint: disable=protected-access
+
+        def step_login():
+            check(not database.checks, "Chưa đăng nhập thì không được hỏi CSDL về phiên nào")
+            login("token-1")
+            app.after(700, step_watching)
+
+        def step_watching():
+            check(app._session_watcher is not None, "Đăng nhập xong phải bắt đầu theo dõi phiên")  # pylint: disable=protected-access
+            check(len(database.checks) >= 2 and set(database.checks) == {"token-1"},
+                  f"Phải hỏi CSDL định kỳ bằng token của phiên, đang có {database.checks[:5]}")
+            check(database.beats and len(database.beats) < len(database.checks),
+                  "Phải ghi nhịp hoạt động, thưa hơn kiểm tra phiên")
+            database.state = None           # mất kết nối CSDL
+            app.after(600, step_database_down)
+
+        def step_database_down():
+            check(app.permission == "Admin", "Mất kết nối CSDL KHÔNG được làm người dùng bị đăng xuất")
+            check(not warnings, "Mất kết nối CSDL không được báo phiên đã kết thúc")
+            app._has_open_dialog = lambda: True         # pylint: disable=protected-access  # một hộp thoại đang mở
+            database.state = "REVOKED"                  # quản trị viên bấm "Đăng xuất thiết bị" ở máy khác
+            app.after(900, step_dialog_open)
+
+        def step_dialog_open():
+            check(app.permission == "Admin" and app.frames,
+                  "Đang có hộp thoại mở thì phải chờ, không hủy các trang ngay dưới hộp thoại")
+            check(not warnings, "Chưa đăng xuất thì chưa báo")
+            del app._has_open_dialog                    # pylint: disable=protected-access  # hộp thoại đóng
+            app.after(500, step_forced_out)
+
+        def step_forced_out():
+            check(logged_out(), "Phiên bị thu hồi mà phần mềm chưa quay về màn hình đăng nhập")
+            check(len(warnings) == 1, f"Phải báo lý do đúng một lần, đang có {len(warnings)}")
+            if warnings:
+                title, message, options = warnings[0]
+                check(title == "Phiên đăng nhập đã kết thúc" and "từ xa" in message, f"Lời báo chưa đúng: {message}")
+                check(options.get("parent") is app._login_window,  # pylint: disable=protected-access
+                      "Hộp thoại phải gắn với màn hình đăng nhập (cửa sổ chính đang ẩn)")
+            check(app.top_bar.user_label.cget("text") == "", "Chưa xóa tài khoản trên thanh trên cùng")
+            checks = len(database.checks)
+            database.state = "ACTIVE"
+            app.after(400, lambda: step_login_again(checks))
+
+        def step_login_again(checks):
+            check(len(database.checks) == checks, "Đã đăng xuất thì phải thôi hỏi CSDL về phiên cũ")
+            login("token-2")
+            app.after(500, step_user_logs_out)
+
+        def step_user_logs_out():
+            check(app.permission == "Admin" and "token-2" in database.checks,
+                  "Đăng nhập lại phải theo dõi phiên MỚI")
+            database.state = "REVOKED"
+            app.logout()                    # người dùng tự bấm Đăng xuất đúng lúc phiên vừa bị thu hồi
+            check(logged_out(), "Tự đăng xuất chưa đưa về màn hình đăng nhập")
+            app.after(500, step_after_user_logout)
+
+        def step_after_user_logout():
+            check(len(warnings) == 1, "Người dùng tự đăng xuất thì không báo 'phiên đã kết thúc'")
+            database.state = "ACTIVE"
+            login("token-3")
+            app.after(400, step_locked)
+
+        def step_locked():
+            def broken_clear():
+                raise main.StoreError("Không xóa được tệp phiên đã lưu")
+
+            app.session_store.clear = broken_clear
+            database.state = "LOCKED"       # tài khoản bị khóa; máy lại không xóa được phiên đã lưu
+            app.after(500, step_after_locked)
+
+        def step_after_locked():
+            check(logged_out(), "Không xóa được phiên đã lưu cũng không được giữ người dùng ở lại phần mềm")
+            check(len(warnings) == 2 and "bị khóa" in warnings[-1][1],
+                  f"Phải báo tài khoản bị khóa, đang có {[item[1] for item in warnings]}")
+            app.on_closing(force_close=True)
+
+        app.after(600, step_login)
+        app.after(30000, lambda: (failures.append("Quá thời gian chờ"), app.on_closing(force_close=True)))
+        try:
+            app.mainloop()
+        except Exception:  # pylint: disable=broad-except
+            failures.append("mainloop lỗi: " + traceback.format_exc())
+        finally:
+            app.destroy()
+
+    leftover = [thread.name for thread in threading.enumerate()
+                if thread is not threading.main_thread() and not thread.daemon]
+    check(not leftover, f"Còn luồng không phải daemon sau khi thoát: {leftover}")
+    if collector.records:
+        failures.append("Có lỗi được ghi log:\n  " + "\n  ".join(collector.records[:10]))
+    return _report(failures, started)
+
+
 def run_startup_failure(mode: str) -> int:
     """
     Hai tình huống khởi động không thành, chạy qua đúng hàm main.run_app():
@@ -648,6 +813,8 @@ if __name__ == "__main__":
         sys.exit(run_database_setup(cancel_first_run=True))
     if MODE == "restart-notice":
         sys.exit(run_restart_notice())
+    if MODE == "remote-logout":
+        sys.exit(run_remote_logout())
     if MODE in ("locked-config", "broken-start"):
         sys.exit(run_startup_failure(MODE))
     sys.exit(run())

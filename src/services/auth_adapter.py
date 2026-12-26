@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from services.database_service import MyDatabase
 from services.hash import Hash
+from utils.device_info import describe_device
 
 # Thời gian ghi nhớ đăng nhập (ngày)
 REMEMBER_DAYS = 30
@@ -222,9 +223,10 @@ class DatabaseAuthAdapter:
         # Tạo token
         token = None
         try:
-            # Tạo thông tin lưu trữ trên DB
+            # Tạo thông tin lưu trữ trên DB. Mô tả thiết bị (tên máy, người dùng Windows, hệ điều hành) để
+            # quản trị viên biết tài khoản đang đăng nhập ở máy nào (trang chủ, bảng "Phiên đăng nhập").
             result = db.create_session_by_email(email=session.email, days=days,
-                                                device_info=f"Quan Desktop ({session.provider}, {kind})",
+                                                device_info=describe_device(session.provider, kind),
                                                 expected_auth_version=expected_auth_version)
 
             # Nếu không được thì báo lỗi

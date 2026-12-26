@@ -26,7 +26,8 @@ from pathlib import Path
 # Đối tượng có sẵn của dự án mẫu. Cập nhật bằng --dump-baseline khi mẫu thay đổi.
 # ---------------------------------------------------------------------------
 BASELINE = {
-    "TABLE": {"dbo.users", "dbo.userprofiles", "dbo.authsessions", "dbo.userotp", "dbo.userexternallogin"},
+    "TABLE": {"dbo.users", "dbo.userprofiles", "dbo.authsessions", "dbo.authsessionactivity", "dbo.userotp",
+              "dbo.userexternallogin"},
     "PROCEDURE": {
         "dbo.usp_user_get", "dbo.usp_user_list", "dbo.usp_user_registerlocal", "dbo.usp_user_loginexternal",
         "dbo.usp_user_updateprofile", "dbo.usp_user_delete", "dbo.usp_user_linkexternal",
@@ -50,6 +51,7 @@ BASELINE_CONSTRAINTS = {
     "uq_authsessions_tokenhash", "fk_authsessions_users", "ck_authsessions_authversion", "ck_authsessions_expires",
     "df_userotp_attempts", "df_userotp_createdat", "pk_userotp", "fk_userotp_users", "ck_userotp_attempts",
     "ck_userotp_authversion", "ck_userotp_expires", "pk_userexternallogin", "fk_userexternallogin_users",
+    "df_authsessionactivity_lastseenat", "pk_authsessionactivity", "fk_authsessionactivity_authsessions",
 }
 # THROW trong SQL của mẫu + các mã khai báo trong ERRORS (database_service.py) + 50001-50004 của usp_BackupDatabase
 # + 52000-52001 của usp_Chatbot_ResolveSession

@@ -27,7 +27,7 @@ từng tệp bằng SSMS nằm ở [README của thư mục database](database/R
 
 ### 1.1. Các nhóm đối tượng
 
-CSDL mặc định tên `DucQuanApp`. CSDL gốc (tệp `00_` đến `25_`) gồm 5 bảng và 16 thủ tục; phần Chatbot tùy chọn
+CSDL mặc định tên `DucQuanApp`. CSDL gốc (tệp `00_` đến `25_`) gồm 6 bảng và 16 thủ tục; phần Chatbot tùy chọn
 (`40_`, `41_`) thêm 1 bảng, 1 thủ tục và 1 vai trò (role).
 
 ```mermaid
@@ -43,7 +43,7 @@ flowchart LR
     subgraph SQL["CSDL DucQuanApp"]
         SP["15 thủ tục usp_User_*"]
         ACC["Tài khoản: Users, UserProfiles, UserExternalLogin"]
-        SES["Phiên và OTP: AuthSessions, UserOTP"]
+        SES["Phiên và OTP: AuthSessions, AuthSessionActivity, UserOTP"]
         CB["usp_Chatbot_ResolveSession"]
         SP --> ACC
         CB --> SES
@@ -60,7 +60,7 @@ flowchart LR
 | --- | --- | --- |
 | Tài khoản | `Users`, `UserProfiles` | Thông tin đăng nhập và hồ sơ cá nhân |
 | Đăng nhập ngoài | `UserExternalLogin` | Liên kết tài khoản nội bộ với Google/Facebook |
-| Phiên | `AuthSessions` | Phiên đăng nhập, chỉ lưu mã băm của token |
+| Phiên | `AuthSessions`, `AuthSessionActivity` | Phiên đăng nhập, chỉ lưu mã băm của token; lần hoạt động gần nhất của từng phiên |
 | Mã xác minh | `UserOTP` | Mã OTP đặt lại mật khẩu, chỉ lưu mã băm có khóa |
 | Hạ tầng | `AppSchemaMigrations` | Nhật ký các script bổ sung đã chạy |
 | Thủ tục người dùng | 15 thủ tục `usp_User_*` | Đọc và ghi tài khoản, có kiểm tra nghiệp vụ |
@@ -80,7 +80,7 @@ Ba khái niệm cần nắm trước khi đọc tiếp:
 ```mermaid
 flowchart LR
     A["00: tạo CSDL"] --> B["01: Users"]
-    B --> C["02 đến 05: bảng con"]
+    B --> C["02 đến 05, 07: bảng con"]
     C --> D["06: tài khoản Admin đầu tiên, tùy chọn"]
     D --> E["10 đến 25: thủ tục"]
     E --> F["30: login và user cho phần mềm"]
@@ -89,7 +89,8 @@ flowchart LR
     E --> I["assets/sql/migrations: nghiệp vụ mới"]
 ```
 
-`01_` phải chạy trước `02_`–`05_` vì các bảng này có khóa ngoại tới `Users`. [`99_run_all.sql`](database/99_run_all.sql)
+`01_` phải chạy trước `02_`–`05_` vì các bảng này có khóa ngoại tới `Users`; `07_` chạy sau `03_` vì có khóa ngoại tới
+`AuthSessions`. [`99_run_all.sql`](database/99_run_all.sql)
 chạy một lần từ `00_` đến `25_` (cần SQLCMD Mode), **không** gồm `30_`, `31_`, `32_`, `40_`, `41_`.
 
 ### 1.3. Tệp SQL tạo ra gì
@@ -103,6 +104,7 @@ chạy một lần từ `00_` đến `25_` (cần SQLCMD Mode), **không** gồm
 | [`04_table_user_otp.sql`](database/04_table_user_otp.sql) | Bảng `UserOTP` |
 | [`05_table_user_external_login.sql`](database/05_table_user_external_login.sql) | Bảng `UserExternalLogin`; dọn chỉ mục thừa của bản cũ |
 | [`06_seed_admin_user.sql`](database/06_seed_admin_user.sql) | Một tài khoản đã kích hoạt trong `Users` + `UserProfiles` |
+| [`07_table_auth_session_activity.sql`](database/07_table_auth_session_activity.sql) | Bảng `AuthSessionActivity`. CSDL đã cài từ trước chỉ cần chạy riêng tệp này một lần |
 | [`10_`](database/10_proc_user_get.sql) – [`25_`](database/25_proc_update_last_login_at.sql) | 16 thủ tục, mỗi tệp một thủ tục (xem [mục 5](#5-bản-đồ-thủ-tục)) |
 | [`30_create_login_and_user.sql`](database/30_create_login_and_user.sql) | LOGIN, USER, vai trò và quyền `EXECUTE` cho phần mềm |
 | [`31_permissions_grant_deny_revoke.sql`](database/31_permissions_grant_deny_revoke.sql) | Không tạo đối tượng; công cụ cấp/chặn/thu hồi quyền |
@@ -139,6 +141,7 @@ erDiagram
     Users ||--o{ AuthSessions : "có phiên"
     Users ||--o{ UserOTP : "có mã theo mục đích"
     Users ||--o{ UserExternalLogin : "liên kết ngoài"
+    AuthSessions ||--o| AuthSessionActivity : "ghi nhịp hoạt động"
 
     Users {
         varchar_16 UserId PK "16 ký tự HEX"
@@ -176,6 +179,10 @@ erDiagram
         datetime2_7 ExpiresAt "sau CreatedAt"
         datetime2_7 RevokedAt "NULL khi chưa thu hồi"
     }
+    AuthSessionActivity {
+        bigint SessionId PK, FK
+        datetime2_7 LastSeenAt "lần gần nhất phần mềm báo đang chạy"
+    }
     UserOTP {
         varchar_16 UserId PK, FK
         nvarchar_100 Purpose PK
@@ -208,6 +215,8 @@ Cách đọc:
 - `Users` là bảng gốc. Bốn bảng con đều có khóa ngoại `UserId` → `Users.UserId` với `ON DELETE CASCADE`: xóa một
   dòng `Users` là xóa luôn hồ sơ, phiên, OTP và liên kết ngoài của người đó.
 - `UserProfiles` dùng chính `UserId` làm khóa chính nên mỗi người có tối đa một hồ sơ.
+- `AuthSessionActivity` là bảng con của `AuthSessions` (không phải của `Users`): khóa chính `SessionId` cũng là khóa
+  ngoại, nên mỗi phiên có tối đa một dòng, và xóa phiên là xóa luôn dòng đó.
 - `UserOTP` có khóa chính ghép (`UserId`, `Purpose`): mỗi mục đích chỉ có một mã.
 - `UserExternalLogin` có khóa chính (`Provider`, `ProviderUserId`): một tài khoản Google chỉ thuộc một `UserId`.
   Bảng không cấm một `UserId` có hai tài khoản cùng nhà cung cấp; quy tắc đó do `usp_User_LinkExternal` giữ.
@@ -289,7 +298,7 @@ Nguồn: [`03_table_auth_sessions.sql`](database/03_table_auth_sessions.sql).
 | `UserEmail` | `NVARCHAR(256)` | Không | — | — | Email lúc tạo phiên (ngắn hơn `Users.Email`) |
 | `AuthVersion` | `INT` | Không | — | `CK_AuthSessions_AuthVersion`: `>= 1` | Phiên bản xác thực lúc tạo |
 | `TokenHash` | `BINARY(32)` | Không | — | `UQ_AuthSessions_TokenHash` | SHA-256 của token; token gốc không lưu trong CSDL |
-| `DeviceInfo` | `NVARCHAR(256)` | Có | — | — | Mô tả thiết bị, ví dụ `Quan Desktop (local, Remember)` |
+| `DeviceInfo` | `NVARCHAR(256)` | Có | — | — | Mô tả thiết bị, năm phần cách nhau bằng ` \| `: tên máy, người dùng Windows, hệ điều hành, ứng dụng (cách đăng nhập, kiểu phiên), địa chỉ IP. Phiên do bản phần mềm cũ tạo chỉ có một phần, ví dụ `Quan Desktop (local, Remember)` |
 | `CreatedAt` | `DATETIME2(7)` | Không | `SYSUTCDATETIME()` (`DF_AuthSessions_CreatedAt`) | — | Thời điểm tạo |
 | `ExpiresAt` | `DATETIME2(7)` | Không | — | `CK_AuthSessions_Expires`: `> CreatedAt` | Hạn dùng |
 | `RevokedAt` | `DATETIME2(7)` | Có | — | — | Thời điểm thu hồi; `NULL` là chưa thu hồi |
@@ -303,6 +312,25 @@ Nguồn: [`03_table_auth_sessions.sql`](database/03_table_auth_sessions.sql).
 | `IX_AuthSession_Revoked` | `RevokedAt` | `RevokedAt IS NOT NULL` | Dọn phiên đã thu hồi |
 
 Các truy vấn hiện tại trong `database_service.py` lọc phiên theo `UserId` hoặc `TokenHash`, không theo `UserEmail`.
+
+Ví dụ một giá trị `DeviceInfo`: `PHONG-KETOAN-03 | CONGTY\an.nguyen | Windows 11 | DucQuan (local, Remember) | 192.168.1.57`.
+Bốn phần đầu do phần mềm gửi lên ([`device_info.py`](../src/utils/device_info.py)); địa chỉ IP do chính SQL Server
+nối thêm bằng `CONNECTIONPROPERTY('client_net_address')`, nên là địa chỉ máy chủ thật sự nhìn thấy.
+
+#### Bảng đi kèm: `dbo.AuthSessionActivity` — nhịp hoạt động của phiên
+
+Nguồn: [`07_table_auth_session_activity.sql`](database/07_table_auth_session_activity.sql).
+
+| Cột | Kiểu | NULL? | Mặc định | Ràng buộc | Ý nghĩa |
+| --- | --- | --- | --- | --- | --- |
+| `SessionId` | `BIGINT` | Không | — | `PK_AuthSessionActivity`, `FK_AuthSessionActivity_AuthSessions` | Phiên được ghi nhịp |
+| `LastSeenAt` | `DATETIME2(7)` | Không | `SYSUTCDATETIME()` (`DF_AuthSessionActivity_LastSeenAt`) | — | Lần gần nhất phần mềm của phiên này báo "tôi đang chạy" (giờ UTC của máy chủ) |
+
+- **Khi xóa**: `FK_AuthSessionActivity_AuthSessions` → `AuthSessions(SessionId)`, `ON DELETE CASCADE`.
+- **Vì sao là bảng riêng**: quy tắc của dự án là không sửa bảng gốc. CSDL đã cài từ trước chỉ cần chạy thêm một tệp
+  tạo bảng, không phải `ALTER` bảng `AuthSessions` đang có dữ liệu.
+- **Bảng này là tùy chọn**: chưa chạy `07_` thì đăng nhập, đăng xuất từ xa và danh sách phiên vẫn hoạt động. Trang chủ
+  chỉ không phân biệt được phiên đang mở phần mềm với phiên đã tắt phần mềm nhưng còn ghi nhớ đăng nhập.
 
 ### 3.4. `dbo.UserOTP` — mã xác minh
 
@@ -499,7 +527,8 @@ flowchart TD
 
 ### 4.5. Phiên đăng nhập
 
-Phần này **không có thủ tục riêng**: `MyDatabase` chạy SQL có tham số trực tiếp trên `AuthSessions` và `Users`.
+Phần này **không có thủ tục riêng**: `MyDatabase` chạy SQL có tham số trực tiếp trên `AuthSessions`,
+`AuthSessionActivity` và `Users`.
 
 ```mermaid
 sequenceDiagram
@@ -534,6 +563,35 @@ sequenceDiagram
     end
 ```
 
+Trong lúc phần mềm đang mở, một luồng nền ([`session_watcher.py`](../src/services/session_watcher.py)) hỏi lại CSDL theo
+chu kỳ. Nhờ đó phiên bị thu hồi từ máy khác có tác dụng sau vài giây, không phải chờ tới lần mở phần mềm kế tiếp:
+
+```mermaid
+sequenceDiagram
+    participant W as SessionWatcher (luồng nền)
+    participant D as MyDatabase
+    participant S as SQL Server
+    participant U as App (luồng giao diện)
+
+    loop mỗi 5 giây (SESSION_CHECK_SECONDS)
+        W->>D: PY check_session(token)
+        D->>S: SQL SELECT trạng thái theo TokenHash
+        alt Không hỏi được (mất mạng)
+            D-->>W: success = False
+            Note over W: KHÔNG đăng xuất, thử lại sau 30, 60, 120... tối đa 300 giây
+        else ACTIVE
+            D-->>W: state = ACTIVE
+            opt đã quá 30 giây từ lần ghi nhịp trước
+                W->>D: PY touch_session(token)
+                D->>S: SQL MERGE AuthSessionActivity
+            end
+        else REVOKED, LOCKED, CHANGED, EXPIRED, MISSING
+            D-->>W: state
+            W->>U: về màn hình đăng nhập, báo lý do
+        end
+    end
+```
+
 Một phiên hợp lệ khi đủ năm điều kiện: đúng `TokenHash`, `RevokedAt IS NULL`, `ExpiresAt` ở tương lai,
 `Users.IsActivate = 1` và `AuthSessions.AuthVersion = Users.AuthVersion`. `usp_Chatbot_ResolveSession` kiểm tra đúng
 năm điều kiện này.
@@ -562,15 +620,23 @@ stateDiagram-v2
 | Muốn | Hàm | Thay đổi trong CSDL |
 | --- | --- | --- |
 | Thu hồi phiên đang dùng | `revoke_session(token)` | `RevokedAt` của đúng phiên đó |
-| Thu hồi một phiên theo mã | `revoke_session_by_id(session_id, email)` | `RevokedAt`, chỉ khi phiên thuộc đúng người |
+| Thu hồi một phiên theo mã | `revoke_session_by_id(session_id, email)` | `RevokedAt`, chỉ khi phiên thuộc đúng người; không tăng `AuthVersion` |
 | Thu hồi mọi phiên | `revoke_all_sessions_by_email(email)` | Tăng `AuthVersion`, đặt `RevokedAt` cho mọi phiên còn mở |
-| Xem phiên còn hiệu lực | `list_sessions_by_email(email)` | Chỉ đọc |
+| Xem phiên còn hiệu lực của một người | `list_sessions_by_email(email)` | Chỉ đọc |
+| Xem phiên của mọi người, kèm lịch sử | `list_login_sessions(user_id, include_ended, limit, current_token)` | Chỉ đọc; lấy thêm `LastSeenAt` nếu có bảng `AuthSessionActivity` |
+| Hỏi một phiên còn dùng được không | `check_session(token)` | Chỉ đọc; trả `state` nói rõ lý do |
+| Ghi nhịp "đang mở phần mềm" | `touch_session(token)` | Thêm hoặc cập nhật một dòng `AuthSessionActivity`, chỉ khi phiên còn hiệu lực |
 | Dọn phiên cũ | `cleanup_expired_sessions()` | Xóa tối đa 1.000 dòng mỗi lần, đã hết hạn hoặc thu hồi quá 30 ngày |
 
-Trang quản lý tài khoản dùng "thu hồi mọi phiên"; tác vụ lập lịch trong
-[`builtin_tasks.py`](../src/schedule_work/builtin_tasks.py) dùng hàm dọn phiên. `revoke_session_by_id()` và
-`list_sessions_by_email()` đã có nhưng chưa màn hình nào gọi. `revoke_session()` trả thành công cả khi không có phiên
-nào khớp.
+Trang chủ dùng "thu hồi mọi phiên" (nút "Đăng xuất mọi thiết bị"), `list_login_sessions()` (bảng "Phiên đăng nhập") và
+`revoke_session_by_id()` (nút "Đăng xuất thiết bị đã chọn"); phần mềm đang mở dùng `check_session()` và
+`touch_session()`; tác vụ lập lịch trong [`builtin_tasks.py`](../src/schedule_work/builtin_tasks.py) dùng hàm dọn phiên.
+`list_sessions_by_email()` đã có nhưng chưa màn hình nào gọi. `revoke_session()` và `revoke_session_by_id()` trả thành
+công cả khi không có phiên nào khớp.
+
+Lịch sử đăng nhập không có bảng riêng: đó chính là các dòng `AuthSessions` đã thu hồi hoặc hết hạn, nên chỉ dài tới
+khi tác vụ dọn phiên xóa chúng (30 ngày sau khi phiên kết thúc). Cách dùng cho người quản trị:
+[HUONG_DAN_PHIEN_DANG_NHAP.md](HUONG_DAN_PHIEN_DANG_NHAP.md).
 
 ### 4.6. OTP quên mật khẩu
 
@@ -718,7 +784,9 @@ Hai thủ tục không nằm trong `PROCEDURES`:
 | `_lock_user` (dùng nội bộ) | `Users` | Khóa và đọc một tài khoản |
 | `change_role_user` | `Users` | Đổi `Privilege`, tăng `AuthVersion` |
 | `create_session_by_email` | `Users`, `AuthSessions` | Đọc, thêm phiên |
-| `get_user_by_session`, `list_sessions_by_email` | `AuthSessions`, `Users` | Đọc |
+| `get_user_by_session`, `list_sessions_by_email`, `check_session` | `AuthSessions`, `Users` | Đọc |
+| `list_login_sessions` | `AuthSessions`, `Users`, `AuthSessionActivity` (nếu có) | Đọc |
+| `touch_session` | `AuthSessions`, `Users`, `AuthSessionActivity` | Đọc, thêm hoặc cập nhật nhịp |
 | `revoke_session`, `revoke_session_by_id` | `AuthSessions` | Cập nhật |
 | `revoke_all_sessions_by_email` | `Users`, `AuthSessions` | Cập nhật |
 | `cleanup_expired_sessions` | `AuthSessions` | Xóa |
@@ -765,6 +833,7 @@ thêm chữ trước hoặc sau.
 | Số | `code` | Thông báo | Nguyên nhân |
 | --- | --- | --- | --- |
 | 208 | `MISSING_SCHEMA` | Thiếu bảng; kiểm tra script cài đặt. | Bảng chưa được tạo |
+| 229 | `PERMISSION_DENIED` | Tài khoản kết nối CSDL chưa được cấp quyền cho thao tác này. | Tài khoản SQL của phần mềm thiếu quyền trên bảng hoặc thủ tục |
 | 547 | `RELATED_DATA` | Dữ liệu liên quan không cho phép thao tác này. | Vi phạm khóa ngoại hoặc CHECK |
 | 1205 | `BUSY` | Giao dịch bị xung đột; vui lòng thử lại. | Deadlock |
 | 2601, 2627 | `DUPLICATE` | Dữ liệu đã tồn tại. | Trùng chỉ mục duy nhất, UNIQUE hoặc khóa chính |
@@ -847,6 +916,7 @@ CSDL thử nghiệm trước:
 GRANT EXECUTE ON SCHEMA::dbo TO [<user_ung_dung>];
 GRANT SELECT, UPDATE ON dbo.Users TO [<user_ung_dung>];
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AuthSessions TO [<user_ung_dung>];
+GRANT SELECT, INSERT, UPDATE ON dbo.AuthSessionActivity TO [<user_ung_dung>];   -- nếu đã chạy 07_
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.UserOTP TO [<user_ung_dung>];
 ```
 
@@ -924,7 +994,7 @@ Quy ước đầy đủ nằm ở
 [`references/database.md`](../.claude/skills/python-windows-app-template/references/database.md). Phần này tóm tắt và
 đưa một ví dụ chạy được.
 
-> - **Không `ALTER`/`DROP` đối tượng gốc** (5 bảng, các thủ tục `usp_User_*`...). Cần thêm thông tin cho người dùng thì
+> - **Không `ALTER`/`DROP` đối tượng gốc** (6 bảng, các thủ tục `usp_User_*`...). Cần thêm thông tin cho người dùng thì
 >   tạo bảng mới có cột `UserId VARCHAR(16)`.
 > - **Không để phần mềm hay công cụ tự chạy migration lên CSDL thật.** Người quản trị xem lại, sao lưu, chạy thử trên
 >   CSDL thử nghiệm rồi mới chạy tay.
@@ -1152,7 +1222,7 @@ Trong SSMS, `THROW` ở batch đầu không ngăn các batch sau `GO` chạy ti�
 Chọn đúng CSDL trong SSMS rồi chạy từng câu.
 
 ```sql
--- 1. Đủ bảng và thủ tục chưa? Bản gốc: 5 bảng, 16 thủ tục (có Chatbot: 6 và 17)
+-- 1. Đủ bảng và thủ tục chưa? Bản gốc: 6 bảng, 16 thủ tục (có Chatbot: 7 và 17)
 SELECT type_desc, name, modify_date
 FROM sys.objects
 WHERE is_ms_shipped = 0 AND type IN ('U', 'P')
@@ -1216,7 +1286,9 @@ ORDER BY AppliedAt;
 | Tiếng Việt trong thông báo của thủ tục bị vỡ | Tệp `.sql` mất BOM khi lưu | Lưu lại dạng UTF-8 có BOM rồi chạy lại tệp |
 | "Thiếu bảng; kiểm tra script cài đặt." | Chưa chạy đủ `01_`–`05_`, hoặc kết nối nhầm CSDL | Chạy truy vấn 1; kiểm tra tên CSDL trong cấu hình |
 | "Chưa cài đủ procedure cần thiết." | Thiếu thủ tục `10_`–`24_` | Chạy tệp còn thiếu |
-| "Không thể xử lý cơ sở dữ liệu." | Lỗi không có trong `ERRORS`: mất kết nối, thiếu quyền, hết thời gian chờ | Tìm trong log theo `error_id`; kiểm tra quyền bằng `32_` |
+| "Không thể xử lý cơ sở dữ liệu." | Lỗi không có trong `ERRORS`: mất kết nối, hết thời gian chờ | Tìm trong log theo `error_id` |
+| "Tài khoản kết nối CSDL chưa được cấp quyền cho thao tác này." | Tài khoản SQL của phần mềm thiếu quyền trên một bảng hoặc thủ tục (lỗi 229) | Kiểm tra quyền bằng `32_`; cấp như [mục 7.3](#73-quyền-hẹp-hơn-mặc-định) |
+| Bảng "Phiên đăng nhập" ở trang chủ ghi "CSDL chưa chạy docs/database/07_table_auth_session_activity.sql" | CSDL cài từ trước chưa có bảng `AuthSessionActivity`, hoặc tài khoản SQL chưa có quyền trên bảng đó | Chạy `07_` một lần; phần mềm tự nhận trong vòng 10 phút, không cần mở lại |
 | Đăng nhập được nhưng báo "chưa tạo được phiên làm việc" hoặc "chưa thể ghi nhớ" | Thường là tài khoản SQL chỉ có `EXECUTE`, không ghi được `AuthSessions`; hoặc tài khoản vừa bị đổi | Cấp quyền như [mục 7.3](#73-quyền-hẹp-hơn-mặc-định); đăng nhập lại |
 | Đăng ký xong nhưng không đăng nhập được | `IsActivate = 0`, đang chờ duyệt | Quản trị viên kích hoạt |
 | "Hệ thống đang bận; vui lòng thử lại." | Khóa `UserManagement.Write` bị giữ quá 10 giây, hoặc deadlock | Thử lại; nếu lặp lại, tìm cửa sổ SSMS còn giao tác chưa `COMMIT` |

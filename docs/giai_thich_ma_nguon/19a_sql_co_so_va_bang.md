@@ -1,6 +1,6 @@
 # Script SQL (1): tạo CSDL, các bảng, tài khoản quản trị đầu tiên, chạy tất cả
 
-Nhóm script này dựng phần "khung chứa dữ liệu" của phần mềm: tạo cơ sở dữ liệu (CSDL) rỗng, tạo năm bảng về tài khoản và đăng nhập, thêm sẵn một tài khoản Admin, và tạo bảng ghi nhận script bổ sung cho module Chatbot. Tệp cuối `99_run_all.sql` gọi lần lượt các tệp 00 đến 25 để cài một máy chủ mới bằng một lần nhấn F5. Phần mềm Python không tự chạy các tệp này; người quản trị mở chúng bằng SSMS (SQL Server Management Studio) hoặc chạy bằng `sqlcmd`.
+Nhóm script này dựng phần "khung chứa dữ liệu" của phần mềm: tạo cơ sở dữ liệu (CSDL) rỗng, tạo sáu bảng về tài khoản và đăng nhập, thêm sẵn một tài khoản Admin, và tạo bảng ghi nhận script bổ sung cho module Chatbot. Tệp cuối `99_run_all.sql` gọi lần lượt các tệp 00 đến 25 để cài một máy chủ mới bằng một lần nhấn F5. Phần mềm Python không tự chạy các tệp này; người quản trị mở chúng bằng SSMS (SQL Server Management Studio) hoặc chạy bằng `sqlcmd`.
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
@@ -11,8 +11,9 @@ Nhóm script này dựng phần "khung chứa dữ liệu" của phần mềm: t
 | [`docs/database/04_table_user_otp.sql`](../database/04_table_user_otp.sql) | 68 | Bảng `UserOTP`: mã xác minh dùng một lần |
 | [`docs/database/05_table_user_external_login.sql`](../database/05_table_user_external_login.sql) | 88 | Bảng `UserExternalLogin`: liên kết với Google/Facebook |
 | [`docs/database/06_seed_admin_user.sql`](../database/06_seed_admin_user.sql) | 107 | Thêm tài khoản Admin đầu tiên (tùy chọn) |
+| [`docs/database/07_table_auth_session_activity.sql`](../database/07_table_auth_session_activity.sql) | 64 | Bảng `AuthSessionActivity`: lần hoạt động gần nhất của từng phiên, để biết phiên nào đang mở phần mềm |
 | [`docs/database/40_table_app_schema_migrations.sql`](../database/40_table_app_schema_migrations.sql) | 49 | Bảng `AppSchemaMigrations`: script bổ sung nào đã chạy (module Chatbot) |
-| [`docs/database/99_run_all.sql`](../database/99_run_all.sql) | 91 | Chạy 00 → 25 theo đúng thứ tự trong SQLCMD Mode |
+| [`docs/database/99_run_all.sql`](../database/99_run_all.sql) | 92 | Chạy 00 → 25 theo đúng thứ tự trong SQLCMD Mode |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-26. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
@@ -26,6 +27,7 @@ Quy ước đọc: trong khối mã, phần sau dấu `-- ◄` là lời giải 
 | `Users` | `UserId` | là bảng gốc | mất dòng tài khoản |
 | `UserProfiles` | `UserId` | có, tối đa 1 hồ sơ mỗi tài khoản | hồ sơ tự xóa |
 | `AuthSessions` | `SessionId` | có, nhiều phiên mỗi tài khoản | mọi phiên tự xóa |
+| `AuthSessionActivity` | `SessionId` | không; trỏ tới `AuthSessions`, tối đa 1 dòng mỗi phiên | dòng nhịp tự xóa theo phiên |
 | `UserOTP` | `UserId` + `Purpose` | có, một mã cho mỗi mục đích | mọi mã tự xóa |
 | `UserExternalLogin` | `Provider` + `ProviderUserId` | có, có thể gồm cả Google lẫn Facebook | mọi liên kết tự xóa |
 | `AppSchemaMigrations` | `MigrationId` | không | không ảnh hưởng |
@@ -1187,6 +1189,133 @@ Tài khoản tạo xong có `AuthVersion = 1` từ giá trị mặc định củ
 
 ---
 
+## `docs/database/07_table_auth_session_activity.sql`
+
+**Vai trò.** Tạo bảng `dbo.AuthSessionActivity`: mỗi phiên đăng nhập một dòng, ghi lần gần nhất phần mềm của phiên đó báo "tôi đang chạy". Chạy sau tệp 03. Phần mềm đang mở cập nhật bảng 30 giây một lần (`MyDatabase.touch_session()`); trang chủ đọc nó để phân biệt phiên **đang mở phần mềm** với phiên chỉ còn **ghi nhớ đăng nhập** (`MyDatabase.list_login_sessions()`). Xem [12a_database_service.md](12a_database_service.md).
+
+Bảng này là tùy chọn. CSDL chưa có nó thì phần mềm vẫn đăng nhập, liệt kê phiên và đăng xuất từ xa bình thường; chỉ thiếu thông tin "đang mở phần mềm". CSDL đã cài từ trước chỉ cần chạy riêng tệp này một lần.
+
+**Bản đồ tệp**
+
+| Thành phần | Dòng | Nhiệm vụ |
+|---|---|---|
+| Chú thích đầu tệp | 1–20 | Mục đích, vì sao là bảng riêng, quyền cần có |
+| Mở đầu chung | 21–39 | Tham số, chốt an toàn |
+| Bảng `dbo.AuthSessionActivity` | 41–60 | 2 cột, khóa chính cũng là khóa ngoại |
+| Tắt chốt | 62–64 | Mở khóa cửa sổ truy vấn |
+
+### Dòng 1–20 — Chú thích đầu tệp
+
+```sql
+/* =============================================================================
+   Tệp        : 07_table_auth_session_activity.sql
+   Đối tượng  : bảng dbo.AuthSessionActivity
+   Mục đích   : Ghi lần hoạt động gần nhất của từng phiên đăng nhập. Phần mềm đang mở cập nhật
+                LastSeenAt định kỳ ("nhịp hoạt động"); nhờ đó trang chủ phân biệt được phiên
+                ĐANG MỞ phần mềm với phiên chỉ còn giữ đăng nhập (đã tắt phần mềm nhưng có chọn
+                "ghi nhớ đăng nhập").
+                Bảng tách riêng để KHÔNG phải sửa bảng dbo.AuthSessions. Xóa một phiên ở
+                AuthSessions (dọn phiên cũ, xóa tài khoản) thì dòng ở đây tự xóa theo
+                (ON DELETE CASCADE).
+   Khi nào chạy: sau 03_table_auth_sessions.sql. CSDL đang dùng: chạy riêng tệp này một lần.
+   Chạy lại được không: CÓ - bảng đã có thì bỏ qua (không sửa bảng cũ).
+   Phụ thuộc  : 00_create_database.sql, 03_table_auth_sessions.sql (FK tới dbo.AuthSessions).
+   Quyền      : cần CREATE TABLE (db_owner / DBA). Tài khoản của phần mềm cần SELECT, INSERT,
+                UPDATE trên bảng này: có sẵn khi tài khoản thuộc db_datareader + db_datawriter
+                (mặc định của 30_create_login_and_user.sql).
+   Chưa chạy tệp này: phần mềm vẫn chạy bình thường, kể cả việc đăng xuất từ xa; bảng "Phiên
+                đăng nhập" ở trang chủ chỉ không biết phiên nào đang mở phần mềm.
+   Cách chạy  : SSMS > chọn CSDL ở ô "Available Databases" > sửa @DatabaseName nếu cần > F5.
+   ============================================================================= */
+```
+
+Dòng "Bảng tách riêng để KHÔNG phải sửa bảng dbo.AuthSessions" nêu lý do thiết kế: quy tắc của dự án là không `ALTER` bảng gốc, vì CSDL đang chạy ở nhiều nơi có thể đã bị sửa khác nhau. Thêm một bảng mới thì không đụng tới dữ liệu đang có.
+
+### Dòng 21–39 — Phần mở đầu chung
+
+```sql
+-- ◄ tùy chọn: bỏ dấu chú thích nếu muốn tệp tự chuyển vào CSDL
+-- USE [DucQuanApp];   -- (tùy chọn) USE không nhận biến; bỏ chú thích và sửa tên nếu muốn.
+-- GO
+SET NOCOUNT ON;                                 -- ◄ tắt thông báo "(n rows affected)"
+-- ===== THAM SỐ (sửa ở đây) ===========================================================
+-- ◄ tên CSDL mà tệp này được phép chạy vào; chạy riêng tệp thì sửa ở đây
+DECLARE @DatabaseName sysname = N'DucQuanApp';   -- Tên CSDL đích. Đổi nếu CSDL của bạn tên khác.
+-- =====================================================================================
+-- Khi chạy qua 99_run_all.sql, tên CSDL lấy từ biến SQLCMD (lưu trong SESSION_CONTEXT)
+-- nên không phải sửa từng tệp.
+IF SESSION_CONTEXT(N'TemplateApp.TargetDatabase') IS NOT NULL  -- ◄ đang chạy qua 99_run_all.sql: lấy tên CSDL do tệp đó truyền xuống
+    SET @DatabaseName = CONVERT(sysname, SESSION_CONTEXT(N'TemplateApp.TargetDatabase'));
+-- Chốt an toàn: USE không nhận biến, nên kiểm tra CSDL đang chọn. Sai CSDL -> báo lỗi và
+-- SET NOEXEC ON: các batch phía sau (sau GO) chỉ được biên dịch, KHÔNG thực thi.
+IF DB_NAME() <> @DatabaseName                   -- ◄ chốt an toàn: CSDL đang chọn không phải CSDL đích
+BEGIN
+    DECLARE @CurrentDb sysname = DB_NAME();     -- ◄ RAISERROR chỉ nhận biến, không nhận lời gọi hàm
+    -- ◄ báo lỗi đỏ, nêu CSDL đang chọn và CSDL cần chọn
+    RAISERROR(N'Đang ở CSDL [%s], hãy chọn đúng CSDL [%s] rồi chạy lại.', 16, 1, @CurrentDb, @DatabaseName) WITH NOWAIT;
+    SET NOEXEC ON;                              -- ◄ từ đây các lệnh chỉ được biên dịch, không chạy, kể cả sau GO
+END
+GO
+```
+
+Giải thích đầy đủ từng lệnh ở [`01_table_users.sql`, dòng 15–38](#mo-dau-chung). Tệp này không có hai lệnh `SET ANSI_NULLS ON` và `SET QUOTED_IDENTIFIER ON` như các tệp bảng khác: bảng không có chỉ mục có lọc hay cột tính toán, là những thứ bắt buộc hai thiết lập đó.
+
+### Dòng 41–60 — Tạo bảng `dbo.AuthSessionActivity`
+
+```sql
+IF OBJECT_ID(N'dbo.AuthSessions', N'U') IS NULL  -- ◄ chưa có bảng cha thì dừng với thông báo rõ ràng
+    RAISERROR(N'Chưa có bảng dbo.AuthSessions - hãy chạy 03_table_auth_sessions.sql trước.', 16, 1);
+ELSE IF OBJECT_ID(N'dbo.AuthSessionActivity', N'U') IS NULL  -- ◄ đã có bảng thì nhảy xuống nhánh ELSE: không tạo lại, không sửa
+BEGIN
+    CREATE TABLE dbo.AuthSessionActivity
+    (
+        -- Mỗi phiên đăng nhập có nhiều nhất một dòng
+        SessionId BIGINT NOT NULL,              -- ◄ cùng kiểu với AuthSessions.SessionId; KHÔNG tự tăng, giá trị lấy từ phiên
+        -- Lần gần nhất phần mềm của phiên này báo "tôi đang chạy" (giờ UTC của máy chủ CSDL)
+        -- ◄ mặc định là giờ UTC của máy chủ lúc thêm dòng, nên lệnh thêm chỉ cần truyền SessionId
+        LastSeenAt DATETIME2(7) NOT NULL CONSTRAINT DF_AuthSessionActivity_LastSeenAt DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT PK_AuthSessionActivity PRIMARY KEY (SessionId),  -- ◄ khóa chính một cột: mỗi phiên tối đa một dòng
+        -- Xóa phiên ở AuthSessions thì xóa luôn dòng hoạt động của phiên đó
+        CONSTRAINT FK_AuthSessionActivity_AuthSessions FOREIGN KEY (SessionId)  -- ◄ khóa ngoại: chỉ ghi nhịp được cho phiên có thật
+            REFERENCES dbo.AuthSessions(SessionId) ON DELETE CASCADE  -- ◄ xóa phiên (dọn phiên cũ, xóa tài khoản) thì dòng nhịp tự xóa theo
+    );
+    PRINT N'Đã tạo bảng dbo.AuthSessionActivity.';  -- ◄ chỉ in khi vừa tạo
+END
+ELSE
+    PRINT N'Bảng dbo.AuthSessionActivity đã tồn tại - bỏ qua.';  -- ◄ chạy lại tệp: chỉ báo, không làm gì
+GO
+```
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `SessionId` | `BIGINT NOT NULL` | Phiên được ghi nhịp. Vừa là khóa chính, vừa là khóa ngoại tới `AuthSessions(SessionId)` |
+| `LastSeenAt` | `DATETIME2(7) NOT NULL` | Lần gần nhất phần mềm của phiên này báo đang chạy, giờ UTC của máy chủ |
+
+**Khóa chính cũng là khóa ngoại.** Đây là cách biểu diễn quan hệ 1–0..1: một phiên có nhiều nhất một dòng nhịp, và không thể có dòng nhịp cho một phiên không tồn tại. Bảng `UserProfiles` dùng cùng cách với `Users`.
+
+**Chuỗi xóa hai tầng.** Xóa một tài khoản ở `Users` làm mọi phiên của nó ở `AuthSessions` tự xóa (khóa ngoại của tệp 03), rồi mỗi phiên bị xóa lại kéo theo dòng nhịp của nó ở bảng này. Tài khoản SQL của phần mềm không cần quyền `DELETE` trên bảng này: thao tác xóa theo chuỗi do SQL Server tự làm.
+
+Bảng không có chỉ mục phụ. Mọi truy vấn của phần mềm tìm theo `SessionId`, đã là khóa chính.
+
+### Dòng 62–64 — Tắt chốt an toàn
+
+```sql
+-- Tắt chốt an toàn (nếu đã bật ở đầu tệp) để cửa sổ truy vấn dùng tiếp bình thường.
+SET NOEXEC OFF;                                 -- ◄ mở khóa để cửa sổ truy vấn dùng tiếp bình thường
+GO
+```
+
+**Tóm tắt luồng chạy**
+- Kiểm tra đúng CSDL và đã có `AuthSessions`.
+- Chưa có bảng thì tạo; có rồi thì chỉ báo.
+
+**Lưu ý khi sửa tệp này**
+- Quyền của tài khoản phần mềm: `SELECT`, `INSERT`, `UPDATE` trên bảng này (có sẵn qua `db_datareader` + `db_datawriter`). Thiếu quyền thì phần mềm coi như chưa có bảng và ghi một dòng cảnh báo vào nhật ký.
+- Không thêm cột `NOT NULL` không có `DEFAULT`: câu `MERGE` trong `touch_session()` chỉ truyền `SessionId`.
+- Đổi tên bảng hay cột thì phải sửa `touch_session()` và `list_login_sessions()` trong `src/services/database_service.py`, và `BASELINE_TABLES` trong `check_sql_conflicts.py` của skill.
+
+---
+
 ## `docs/database/40_table_app_schema_migrations.sql`
 
 **Vai trò.** Tạo bảng `dbo.AppSchemaMigrations`, cuốn sổ ghi script bổ sung nào đã chạy trên CSDL này. Hiện chỉ `41_proc_chatbot_resolve_session.sql` (module Chatbot, tùy chọn) dùng nó; phần mềm Python không đọc. Phải chạy trước tệp 41.
@@ -1304,10 +1433,10 @@ GO
 | Biến SQLCMD | 34–39 | Thư mục script, tên CSDL, dừng khi lỗi |
 | Truyền tên CSDL | 41–43 | Ghi vào `SESSION_CONTEXT` |
 | Tạo CSDL rồi chuyển vào | 45–50 | Tệp 00 và lệnh `USE` |
-| Bảng và Admin | 52–60 | Tệp 01–06 |
-| Procedure | 62–78 | Tệp 10–25 |
-| Phần tùy chọn | 80–85 | Tệp 30, 40, 41 đang tắt |
-| Dọn dẹp | 87–91 | Xóa `SESSION_CONTEXT`, báo hoàn tất |
+| Bảng và Admin | 52–61 | Tệp 01–07 |
+| Procedure | 63–79 | Tệp 10–25 |
+| Phần tùy chọn | 81–86 | Tệp 30, 40, 41 đang tắt |
+| Dọn dẹp | 88–92 | Xóa `SESSION_CONTEXT`, báo hoàn tất |
 
 ### Dòng 1–32 — Chú thích đầu tệp
 
@@ -1396,23 +1525,24 @@ GO                                            -- ◄ USE phải có hiệu lực
 
 Bước `USE` này bắt buộc: tệp 00 để phiên ở `master`, và mọi tệp từ 01 trở đi sẽ từ chối chạy nếu không ở đúng CSDL đích.
 
-### Dòng 52–60 — Tạo bảng và tài khoản Admin
+### Dòng 52–61 — Tạo bảng và tài khoản Admin
 
 ```sql
-PRINT N'===== 01-05 Tạo bảng =====';
-:r "$(ScriptDir)\01_table_users.sql"          -- ◄ Users phải đứng đầu vì bốn bảng sau có khóa ngoại trỏ tới nó
+PRINT N'===== 01-05, 07 Tạo bảng =====';
+:r "$(ScriptDir)\01_table_users.sql"          -- ◄ Users phải đứng đầu vì các bảng 02–05 có khóa ngoại trỏ tới nó
 :r "$(ScriptDir)\02_table_user_profiles.sql"  -- ◄ hồ sơ cá nhân
 :r "$(ScriptDir)\03_table_auth_sessions.sql"  -- ◄ phiên đăng nhập và 3 chỉ mục
 :r "$(ScriptDir)\04_table_user_otp.sql"       -- ◄ mã OTP
 :r "$(ScriptDir)\05_table_user_external_login.sql"  -- ◄ liên kết Google/Facebook
+:r "$(ScriptDir)\07_table_auth_session_activity.sql"  -- ◄ nhịp hoạt động của phiên; cần bảng AuthSessions của tệp 03
 
 PRINT N'===== 06 Tài khoản Admin ban đầu (tùy chọn) =====';
 :r "$(ScriptDir)\06_seed_admin_user.sql"      -- ◄ còn chuỗi giữ chỗ thì chỉ in cảnh báo rồi đi tiếp
 ```
 
-Các tệp 02–05 không phụ thuộc lẫn nhau, đổi chỗ cũng được. Tệp 06 cần 01 và 02. Lệnh `PRINT` đứng ngay trước `:r` không cần `GO`: nó nhập chung vào batch đầu tiên của tệp được chèn.
+Các tệp 02–05 không phụ thuộc lẫn nhau, đổi chỗ cũng được. Tệp 07 cần 03 nên đứng sau; nó mang số 07 nhưng được gọi trước 06 để mọi bảng nằm chung một nhóm. Tệp 06 cần 01 và 02. Lệnh `PRINT` đứng ngay trước `:r` không cần `GO`: nó nhập chung vào batch đầu tiên của tệp được chèn.
 
-### Dòng 62–78 — Tạo các stored procedure
+### Dòng 63–79 — Tạo các stored procedure
 
 ```sql
 PRINT N'===== 10-25 Stored procedure =====';
@@ -1436,7 +1566,7 @@ PRINT N'===== 10-25 Stored procedure =====';
 
 *Stored procedure* là đoạn T-SQL đặt tên và lưu sẵn trong CSDL, phần mềm gọi bằng `EXEC`. Chúng chạy sau khi có bảng để SQL Server kiểm tra được tên cột ngay lúc tạo. Thứ tự giữa các tệp 10–25 không quan trọng, đánh số chỉ để dễ tìm.
 
-### Dòng 80–85 — Phần tùy chọn đang tắt
+### Dòng 81–86 — Phần tùy chọn đang tắt
 
 ```sql
 -- (Tùy chọn) tài khoản đăng nhập cho phần mềm - nhớ đổi @Password trong tệp trước:
@@ -1449,7 +1579,7 @@ PRINT N'===== 10-25 Stored procedure =====';
 
 Dòng bắt đầu bằng `--` là chú thích nên `:r` không chạy. Muốn bật thì xóa `-- ` ở đầu dòng, để dấu `:` đứng đầu dòng.
 
-### Dòng 87–91 — Dọn `SESSION_CONTEXT` và báo hoàn tất
+### Dòng 88–92 — Dọn `SESSION_CONTEXT` và báo hoàn tất
 
 ```sql
 -- Dọn SESSION_CONTEXT để các tệp chạy riêng sau đó trong cùng cửa sổ dùng lại @DatabaseName của chúng.

@@ -11,6 +11,7 @@
 | [HUONG_DAN_GUI_EMAIL.md](HUONG_DAN_GUI_EMAIL.md) | Người triển khai / quản trị | Cấp thông tin gửi email cho máy người dùng mà không dùng `.env` và không lộ mật khẩu: máy chủ mail nội bộ, SQL Server Database Mail, nhúng vào exe |
 | [HUONG_DAN_CHATBOT.md](HUONG_DAN_CHATBOT.md) | Người triển khai / IT | Trang "Trò chuyện": đổi máy chủ Chatbot bằng một dòng `CHATBOT_API_URL`, kiểm tra kết nối, tra token bằng procedure, bảng xử lý lỗi |
 | [HUONG_DAN_THONG_BAO.md](HUONG_DAN_THONG_BAO.md) | Lập trình viên | Chuông thông báo trên thanh trên cùng, kết nối Notification Server |
+| [HUONG_DAN_PHIEN_DANG_NHAP.md](HUONG_DAN_PHIEN_DANG_NHAP.md) | Quản trị viên phần mềm / người triển khai | Khung "Phiên đăng nhập" ở trang chủ: ai đang đăng nhập ở máy nào, lịch sử đăng nhập, đăng xuất từ xa có tác dụng sau vài giây, bật cột "đang mở phần mềm" bằng `07_table_auth_session_activity.sql` |
 | [HUONG_DAN_THEM_TRANG_DIEU_HUONG.md](HUONG_DAN_THEM_TRANG_DIEU_HUONG.md) | Lập trình viên | Thêm một mục điều hướng (trang) mới, có hình minh họa và mã mẫu |
 | [giai_thich_ma_nguon/README.md](giai_thich_ma_nguon/README.md) | Lập trình viên | Giải thích mã nguồn từng dòng, theo từng tệp |
 | [../update_app/README.md](../update_app/README.md) | Người sửa mã Updater | Cấu trúc mã nguồn `Updater.exe`, lệnh, cơ chế an toàn |

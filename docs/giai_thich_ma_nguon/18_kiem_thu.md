@@ -131,13 +131,13 @@ python -m pytest -q tests/test_updater.py::test_zip_slip_is_blocked
 
 ## Bản đồ bộ kiểm thử
 
-Tổng cộng 570 ca, chưa kể tệp kiểm thử dịch vụ gửi email. "Số ca" đếm hàm `test_...`: một hàm có nhiều bộ dữ liệu
+Tổng cộng 651 ca, chưa kể tệp kiểm thử dịch vụ gửi email. "Số ca" đếm hàm `test_...`: một hàm có nhiều bộ dữ liệu
 (`subTest`, `parametrize`) vẫn tính là một.
 
 | Tệp | Số dòng | Số ca | Loại | Phần mềm được kiểm |
 |---|---|---|---|---|
-| [`tests/test_app_smoke.py`](../../tests/test_app_smoke.py) | 51 | 6 | full | [`src/main.py`](../../src/main.py) |
-| [`tests/app_smoke_harness.py`](../../tests/app_smoke_harness.py) | 653 | 0 | (do tệp trên gọi) | [`src/main.py`](../../src/main.py) |
+| [`tests/test_app_smoke.py`](../../tests/test_app_smoke.py) | 55 | 7 | full | [`src/main.py`](../../src/main.py) |
+| [`tests/app_smoke_harness.py`](../../tests/app_smoke_harness.py) | 820 | 0 | (do tệp trên gọi) | [`src/main.py`](../../src/main.py) |
 | [`tests/test_appearance.py`](../../tests/test_appearance.py) | 119 | 12 | quick | [`src/gui/appearance.py`](../../src/gui/appearance.py) |
 | [`tests/test_auth_adapter.py`](../../tests/test_auth_adapter.py) | 132 | 8 | quick | [`src/services/auth_adapter.py`](../../src/services/auth_adapter.py) |
 | [`tests/test_chatbot_client.py`](../../tests/test_chatbot_client.py) | 409 | 34 | quick | [`src/services/chatbot_client.py`](../../src/services/chatbot_client.py), [`src/services/auth_adapter.py`](../../src/services/auth_adapter.py) |
@@ -148,11 +148,13 @@ Tổng cộng 570 ca, chưa kể tệp kiểm thử dịch vụ gửi email. "S�
 | [`tests/test_gui_app_toplevel.py`](../../tests/test_gui_app_toplevel.py) | 217 | 12 | full | [`src/gui/app_toplevel.py`](../../src/gui/app_toplevel.py) |
 | [`tests/test_gui_chat.py`](../../tests/test_gui_chat.py) | 609 | 26 | full | [`src/gui/chat_window.py`](../../src/gui/chat_window.py), [`src/gui/chat_widgets.py`](../../src/gui/chat_widgets.py) |
 | [`tests/test_gui_doc_examples.py`](../../tests/test_gui_doc_examples.py) | 56 | 1 (và 3 ca của ví dụ) | full | [`docs/vi_du/them_trang/report_window.py`](../vi_du/them_trang/report_window.py) |
-| [`tests/test_gui_home.py`](../../tests/test_gui_home.py) | 490 | 23 | full | [`src/gui/home_window.py`](../../src/gui/home_window.py) |
+| [`tests/test_gui_home.py`](../../tests/test_gui_home.py) | 522 | 24 | full | [`src/gui/home_window.py`](../../src/gui/home_window.py) |
+| [`tests/test_gui_home_sessions.py`](../../tests/test_gui_home_sessions.py) | 558 | 29 | full | [`src/gui/home_sessions.py`](../../src/gui/home_sessions.py), [`src/gui/home_window.py`](../../src/gui/home_window.py) |
 | [`tests/test_gui_login_flows.py`](../../tests/test_gui_login_flows.py) | 242 | 6 | full | [`src/gui/login_gui.py`](../../src/gui/login_gui.py) |
 | [`tests/test_gui_notifications.py`](../../tests/test_gui_notifications.py) | 231 | 11 | full | [`src/gui/notification_bell.py`](../../src/gui/notification_bell.py), [`src/gui/top_bar.py`](../../src/gui/top_bar.py) |
 | [`tests/test_gui_smoke.py`](../../tests/test_gui_smoke.py) | 1062 | 22 | full | [`src/gui/home_window.py`](../../src/gui/home_window.py), [`src/gui/database_window.py`](../../src/gui/database_window.py), [`src/gui/schedule_window.py`](../../src/gui/schedule_window.py), [`src/gui/login_gui.py`](../../src/gui/login_gui.py), [`src/gui/markdown_view.py`](../../src/gui/markdown_view.py), [`src/gui/dpi.py`](../../src/gui/dpi.py), [`src/core/tk_finalizers.py`](../../src/core/tk_finalizers.py), [`src/gui/backup_page/monitor_frame.py`](../../src/gui/backup_page/monitor_frame.py), [`src/gui/db_setup_dialog.py`](../../src/gui/db_setup_dialog.py) |
 | [`tests/test_home_helpers.py`](../../tests/test_home_helpers.py) | 163 | 15 | quick | [`src/gui/home_window.py`](../../src/gui/home_window.py) (hàm thuần) |
+| [`tests/test_login_sessions.py`](../../tests/test_login_sessions.py) | 638 | 50 | quick | [`src/utils/device_info.py`](../../src/utils/device_info.py), [`src/services/database_service.py`](../../src/services/database_service.py) (phiên đăng nhập), [`src/services/session_watcher.py`](../../src/services/session_watcher.py), [`src/gui/home_sessions.py`](../../src/gui/home_sessions.py) (hàm thuần) |
 | [`tests/test_markdown_view.py`](../../tests/test_markdown_view.py) | 57 | 5 | quick | [`src/gui/markdown_view.py`](../../src/gui/markdown_view.py) (hàm thuần) |
 | [`tests/test_notification_service.py`](../../tests/test_notification_service.py) | 934 | 59 | quick | [`src/services/notification_service.py`](../../src/services/notification_service.py), [`src/gui/notification_bell.py`](../../src/gui/notification_bell.py) (hàm thuần) |
 | [`tests/test_safety_guards.py`](../../tests/test_safety_guards.py) | 283 | 22 | quick | [`src/gui/backup_page/database_admin_frame.py`](../../src/gui/backup_page/database_admin_frame.py), [`src/gui/backup_page/schedule_frame.py`](../../src/gui/backup_page/schedule_frame.py), [`src/services/database_service.py`](../../src/services/database_service.py), [`src/utils/check_running.py`](../../src/utils/check_running.py), [`src/utils/secure_session_store.py`](../../src/utils/secure_session_store.py) |
@@ -311,6 +313,10 @@ thật. Hàm `check()` chỉ ghi lại lỗi, không dừng, nên một lần ch
 | `restart-notice` | `run_restart_notice()` | Bản vá khẩn tải xong khi còn ở màn hình đăng nhập |
 | `locked-config` | `run_startup_failure()` | Cấu hình CSDL bị khóa mà không dùng được |
 | `broken-start` | `run_startup_failure()` | Dựng cửa sổ chính bị lỗi giữa chừng |
+| `remote-logout` | `run_remote_logout()` | Phiên bị thu hồi từ máy khác trong lúc phần mềm đang mở |
+
+Kịch bản `remote-logout` có hai lớp riêng: `WatchedDatabase` (CSDL giả có `check_session()` trả trạng thái do kịch bản
+đặt, hoặc báo mất kết nối) và `FastWatcher` (bộ theo dõi phiên thật, chỉ rút chu kỳ xuống vài phần trăm giây).
 
 **Kịch bản `run()` không viết cứng tên trang.** Nó đọc `app.nav_items`, tức những gì `build_nav_items()` trong
 `src/gui/navigation.py` khai báo, qua ba hàm phụ:
@@ -545,6 +551,32 @@ Chỉ có một lớp, `OAuthLoginTests`:
 - Dữ liệu sai của nhà cung cấp bị chặn **trước khi** gọi CSDL: ca kiểm `database.calls == []`.
 
 **Khi nào phải sửa.** Đổi số cột hoặc thứ tự cột của procedure thì sửa `link_row()` cùng lúc.
+
+### `tests/test_login_sessions.py`
+
+**Bảo vệ điều gì.** Chuỗi "phiên đăng nhập" từ đầu tới cuối, không cần Tk và không cần SQL Server: mô tả thiết bị, ba hàm
+CSDL mới của phiên, luồng nền tự kiểm tra phiên, và các hàm đổi một phiên thành chữ cho bảng ở trang chủ. Mã được giải
+thích ở [03_utils.md](03_utils.md) (`device_info.py`), [12a_database_service.md](12a_database_service.md),
+[12b_xac_thuc.md](12b_xac_thuc.md) (`session_watcher.py`) và [06b_gui_trang_chu.md](06b_gui_trang_chu.md)
+(`home_sessions.py`).
+
+**Cách dựng.** `MyDatabase.__new__(MyDatabase)` tạo đối tượng mà không mở kết nối, rồi `_execute_query` được thay bằng
+một hàm ghi lại câu lệnh và trả kết quả dựng sẵn. `WatchedDatabase` là CSDL giả cho `SessionWatcher`: mỗi lần được hỏi
+thì trả trạng thái kế tiếp trong một danh sách. Luồng nền chạy thật với chu kỳ vài phần trăm giây.
+
+| Lớp | Hành vi được chốt |
+|---|---|
+| `DeviceInfoTests` | Chuỗi có đủ bốn phần; dấu `\|` và ký tự điều khiển trong tên máy không phá định dạng; luôn chừa chỗ cho địa chỉ IP trong 256 ký tự; chuỗi kiểu cũ và giá trị rỗng không ném lỗi |
+| `CheckSessionTests` | `state` lấy từ dòng CSDL; không có dòng là `MISSING`; **không hỏi được thì không có `state`**; tài khoản bị khóa được ưu tiên báo trước |
+| `TouchSessionTests` | Chỉ phiên còn hiệu lực được ghi nhịp; thiếu bảng thì nhớ lại thay vì hỏi liên tục, và thử lại sau; lỗi khác trả nguyên; mỗi đối tượng CSDL nhớ riêng |
+| `ListLoginSessionsTests` | Lọc theo tài khoản và theo "còn hiệu lực"; giờ trả về có múi giờ UTC; giá trị không bao giờ nằm trong chữ của câu lệnh; thiếu bảng ghi nhịp thì lùi về câu lệnh không có bảng đó |
+| `CreateSessionDeviceTests` | Có mô tả thiết bị thì máy chủ nối thêm địa chỉ IP; không có thì cột là `NULL` |
+| `SessionWatcherTests` | Kiểm tra ngay lần đầu; phiên kết thúc được báo đúng một lần rồi luồng dừng; **mất kết nối CSDL không bao giờ đăng xuất người dùng** và các lần thử thưa dần; `stop()` chặn được kết quả đang trên đường về; ghi nhịp lỗi không dừng việc kiểm tra |
+| `SessionRowTests` | "Đang mở phần mềm" cần cả phiên còn hiệu lực lẫn nhịp gần đây; dùng đồng hồ máy chủ CSDL, không dùng đồng hồ máy này; chữ trạng thái, "3 giờ trước", cách đăng nhập |
+
+**Khi nào phải sửa.** Thêm trạng thái kết thúc phiên mới: thêm câu báo vào `SESSION_END_MESSAGES`, nếu không
+`test_every_state_has_its_own_explanation` trượt. Đổi định dạng `DeviceInfo`: sửa `DeviceInfoTests` cùng lúc và giữ
+`test_old_format_is_kept_as_the_app_part`, vì phiên cũ trong CSDL vẫn mang định dạng cũ.
 
 ### `tests/test_chatbot_client.py`
 
@@ -800,12 +832,32 @@ phụ `load()`, `select()`, `emails()` giúp ca kiểm thử ngắn.
 |---|---|
 | `SearchFilterSortTests` | Mở lần đầu tự nạp đúng một lần; ô số liệu lọc bảng; tìm không dấu; lọc kết hợp; sắp xếp ba trạng thái; dòng trống luôn nằm cuối |
 | `ExportTests` | CSV có BOM, chặn công thức Excel, chỉ xuất dòng đang hiện; không có gì để xuất thì cảnh báo |
-| `SelfProtectionTests` | Bốn thao tác lên chính mình bị chặn và **không gọi CSDL**; tài khoản khác vẫn quản lý được; nút không kẹt khi lượt nạp lại lỗi; liên kết Google xong thì báo phiên đã cấp hết hiệu lực, lời báo khác nhau cho chính mình và cho người khác (`test_linking_google_says_that_saved_sessions_stop_working`) |
+| `SelfProtectionTests` | Bốn thao tác lên chính mình bị chặn và **không gọi CSDL**; đổi mật khẩu hoặc đặt lại quyền của chính mình thì hộp xác nhận báo trước việc phải đăng nhập lại; tài khoản khác vẫn quản lý được; nút không kẹt khi lượt nạp lại lỗi; liên kết Google xong thì báo phiên đã cấp hết hiệu lực, lời báo khác nhau cho chính mình và cho người khác (`test_linking_google_says_that_saved_sessions_stop_working`) |
 | `CreateAccountTests` | Tạo → kích hoạt → cấp quyền đúng thứ tự; lỗi một phần thành cảnh báo; kết quả về muộn không đóng nhầm hộp thoại mới; hộp thoại kiểm biểu mẫu |
 
 **Khi nào phải sửa.** Thêm cột vào bảng tài khoản: sửa tiêu đề trong
 `test_visible_accounts_are_written_as_excel_safe_csv`. Thêm thao tác nguy hiểm mới lên tài khoản: thêm nó vào
 `test_admin_cannot_lock_delete_demote_or_revoke_own_account`.
+
+### `tests/test_gui_home_sessions.py`
+
+**Bảo vệ điều gì.** Khung "Phiên đăng nhập" của trang chủ: ai đang đăng nhập ở máy nào, lịch sử, tự nạp lại, và nút đăng
+xuất từng thiết bị. Mã được giải thích ở [06b_gui_trang_chu.md](06b_gui_trang_chu.md).
+
+**Cách dựng.** `SessionsDatabase` mở rộng `HomeDatabase` với một danh sách phiên mẫu (đang mở phần mềm, đã tắt phần mềm,
+phiên của máy này, phiên đã đăng xuất, phiên do bản cũ tạo) và hai hàm `list_login_sessions()`, `revoke_session_by_id()`
+ghi lại lời gọi. `SessionsPanelTestCase` dựng trang chủ thật và lấy khung qua `page.sessions_panel`.
+
+| Lớp | Hành vi được chốt |
+|---|---|
+| `ListingTests` | Mở trang là thấy tài khoản, máy, người dùng Windows, trạng thái; chọn một tài khoản thì chỉ còn phiên của tài khoản đó; chọn lại đúng tài khoản cũ không truy vấn lại; "Lịch sử" hiện cả phiên đã kết thúc; thiếu bảng ghi nhịp thì dòng trạng thái giải thích; bảng hẹp thì ẩn cột phụ |
+| `LoadingTests` | Nút "Làm mới" của trang nạp lại cả phiên; dòng đang chọn và nút bấm còn nguyên sau khi nạp lại; **kết quả về muộn của tài khoản trước bị bỏ**; nạp lỗi thì giữ dòng cũ và báo ở dòng trạng thái, không bật hộp thoại |
+| `AutoRefreshTests` | Chỉ tự nạp khi trang đang hiện; cửa sổ ẩn ở khay thì không nạp; không xếp lượt thứ hai khi lượt trước chưa xong; lỗi liên tiếp làm chu kỳ thưa dần |
+| `RevokeDeviceTests` | Gọi `revoke_session_by_id()` đúng mã phiên và email; đăng xuất được phiên của chính mình ở máy khác; **phiên đang dùng trên máy này bị từ chối và không gọi CSDL**; từ chối xác nhận thì không làm gì; lỗi thì nút bấm mở lại |
+
+**Khi nào phải sửa.** Thêm cột vào bảng phiên: sửa `_COLUMNS` và `_row_values()` rồi cập nhật
+`test_first_show_lists_who_is_logged_in_and_where`. Trang giao diện giả lập CSDL khác cũng cần hai hàm
+`list_login_sessions()` và `revoke_session_by_id()` nếu muốn khung hoạt động; thiếu thì khung chỉ hiện một dòng báo.
 
 ### `tests/test_gui_login_flows.py`
 
@@ -948,6 +1000,7 @@ chờ tối đa 120 giây, rồi đòi mã thoát 0 và chữ `APP_SMOKE_OK`.
 | `test_urgent_update_is_announced_even_on_the_login_screen` | `restart-notice` | Báo trước khi tự khởi động lại; không giao được cho Updater thì hẹn lại |
 | `test_locked_but_broken_database_config_exits_cleanly` | `locked-config` | Báo rồi thoát mã 1, không `TclError` |
 | `test_failure_while_building_the_main_window_is_shown` | `broken-start` | Có hộp thoại lỗi, không tắt im lặng |
+| `test_session_revoked_elsewhere_returns_to_the_login_screen` | `remote-logout` | Mất kết nối CSDL không đăng xuất; đang mở hộp thoại thì chờ; phiên bị thu hồi thì về màn hình đăng nhập kèm đúng một câu báo; tự đăng xuất thì không có câu báo; tài khoản bị khóa và kho phiên lỗi vẫn đăng xuất được |
 
 **Khi nào phải sửa.** Thêm hay bỏ trang trong `build_nav_items()` thì không phải sửa danh sách trang. Trang mới gọi CSDL ngay
 khi mở thì thêm hàm tương ứng vào `FakeDatabase` của `tests/app_smoke_harness.py`; thiếu hàm sẽ thành một dòng lỗi trong

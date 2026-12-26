@@ -38,6 +38,10 @@ class AppSmokeTest(unittest.TestCase):
         """Bản vá khẩn tải xong lúc chưa đăng nhập: vẫn phải báo trước khi tự khởi động lại."""
         self.run_harness("restart-notice")
 
+    def test_session_revoked_elsewhere_returns_to_the_login_screen(self):
+        """Phiên bị thu hồi từ máy khác lúc phần mềm đang mở: tự về màn hình đăng nhập, có nói lý do."""
+        self.run_harness("remote-logout")
+
     def test_locked_but_broken_database_config_exits_cleanly(self):
         """Cấu hình CSDL bị khóa mà không dùng được: báo người dùng rồi thoát gọn, không lỗi TclError."""
         self.run_harness("locked-config")
