@@ -19,6 +19,7 @@ import customtkinter as ctk
 # sys.path.append(PROJECT_DIR)
 
 from core.paths import app_file
+from gui.app_toplevel import AppToplevel
 from gui.dpi import hide_grid_widget, show_grid_widget
 from gui.images import load_ctk_image
 from utils.constants import FILE_PATH, GOOGLE_CLIENT_SECRET_FILE, GOOGLE_OAUTH_SCOPES, IMAGE
@@ -65,7 +66,7 @@ PRIMARY_COLOR = "#0085FF"                       # Nút hành động chính (Đ�
 class NewAccountError(AuthError):
     """Thông báo đã làm sạch, có thể hiển thị cho user."""
 
-class LoginWindow(ctk.CTkToplevel):
+class LoginWindow(AppToplevel):
     """
     Giao diện đăng nhập chương trình
     """
@@ -148,8 +149,8 @@ class LoginWindow(ctk.CTkToplevel):
 
         # Tạo frame đăng nhập
         self.create_login_frame()
-        # Đối với cửa sổ toplevel thì cần thêm chút độ trễ cho đến khi cửa sổ tạo thành thì mới thay được icon
-        self._schedule(300, self._set_icon)
+        # Nội dung đã dựng xong: cho cửa sổ hiện giữa màn hình, một lần, đã có icon của ứng dụng (xem AppToplevel)
+        self.present()
         # Kiểm tra hàng đợi sau 50ms
         self._schedule(50, self._poll)
 
@@ -191,15 +192,6 @@ class LoginWindow(ctk.CTkToplevel):
         return ctk.CTkButton(parent, text=text, cursor="hand2", text_color=TEXT_COLOR, font=("", font_size),
                              fg_color="transparent", hover_color=LINK_HOVER_COLOR, anchor=anchor,
                              command=command)
-
-    def _set_icon(self):
-        """
-        Thiết lập icon cho giao diện đăng nhập
-        """
-        try:
-            self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))
-        except (TclError, OSError, TypeError):
-            logger.error("Không thể thiết lập icon cho chương trình đăng nhập")
 
     def _schedule(self, delay, callback):
         """

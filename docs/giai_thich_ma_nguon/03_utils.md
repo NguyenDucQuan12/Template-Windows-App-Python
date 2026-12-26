@@ -26,7 +26,7 @@ Nơi gọi:
 | Nơi gọi | Dùng để |
 |---|---|
 | `App.__init__` và `App._set_window_icon` trong `src/main.py` | Biểu tượng ở khay hệ thống (truyền cho `TrayIcon`), biểu tượng cửa sổ chính |
-| Hàm `_set_icon` trong `src/gui/login_gui.py`, `src/gui/home_window.py`, `src/gui/db_setup_dialog.py` | Biểu tượng của từng cửa sổ |
+| `AppToplevel.__init__` trong `src/gui/app_toplevel.py` | Biểu tượng của mọi cửa sổ phụ (đăng nhập, cấu hình CSDL, tạo tài khoản, đổi tên cuộc trò chuyện) |
 | `load_pil_image()` trong `src/gui/images.py` | Nạp ảnh cho giao diện; `load_ctk_image()` cùng tệp gọi hàm này |
 | `LoginWindow._start_oauth` trong `src/gui/login_gui.py`, và `src/gui/home_window.py` | Tìm tệp `GOOGLE_CLIENT_SECRET_FILE` cho đăng nhập bằng Google |
 | `src/utils/modal_loading.py` | Tìm ảnh gif của khung chờ (`IMAGE["LOADING_GIF"]`) |
@@ -103,7 +103,7 @@ Ba kiểu kết quả, lấy từ chính bộ kiểm thử `PathsTests`:
 
 Hai hệ quả đáng nhớ:
 
-- Đuôi `.ico` nằm trong danh sách ảnh, nên biểu tượng thiếu được thay bằng một tệp PNG. Lệnh `iconbitmap()` của Tk trên Windows không nhận tệp PNG và ném `TclError`. Vì vậy `App._set_window_icon` và các hàm `_set_icon` đều bọc lời gọi trong `try ... except (TclError, OSError, TypeError)`.
+- Đuôi `.ico` nằm trong danh sách ảnh, nên biểu tượng thiếu được thay bằng một tệp PNG. Lệnh `iconbitmap()` của Tk trên Windows không nhận tệp PNG và ném `TclError`. Vì vậy `App._set_window_icon` và `AppToplevel.__init__` đều bọc lời gọi trong `try ... except (TclError, OSError, TypeError)`.
 - Đuôi `.gif` không nằm trong danh sách, nên ảnh gif thiếu cho kết quả `None`. Nơi nhận phải chịu được `None`: hàm `preload()` trong `src/utils/loading_gif.py` bỏ qua khi đường dẫn rỗng, và `GoogleAuthService.__init__` (`src/auth/google_auth.py`) chấp nhận `client_secret_file` là `None`.
 
 Tập `_reported_missing` không có khóa. Nếu hai luồng cùng hỏi một tài nguyên thiếu trong cùng một khoảnh khắc thì hậu quả nặng nhất là có hai dòng cảnh báo giống nhau.

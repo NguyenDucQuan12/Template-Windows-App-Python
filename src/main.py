@@ -272,7 +272,11 @@ class App(ctk.CTk):
     def _set_window_icon(self):
         """Đặt icon cửa sổ; thiếu/hỏng icon thì bỏ qua chứ không làm sập chương trình."""
         try:
-            self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))
+            icon = resource_path(IMAGE["ICO_IMG"])
+            self.iconbitmap(icon)
+            # Icon mặc định cho MỌI cửa sổ phụ mở ra sau này (kể cả cửa sổ không kế thừa AppToplevel):
+            # không cửa sổ nào của ứng dụng còn mang icon lông vũ của Tk.
+            self.iconbitmap(default=icon)
         except (TclError, OSError, TypeError):
             logger.error("Không thể thiết lập icon cho chương trình")
 

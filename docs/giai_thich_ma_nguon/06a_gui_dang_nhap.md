@@ -4,7 +4,7 @@ Tệp này dựng cửa sổ đăng nhập — cửa sổ đầu tiên người 
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/gui/login_gui.py`](../../src/gui/login_gui.py) | 1159 | Lớp `LoginWindow`: ba biểu mẫu, đăng nhập bằng mật khẩu / Google / phiên đã lưu, OTP, cơ chế chạy nền có thời hạn |
+| [`src/gui/login_gui.py`](../../src/gui/login_gui.py) | 1151 | Lớp `LoginWindow`: ba biểu mẫu, đăng nhập bằng mật khẩu / Google / phiên đã lưu, OTP, cơ chế chạy nền có thời hạn |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-25. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
@@ -24,7 +24,7 @@ Các mô-đun mà cửa sổ này gọi tới có tài liệu riêng; ở đây 
 
 ### Kiến thức nền cần nắm trước khi đọc
 
-**1. Hai luồng và một hàng đợi.** Tk chỉ cho luồng giao diện đụng vào widget, còn luồng giao diện thì không được làm việc lâu (giải thích kỹ ở phần "Kiến thức nền" của `04_gui_ha_tang.md`). Cửa sổ đăng nhập là một `CTkToplevel`, không kế thừa `BasePage`, nên nó có cơ chế chạy nền của riêng mình, gồm thêm ba thứ: hạn chờ, hủy giữa chừng và thu hồi token đã cấp nhưng không dùng tới. MỌI thao tác trong tệp đều đi theo một đường:
+**1. Hai luồng và một hàng đợi.** Tk chỉ cho luồng giao diện đụng vào widget, còn luồng giao diện thì không được làm việc lâu (giải thích kỹ ở phần "Kiến thức nền" của `04_gui_ha_tang.md`). Cửa sổ đăng nhập là một `AppToplevel` (cửa sổ phụ dùng chung của ứng dụng, xem `04_gui_ha_tang.md`), không kế thừa `BasePage`, nên nó có cơ chế chạy nền của riêng mình, gồm thêm ba thứ: hạn chờ, hủy giữa chừng và thu hồi token đã cấp nhưng không dùng tới. MỌI thao tác trong tệp đều đi theo một đường:
 
 ```text
 LUỒNG GIAO DIỆN (Tk)                                    LUỒNG NỀN "Authentication"
@@ -86,31 +86,31 @@ Hàm chạy ở luồng nền không bao giờ đụng widget; nó chỉ `return
 
 | Thành phần | Dòng | Nhiệm vụ |
 |---|---|---|
-| Import, `logger` | 1–34 | Thư viện chuẩn và các mô-đun của dự án |
-| Hằng số OTP, thời hạn, độ dài mật khẩu | 36–50 | Độ dài/bảng ký tự OTP, thời gian chờ, giới hạn mật khẩu |
-| Hằng số màu | 52–62 | Cặp màu (sáng, tối) của cửa sổ |
-| `NewAccountError` | 65–66 | Lỗi có thông báo hiện được cho người dùng |
-| `LoginWindow.__init__` | 72–161 | Trạng thái, nơi lưu phiên, dựng cửa sổ, các lời hẹn đầu tiên |
-| `_load_image`, `_make_card`, `_make_entry`, `_make_link_button` | 163–193 | Bốn hàm dựng widget dùng chung |
-| `_set_icon`, `_schedule` | 195–226 | Biểu tượng cửa sổ; hẹn giờ có ghi sổ |
-| `create_login_frame` | 228–320 | Biểu mẫu đăng nhập |
-| `_open_database_setup` | 322–329 | Liên kết "Cấu hình kết nối CSDL" |
-| `open_forgot_password_frame` | 331–376 | Biểu mẫu quên mật khẩu |
-| `open_create_account_frame` | 378–415 | Biểu mẫu tạo tài khoản |
-| `toggle_password`, `_current_frame` | 417–435 | Hiện/che mật khẩu; biểu mẫu nào đang mở |
-| `_set_busy`, `_apply_otp_cooldown` | 437–485 | Khóa/mở biểu mẫu; khóa nút "Lấy OTP" theo giờ |
-| `_begin`, `_submit` | 487–557 | Bắt đầu một thao tác; chạy hàm ở luồng nền |
-| `_poll` | 559–644 | Kiểm tra hạn chờ, nhận kết quả từ hàng đợi |
-| `check_login`, `try_auto_login_from_session` | 646–715 | Đăng nhập bằng mật khẩu; tự đăng nhập bằng phiên đã lưu |
-| `_revoke_later`, `_complete_login` | 717–800 | Thu hồi token thừa; hoàn tất đăng nhập |
-| `_start_oauth`, `_cancel_oauth_wait`, hai hàm bấm nút | 802–900 | Đăng nhập Google/Facebook, hủy chờ |
-| `password_too_long` | 902–908 | Mật khẩu có vượt giới hạn của CSDL không |
-| `is_valid_email`, `back_to_login_frame` | 910–935 | Kiểm tra dạng email; quay về biểu mẫu đăng nhập |
-| `generate_random_otp`, `get_otp_for_reset_password`, `get_otp_for_reset_password_in_thread` | 937–1012 | Sinh, lưu và gửi mã OTP |
-| `reset_password`, `update_password_for_user_in_thread` | 1014–1055 | Đổi mật khẩu bằng OTP |
-| `create_new_account`, `create_new_account_login_in_thread` | 1057–1098 | Đăng ký tài khoản |
-| `on_closing`, `destroy` | 1100–1151 | Đóng cửa sổ và dọn dẹp |
-| Khối `if __name__ == "__main__"` | 1153–1159 | Mở riêng cửa sổ để xem thử |
+| Import, `logger` | 1–35 | Thư viện chuẩn và các mô-đun của dự án |
+| Hằng số OTP, thời hạn, độ dài mật khẩu | 37–51 | Độ dài/bảng ký tự OTP, thời gian chờ, giới hạn mật khẩu |
+| Hằng số màu | 53–63 | Cặp màu (sáng, tối) của cửa sổ |
+| `NewAccountError` | 66–67 | Lỗi có thông báo hiện được cho người dùng |
+| `LoginWindow.__init__` | 73–162 | Trạng thái, nơi lưu phiên, dựng cửa sổ, cho cửa sổ hiện, các lời hẹn đầu tiên |
+| `_load_image`, `_make_card`, `_make_entry`, `_make_link_button` | 164–194 | Bốn hàm dựng widget dùng chung |
+| `_schedule` | 196–218 | Hẹn giờ có ghi sổ |
+| `create_login_frame` | 220–312 | Biểu mẫu đăng nhập |
+| `_open_database_setup` | 314–321 | Liên kết "Cấu hình kết nối CSDL" |
+| `open_forgot_password_frame` | 323–368 | Biểu mẫu quên mật khẩu |
+| `open_create_account_frame` | 370–407 | Biểu mẫu tạo tài khoản |
+| `toggle_password`, `_current_frame` | 409–427 | Hiện/che mật khẩu; biểu mẫu nào đang mở |
+| `_set_busy`, `_apply_otp_cooldown` | 429–477 | Khóa/mở biểu mẫu; khóa nút "Lấy OTP" theo giờ |
+| `_begin`, `_submit` | 479–549 | Bắt đầu một thao tác; chạy hàm ở luồng nền |
+| `_poll` | 551–636 | Kiểm tra hạn chờ, nhận kết quả từ hàng đợi |
+| `check_login`, `try_auto_login_from_session` | 638–707 | Đăng nhập bằng mật khẩu; tự đăng nhập bằng phiên đã lưu |
+| `_revoke_later`, `_complete_login` | 709–792 | Thu hồi token thừa; hoàn tất đăng nhập |
+| `_start_oauth`, `_cancel_oauth_wait`, hai hàm bấm nút | 794–892 | Đăng nhập Google/Facebook, hủy chờ |
+| `password_too_long` | 894–900 | Mật khẩu có vượt giới hạn của CSDL không |
+| `is_valid_email`, `back_to_login_frame` | 902–927 | Kiểm tra dạng email; quay về biểu mẫu đăng nhập |
+| `generate_random_otp`, `get_otp_for_reset_password`, `get_otp_for_reset_password_in_thread` | 929–1004 | Sinh, lưu và gửi mã OTP |
+| `reset_password`, `update_password_for_user_in_thread` | 1006–1047 | Đổi mật khẩu bằng OTP |
+| `create_new_account`, `create_new_account_login_in_thread` | 1049–1090 | Đăng ký tài khoản |
+| `on_closing`, `destroy` | 1092–1143 | Đóng cửa sổ và dọn dẹp |
+| Khối `if __name__ == "__main__"` | 1145–1151 | Mở riêng cửa sổ để xem thử |
 
 ### Dòng 1–14 — Docstring đầu tệp và import thư viện
 
@@ -129,7 +129,7 @@ from datetime import datetime, timedelta, timezone    # ◄ tính thời điểm
 import re                               # ◄ biểu thức chính quy, dùng để kiểm tra dạng email
 # ◄ `messagebox`: hộp thoại thông báo chuẩn của Windows; `TclError`: lỗi Tk ném ra khi widget/lệnh không còn hợp lệ
 from tkinter import messagebox, TclError
-import customtkinter as ctk             # ◄ thư viện giao diện; `ctk.CTkToplevel` là lớp cha của cửa sổ đăng nhập
+import customtkinter as ctk             # ◄ thư viện giao diện: khung, nhãn, ô nhập, nút bấm của cửa sổ đăng nhập
 ```
 
 `time.monotonic()` khác `time.time()` ở chỗ nó không bị ảnh hưởng khi người dùng hoặc Windows chỉnh lại giờ máy, nên hợp để đo "đã trôi qua bao lâu". Mọi hạn chờ trong tệp (`_deadline`, `_otp_cooldown_until`) đều tính bằng đồng hồ này.
@@ -143,12 +143,13 @@ import customtkinter as ctk             # ◄ thư viện giao diện; `ctk.CTkT
 # sys.path.append(PROJECT_DIR)
 ```
 
-Bốn dòng này đều là chú thích nên không chạy. Khi phần mềm chạy bình thường (`python src/main.py`), Python tự đưa thư mục `src` vào đường dẫn tìm mô-đun, nên các dòng `from core...`, `from gui...` bên dưới chạy được. Nếu chạy thẳng `python src/gui/login_gui.py` thì Python chỉ đưa `src/gui` vào, và `from core.paths import app_file` sẽ báo `ModuleNotFoundError`. Bỏ dấu `#` ở ba dòng cuối thì `PROJECT_DIR` là thư mục `src` (lùi hai cấp từ `src/gui/login_gui.py`) và được thêm vào `sys.path`; khi đó khối chạy thử ở cuối tệp (dòng 1153–1159) mới mở được cửa sổ.
+Bốn dòng này đều là chú thích nên không chạy. Khi phần mềm chạy bình thường (`python src/main.py`), Python tự đưa thư mục `src` vào đường dẫn tìm mô-đun, nên các dòng `from core...`, `from gui...` bên dưới chạy được. Nếu chạy thẳng `python src/gui/login_gui.py` thì Python chỉ đưa `src/gui` vào, và `from core.paths import app_file` sẽ báo `ModuleNotFoundError`. Bỏ dấu `#` ở ba dòng cuối thì `PROJECT_DIR` là thư mục `src` (lùi hai cấp từ `src/gui/login_gui.py`) và được thêm vào `sys.path`; khi đó khối chạy thử ở cuối tệp (dòng 1145–1151) mới mở được cửa sổ.
 
-### Dòng 21–34 — Import các mô-đun của dự án và tạo logger
+### Dòng 21–35 — Import các mô-đun của dự án và tạo logger
 
 ```python
 from core.paths import app_file                             # ◄ đường dẫn tới một tệp nằm trong thư mục cài đặt
+from gui.app_toplevel import AppToplevel                    # ◄ lớp cha của cửa sổ đăng nhập: cửa sổ phụ hiện một lần, đúng icon
 from gui.dpi import hide_grid_widget, show_grid_widget      # ◄ ẩn/hiện widget đặt bằng `grid` mà không bị tự hiện lại khi đổi DPI
 from gui.images import load_ctk_image                       # ◄ nạp ảnh đã thu nhỏ, có bản cho giao diện sáng và tối
 # ◄ bảng đường dẫn tệp, tệp cấu hình OAuth của Google, phạm vi quyền xin Google cấp, bảng đường dẫn ảnh
@@ -169,7 +170,7 @@ logger = logging.getLogger(__name__)    # ◄ logger tên "gui.login_gui", ghi c
 
 Ba lớp lỗi được nhập về có quan hệ cha–con: `InvalidSession` và `BackendUnavailable` đều kế thừa `AuthError`. Quy ước của dự án là thông báo trong một `AuthError` "đã làm sạch", tức được viết sẵn cho người dùng đọc và không chứa chuỗi kết nối, câu SQL hay token; vì thế `_poll()` hiện nguyên văn nó lên hộp thoại.
 
-### Dòng 36–50 — Hằng số của OTP, các thời hạn chờ và độ dài mật khẩu
+### Dòng 37–51 — Hằng số của OTP, các thời hạn chờ và độ dài mật khẩu
 
 ```python
 # Sau khi gửi OTP, khóa nút "Lấy OTP" bấy nhiêu giây để tránh gửi mail liên tục
@@ -200,7 +201,7 @@ Ba hằng số thời gian liên quan nhau như sau:
 | Chờ người dùng đăng nhập trên trình duyệt | 120 giây | Dịch vụ OAuth tự báo lỗi qua callback |
 | Dự phòng cho trường hợp dịch vụ OAuth không báo gì | 120 + 10 = 130 giây | `_poll()` của cửa sổ |
 
-### Dòng 52–62 — Bảng màu của cửa sổ
+### Dòng 53–63 — Bảng màu của cửa sổ
 
 ```python
 # Màu của cửa sổ đăng nhập. Mỗi màu là một cặp (giao diện sáng, giao diện tối): CustomTkinter tự lấy
@@ -220,7 +221,7 @@ PRIMARY_COLOR = "#0085FF"                       # Nút hành động chính (Đ�
 
 Màu viết được theo hai cách: mã `#RRGGBB` (ví dụ `#D9D9D9` là xám nhạt) hoặc tên màu của Tk (`"black"`, `"white"`). `WINDOW_COLOR` được chọn trùng với màu viền của hai ảnh nền (`background_login_light.jpg` nền trắng, `background_login_dark.jpg` nền tối) để mép ảnh hòa vào cửa sổ. Chế độ sáng/tối do `src/gui/appearance.py` áp dụng lúc khởi động và khi người dùng đổi ở thanh điều hướng; tệp này chỉ khai báo màu.
 
-### Dòng 65–66 — `NewAccountError`: lỗi có thông báo cho người dùng
+### Dòng 66–67 — `NewAccountError`: lỗi có thông báo cho người dùng
 
 ```python
 # ◄ kế thừa `AuthError`, nên luồng nền chuyển NGUYÊN VĂN thông báo của lỗi này lên hộp thoại (xem `_submit`)
@@ -228,12 +229,12 @@ class NewAccountError(AuthError):
     """Thông báo đã làm sạch, có thể hiển thị cho user."""
 ```
 
-Dù mang tên "tài khoản mới", lớp này được cả ba hàm chạy nền trong tệp dùng để báo lỗi: gửi OTP (dòng 970), đổi mật khẩu (dòng 1033) và đăng ký (dòng 1072). Thân lớp chỉ có docstring, tức nó không thêm gì ngoài một cái tên riêng.
+Dù mang tên "tài khoản mới", lớp này được cả ba hàm chạy nền trong tệp dùng để báo lỗi: gửi OTP (dòng 962), đổi mật khẩu (dòng 1025) và đăng ký (dòng 1064). Thân lớp chỉ có docstring, tức nó không thêm gì ngoài một cái tên riêng.
 
-### Dòng 68–75 — Lớp `LoginWindow` và chữ ký của `__init__`
+### Dòng 69–76 — Lớp `LoginWindow` và chữ ký của `__init__`
 
 ```python
-class LoginWindow(ctk.CTkToplevel):     # ◄ `CTkToplevel`: cửa sổ phụ, sống nhờ một cửa sổ gốc (`master`)
+class LoginWindow(AppToplevel):         # ◄ `AppToplevel`: cửa sổ phụ của ứng dụng (kế thừa `CTkToplevel`), sống nhờ cửa sổ gốc `master`
     """
     Giao diện đăng nhập chương trình
     """
@@ -259,7 +260,7 @@ class LoginWindow(ctk.CTkToplevel):     # ◄ `CTkToplevel`: cửa sổ phụ, s
 
 Nhờ `from __future__ import annotations` ở dòng 4, ghi chú kiểu `database_service: MyDatabase` chỉ là thông tin cho người đọc và công cụ kiểm tra mã; Python không kiểm tra kiểu lúc chạy, nên bộ test truyền được một CSDL giả.
 
-### Dòng 77–101 — `__init__` (1/4): các biến trạng thái
+### Dòng 78–102 — `__init__` (1/4): các biến trạng thái
 
 ```python
         super().__init__(master)        # ◄ tạo cửa sổ Tk thật; phải gọi trước khi dùng bất kỳ hàm nào của widget
@@ -314,11 +315,11 @@ Nhờ `from __future__ import annotations` ở dòng 4, ghi chú kiểu `databas
 Hai chú thích gốc dễ gây hiểu lầm, nên đọc theo mã:
 
 - `_busy` mang nghĩa "đang bận": `False` là rảnh, `True` là biểu mẫu đang bị khóa.
-- `on_close` không phải "đăng nhập thất bại". Đăng nhập sai chỉ hiện hộp cảnh báo và cho thử lại; `on_close` chỉ được gọi khi người dùng bấm nút X (xem `on_closing()` ở dòng 1100).
+- `on_close` không phải "đăng nhập thất bại". Đăng nhập sai chỉ hiện hộp cảnh báo và cho thử lại; `on_close` chỉ được gọi khi người dùng bấm nút X (xem `on_closing()` ở dòng 1092).
 
 Toàn bộ các biến này chỉ được đọc/ghi trên luồng giao diện, trừ ba thứ có luồng nền đụng tới: `_cancel` (luồng nền chỉ hỏi `is_set()`), `_closed` (luồng nền chỉ đọc, và đọc trong lúc giữ `_delivery_lock`), `_events` (hàng đợi vốn an toàn luồng).
 
-### Dòng 103–112 — `__init__` (2/4): nơi lưu phiên ghi nhớ và dọn tệp cấu hình đời cũ
+### Dòng 104–113 — `__init__` (2/4): nơi lưu phiên ghi nhớ và dọn tệp cấu hình đời cũ
 
 ```python
         # Kiểm tra nếu chưa truyền store thì tạo store mặc định
@@ -342,7 +343,7 @@ Toàn bộ các biến này chỉ được đọc/ghi trên luồng giao diện,
 
 **Tình huống lỗi.** Hai việc nằm chung một `try`, nên nếu `SessionStore()` ném lỗi thì bước dọn tệp cũ cũng bị bỏ qua trong lần mở này. Khối `except` chỉ bắt `OSError` và `StoreError`; hai loại này đã gồm cả tệp cấu hình cũ bị hỏng, vì `scrub_legacy_config()` đổi lỗi JSON và lỗi bảng mã (tệp không phải UTF-8) thành `StoreError`.
 
-### Dòng 114–133 — `__init__` (3/4): chỗ giữ sẵn cho khung, ô nhập và bộ gửi thư
+### Dòng 115–134 — `__init__` (3/4): chỗ giữ sẵn cho khung, ô nhập và bộ gửi thư
 
 ```python
         # Khởi tạo các frame
@@ -370,9 +371,9 @@ Toàn bộ các biến này chỉ được đọc/ghi trên luồng giao diện,
         self.email_sender.max_attempts = 2          # ◄ ghi đè số lượt thử gửi của riêng đối tượng này
 ```
 
-Khai báo trước bằng `None` để những hàm chạy sớm hơn lúc biểu mẫu được tạo vẫn hỏi được "widget này có chưa" mà không gặp `AttributeError`. Ví dụ `_apply_otp_cooldown()` được gọi mỗi lần mở khóa biểu mẫu, kể cả khi người dùng chưa từng mở biểu mẫu quên mật khẩu; lúc đó `self.get_otp_button` là `None` và hàm thoát ngay. Các widget của biểu mẫu đăng nhập (`email_login`, `passwd_entry`, `status_label`, `progress`...) không cần khai báo ở đây vì `create_login_frame()` luôn được gọi ngay trong `__init__` (dòng 150).
+Khai báo trước bằng `None` để những hàm chạy sớm hơn lúc biểu mẫu được tạo vẫn hỏi được "widget này có chưa" mà không gặp `AttributeError`. Ví dụ `_apply_otp_cooldown()` được gọi mỗi lần mở khóa biểu mẫu, kể cả khi người dùng chưa từng mở biểu mẫu quên mật khẩu; lúc đó `self.get_otp_button` là `None` và hàm thoát ngay. Các widget của biểu mẫu đăng nhập (`email_login`, `passwd_entry`, `status_label`, `progress`...) không cần khai báo ở đây vì `create_login_frame()` luôn được gọi ngay trong `__init__` (dòng 151).
 
-### Dòng 135–161 — `__init__` (4/4): dựng cửa sổ, ảnh nền, biểu mẫu và các lời hẹn đầu tiên
+### Dòng 136–162 — `__init__` (4/4): dựng cửa sổ, ảnh nền, biểu mẫu và các lời hẹn đầu tiên
 
 ```python
         # Thiết lập thông tin chương trình
@@ -394,8 +395,8 @@ Khai báo trước bằng `None` để những hàm chạy sớm hơn lúc biể
 
         # Tạo frame đăng nhập
         self.create_login_frame()                   # ◄ dựng biểu mẫu đăng nhập vào cột 1, bên phải ảnh
-        # Đối với cửa sổ toplevel thì cần thêm chút độ trễ cho đến khi cửa sổ tạo thành thì mới thay được icon
-        self._schedule(300, self._set_icon)         # ◄ 300 ms nữa mới gắn biểu tượng (lý do: xem bên dưới)
+        # Nội dung đã dựng xong: cho cửa sổ hiện giữa màn hình, một lần, đã có icon của ứng dụng (xem AppToplevel)
+        self.present()                              # ◄ từ lúc tạo tới dòng này cửa sổ vẫn ẩn (lý do: xem bên dưới)
         # Kiểm tra hàng đợi sau 50ms
         self._schedule(50, self._poll)              # ◄ khởi động vòng `_poll()`; từ đây nó tự hẹn lại chính nó mỗi 50 ms
 
@@ -417,7 +418,7 @@ Bố cục của cửa sổ là một lưới (`grid`) một hàng hai cột:
 └────────────────────────────────────────┴────────────────────────────────────────────────┘
 ```
 
-**Vì sao biểu tượng phải chờ 300 ms.** Trên Windows, `CTkToplevel.__init__` của CustomTkinter 5.2.2 tự hẹn `self.after(200, ...)` để gắn biểu tượng mặc định của thư viện. Nếu gắn biểu tượng của phần mềm ngay lúc tạo cửa sổ thì 200 ms sau nó bị thay mất; hẹn 300 ms là để chạy SAU lời hẹn đó.
+**Vì sao phải gọi `present()`.** Một `CTkToplevel` dùng trực tiếp sẽ tự hiện ra 5 ms sau khi tạo, lúc biểu mẫu còn chưa dựng xong; lệnh `resizable()` làm nó ẩn đi rồi hiện lại; và 200 ms sau thư viện đặt biểu tượng CustomTkinter lên thanh tiêu đề. Người dùng thấy một cửa sổ nháy hai lần và đổi biểu tượng ba lần. Lớp cha `AppToplevel` chặn cả ba việc đó: cửa sổ ẩn suốt lúc `__init__` dựng nội dung, mang sẵn biểu tượng của phần mềm, và chỉ hiện khi `present()` được gọi. Vì vậy `present()` phải đứng SAU `create_login_frame()`. Không truyền `center_on` nên cửa sổ đăng nhập là một cửa sổ độc lập nằm giữa màn hình (lúc này cửa sổ chính còn ẩn). Cách `present()` làm việc được giải thích ở mục `src/gui/app_toplevel.py` của `04_gui_ha_tang.md`.
 
 **Thứ tự các lời hẹn sau khi `__init__` kết thúc.**
 
@@ -426,11 +427,10 @@ Bố cục của cửa sổ là một lưới (`grid`) một hàng hai cột:
 | 50 ms | `_poll()` lần đầu, rồi lặp mãi mỗi 50 ms | Luôn có |
 | 100 ms | Hộp cảnh báo "Lưu đăng nhập" | Chỉ khi `_storage_warning` khác `None` |
 | 200 ms | `try_auto_login_from_session()` | Chỉ khi không có cảnh báo và `auto_login=True` |
-| 300 ms | `_set_icon()` | Luôn có |
 
-Mọi lời hẹn đều đi qua `_schedule()` (dòng 204) chứ không gọi thẳng `self.after()`, để khi cửa sổ đóng thì hủy được hết.
+Mọi lời hẹn đều đi qua `_schedule()` (dòng 196) chứ không gọi thẳng `self.after()`, để khi cửa sổ đóng thì hủy được hết.
 
-### Dòng 163–173 — `_load_image()`: nạp ảnh, hỏng thì trả `None`
+### Dòng 164–174 — `_load_image()`: nạp ảnh, hỏng thì trả `None`
 
 ```python
     @staticmethod       # ◄ decorator `@staticmethod`: hàm nằm trong lớp nhưng không nhận `self`, vì nó không cần dữ liệu nào của cửa sổ
@@ -449,7 +449,7 @@ Mọi lời hẹn đều đi qua `_schedule()` (dòng 204) chứ không gọi th
 
 Chú ý thứ tự đối số: hàm này nhận `(ảnh_sáng, kích_thước, ảnh_tối)` nhưng gọi `load_ctk_image(ảnh_sáng, ảnh_tối, kích_thước)`. Vì `load_ctk_image` nhớ kết quả theo bộ đối số, mỗi lần quay về biểu mẫu đăng nhập, logo Google/Facebook được lấy lại từ bộ nhớ chứ không đọc tệp nữa. Khi thiếu một tệp ảnh, `resource_path()` trả về ảnh mặc định `not_found_image.png`; chỉ khi cả ảnh mặc định cũng không mở được thì mới rơi vào nhánh `except`.
 
-### Dòng 175–179 — `_make_card()`: khung bo góc chứa biểu mẫu
+### Dòng 176–180 — `_make_card()`: khung bo góc chứa biểu mẫu
 
 ```python
     def _make_card(self):
@@ -462,7 +462,7 @@ Chú ý thứ tự đối số: hàm này nhận `(ảnh_sáng, kích_thước, 
 
 `height=350, width=300` chỉ là kích thước lúc khung còn rỗng. Khi các widget con được đặt vào bằng `grid`, Tk tự co giãn khung cho vừa nội dung, nên ba biểu mẫu có kích thước thật khác nhau. Hàm chỉ TẠO khung; việc đặt khung vào cột 1 của cửa sổ do nơi gọi làm (`.grid(row=0, column=1, ...)`).
 
-### Dòng 181–186 — `_make_entry()`: ô nhập dùng chung
+### Dòng 182–187 — `_make_entry()`: ô nhập dùng chung
 
 ```python
     @staticmethod
@@ -476,7 +476,7 @@ Chú ý thứ tự đối số: hàm này nhận `(ảnh_sáng, kích_thước, 
 
 Chữ gợi ý không phải là nội dung của ô: khi ô còn trống, `CTkEntry.get()` trả về chuỗi rỗng. Nhờ vậy các hàm kiểm tra bên dưới chỉ cần viết `not password`, `not otp`.
 
-### Dòng 188–193 — `_make_link_button()`: nút trông như một dòng chữ
+### Dòng 189–194 — `_make_link_button()`: nút trông như một dòng chữ
 
 ```python
     @staticmethod
@@ -488,24 +488,9 @@ Chữ gợi ý không phải là nội dung của ô: khi ô còn trống, `CTkE
                              command=command)       # ◄ `command`: hàm mà Tk gọi khi nút được bấm
 ```
 
-Hàm được dùng ba lần: "Tạo tài khoản!" (dòng 276) và hai nút "Quay về trang đăng nhập" (dòng 372, 414). Vì đây là `CTkButton` thật, `_set_busy()` khóa được nó trong lúc có thao tác đang chạy — khác với hai "liên kết" làm bằng nhãn ("Quên mật khẩu?", "⚙ Cấu hình kết nối CSDL").
+Hàm được dùng ba lần: "Tạo tài khoản!" (dòng 268) và hai nút "Quay về trang đăng nhập" (dòng 364, 406). Vì đây là `CTkButton` thật, `_set_busy()` khóa được nó trong lúc có thao tác đang chạy — khác với hai "liên kết" làm bằng nhãn ("Quên mật khẩu?", "⚙ Cấu hình kết nối CSDL").
 
-### Dòng 195–202 — `_set_icon()`: biểu tượng trên thanh tiêu đề
-
-```python
-    def _set_icon(self):
-        """
-        Thiết lập icon cho giao diện đăng nhập
-        """
-        try:
-            self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))    # ◄ gắn tệp `assets\images\ico\ico.ico` cho cửa sổ này
-        except (TclError, OSError, TypeError):      # ◄ tệp không phải .ico hợp lệ, không đọc được, hoặc đường dẫn là None
-            logger.error("Không thể thiết lập icon cho chương trình đăng nhập")    # ◄ chỉ ghi log; cửa sổ vẫn dùng được
-```
-
-Hàm được `__init__` hẹn chạy sau 300 ms (dòng 152). Lỗi ở đây không đáng để làm hỏng việc đăng nhập nên chỉ ghi vào tệp log.
-
-### Dòng 204–226 — `_schedule()`: hẹn giờ có ghi sổ
+### Dòng 196–218 — `_schedule()`: hẹn giờ có ghi sổ
 
 ```python
     def _schedule(self, delay, callback):           # ◄ `delay` tính bằng mili giây; `callback` là hàm không đối số
@@ -533,11 +518,11 @@ Hàm được `__init__` hẹn chạy sau 300 ms (dòng 152). Lỗi ở đây kh
         self._timers.add(timer)                     # ◄ ghi sổ, để `destroy()` hủy được lời hẹn còn đang chờ
 ```
 
-**Vì sao viết như vậy.** Lời hẹn `after` thuộc về cả ứng dụng chứ không thuộc riêng cửa sổ: cửa sổ bị hủy rồi thì lời hẹn vẫn tới giờ và chạm vào widget đã chết (`TclError`). Hàm này chặn chuyện đó bằng hai lớp: `destroy()` (dòng 1123–1131) hủy mọi mã còn trong `self._timers`; và nếu vẫn có lời hẹn lọt lưới thì `run()` xem lại `_closed` trước khi gọi `callback`.
+**Vì sao viết như vậy.** Lời hẹn `after` thuộc về cả ứng dụng chứ không thuộc riêng cửa sổ: cửa sổ bị hủy rồi thì lời hẹn vẫn tới giờ và chạm vào widget đã chết (`TclError`). Hàm này chặn chuyện đó bằng hai lớp: `destroy()` (dòng 1115–1123) hủy mọi mã còn trong `self._timers`; và nếu vẫn có lời hẹn lọt lưới thì `run()` xem lại `_closed` trước khi gọi `callback`.
 
-Chi tiết đáng chú ý là biến `timer`. Lúc định nghĩa `run`, `timer` còn là `None`; nhưng closure nhớ BIẾN chứ không nhớ giá trị, nên tới lúc `run` thật sự chạy (sau `delay` ms) thì `timer` đã mang mã thật do dòng 225 gán, ví dụ `"after#27"`. Nhờ đó `run` tự gạch tên mình khỏi sổ.
+Chi tiết đáng chú ý là biến `timer`. Lúc định nghĩa `run`, `timer` còn là `None`; nhưng closure nhớ BIẾN chứ không nhớ giá trị, nên tới lúc `run` thật sự chạy (sau `delay` ms) thì `timer` đã mang mã thật do dòng 217 gán, ví dụ `"after#27"`. Nhờ đó `run` tự gạch tên mình khỏi sổ.
 
-### Dòng 228–256 — `create_login_frame()` (1/4): khung, lời chào, hai ô nhập, ô "Hiện mật khẩu"
+### Dòng 220–248 — `create_login_frame()` (1/4): khung, lời chào, hai ô nhập, ô "Hiện mật khẩu"
 
 ```python
     def create_login_frame(self):
@@ -577,7 +562,7 @@ Chi tiết đáng chú ý là biến `timer`. Lúc định nghĩa `run`, `timer`
 
 Từ đây trở xuống, mọi widget của biểu mẫu là con của `self.login_frame`, nên các số `row`/`column` là hàng/cột BÊN TRONG khung (khung này chỉ có một cột), không phải của cửa sổ.
 
-### Dòng 258–283 — `create_login_frame()` (2/4): "Quên mật khẩu?", "Ghi nhớ", "Tạo tài khoản!", "Đăng nhập"
+### Dòng 250–275 — `create_login_frame()` (2/4): "Quên mật khẩu?", "Ghi nhớ", "Tạo tài khoản!", "Đăng nhập"
 
 ```python
         # Quên mật khẩu
@@ -617,7 +602,7 @@ Mẹo bố cục dùng ba lần trong biểu mẫu này: đặt HAI widget vào 
 
 `REMEMBER_DAYS` được nhập từ `src/services/auth_adapter.py`, nên con số trên nhãn luôn khớp với hạn thật của token ghi nhớ mà CSDL cấp.
 
-### Dòng 285–311 — `create_login_frame()` (3/4): nút Google/Facebook, dòng trạng thái, thanh tiến trình
+### Dòng 277–303 — `create_login_frame()` (3/4): nút Google/Facebook, dòng trạng thái, thanh tiến trình
 
 ```python
         # Phương thức đăng nhập khác
@@ -655,7 +640,7 @@ Mẹo bố cục dùng ba lần trong biểu mẫu này: đặt HAI widget vào 
 
 Lý do có `hide_grid_widget()` thay cho `grid_remove()` được giải thích ở phần `src/gui/dpi.py` của `04_gui_ha_tang.md`: CustomTkinter nhớ lệnh `grid` cuối cùng của widget và gọi lại nó khi tỉ lệ màn hình đổi, khiến widget đang ẩn bỗng hiện ra.
 
-### Dòng 313–320 — `create_login_frame()` (4/4): liên kết "Cấu hình kết nối CSDL"
+### Dòng 305–312 — `create_login_frame()` (4/4): liên kết "Cấu hình kết nối CSDL"
 
 ```python
         # Liên kết mở hộp thoại cấu hình kết nối CSDL (đổi máy chủ / đổi mật khẩu kết nối trên máy này).
@@ -684,7 +669,7 @@ Biểu mẫu đăng nhập sau khi dựng xong (mọi widget ở cột 0 của k
 | 9 | `progress` | Ẩn lúc rảnh |
 | 10 | `database_setup_label` | Chỉ có khi `on_configure_database` khác `None` |
 
-### Dòng 322–329 — `_open_database_setup()`: bấm liên kết cấu hình CSDL
+### Dòng 314–321 — `_open_database_setup()`: bấm liên kết cấu hình CSDL
 
 ```python
     def _open_database_setup(self, _event=None):    # ◄ `_event`: đối tượng sự kiện do `bind` truyền vào, không dùng tới
@@ -702,7 +687,7 @@ Phía `src/main.py`, hàm được truyền vào là `lambda: self.ui.post(self.
 
 `App._request_database_setup()` còn so số lượt đăng nhập (`generation`) với lượt hiện hành, nên một lần bấm thuộc cửa sổ đã đóng sẽ bị bỏ qua. Liên kết này cũng không hiện khi hằng số `ALLOW_DATABASE_SETUP_FROM_LOGIN` tắt hoặc khi quản trị viên đã khóa cấu hình.
 
-### Dòng 331–346 — `open_forgot_password_frame()` (1/2): thay biểu mẫu đăng nhập bằng khung quên mật khẩu
+### Dòng 323–338 — `open_forgot_password_frame()` (1/2): thay biểu mẫu đăng nhập bằng khung quên mật khẩu
 
 ```python
     def open_forgot_password_frame(self, _event=None):    # ◄ được gọi khi bấm nhãn "Quên mật khẩu?" (dòng 270)
@@ -725,7 +710,7 @@ Phía `src/main.py`, hàm được truyền vào là `lambda: self.ui.post(self.
 
 Hàm phải tự kiểm tra trạng thái bận vì "Quên mật khẩu?" là nhãn, `_set_busy()` không khóa được nó. Điều kiện thứ hai (`self._thread.is_alive()`) dành cho tình huống thao tác trước đã hết hạn 45 giây: biểu mẫu mở lại rồi nhưng luồng nền cũ vẫn đang kẹt chờ CSDL.
 
-### Dòng 348–376 — `open_forgot_password_frame()` (2/2): các ô nhập và nút
+### Dòng 340–368 — `open_forgot_password_frame()` (2/2): các ô nhập và nút
 
 ```python
         # Tiêu đề và các trường nhập mật khẩu mới
@@ -771,9 +756,9 @@ Hàm phải tự kiểm tra trạng thái bận vì "Quên mật khẩu?" là nh
         self._apply_otp_cooldown()          # ◄ nút vừa tạo luôn ở trạng thái mở; dòng này khóa lại nếu chưa hết 30 giây kể từ lần gửi trước
 ```
 
-Nếu thiếu dòng 376, người dùng chỉ cần quay về trang đăng nhập rồi mở lại biểu mẫu này là lách được thời gian chờ 30 giây. Mốc chờ nằm ở `self._otp_cooldown_until` của cửa sổ chứ không nằm ở nút, nên không mất khi nút bị hủy.
+Nếu thiếu dòng 368, người dùng chỉ cần quay về trang đăng nhập rồi mở lại biểu mẫu này là lách được thời gian chờ 30 giây. Mốc chờ nằm ở `self._otp_cooldown_until` của cửa sổ chứ không nằm ở nút, nên không mất khi nút bị hủy.
 
-### Dòng 378–415 — `open_create_account_frame()`: biểu mẫu tạo tài khoản
+### Dòng 370–407 — `open_create_account_frame()`: biểu mẫu tạo tài khoản
 
 ```python
     def open_create_account_frame(self):
@@ -826,7 +811,7 @@ Nếu thiếu dòng 376, người dùng chỉ cần quay về trang đăng nhậ
         back_btn.grid(row=6, column=0, pady=(5,10), padx = 20)    # ◄ hàng 6
 ```
 
-### Dòng 417–435 — `toggle_password()` và `_current_frame()`
+### Dòng 409–427 — `toggle_password()` và `_current_frame()`
 
 ```python
     # ◄ nhận ô nhập và biến của ô tích qua tham số, nên dùng lại được cho ô mật khẩu khác
@@ -854,7 +839,7 @@ Nếu thiếu dòng 376, người dùng chỉ cần quay về trang đăng nhậ
 
 Phải hỏi `winfo_exists()` chứ không chỉ so với `None`, vì sau `self.login_frame.destroy()` biến Python vẫn trỏ tới đối tượng cũ. Gọi `configure()` trên một widget đã hủy sẽ gây `TclError`.
 
-### Dòng 437–467 — `_set_busy()`: khóa hoặc mở biểu mẫu
+### Dòng 429–459 — `_set_busy()`: khóa hoặc mở biểu mẫu
 
 ```python
     def _set_busy(self, busy):
@@ -894,9 +879,9 @@ Phải hỏi `winfo_exists()` chứ không chỉ so với `None`, vì sau `self.
                 hide_grid_widget(self.progress)  # Ẩn thanh tiến trình
 ```
 
-Hệ quả của điều kiện ở dòng 459: khi đang gửi OTP, đổi mật khẩu hay đăng ký, người dùng chỉ thấy các nút và ô nhập bị khóa, không có chữ "Đang xác thực…" hay thanh tiến trình.
+Hệ quả của điều kiện ở dòng 451: khi đang gửi OTP, đổi mật khẩu hay đăng ký, người dùng chỉ thấy các nút và ô nhập bị khóa, không có chữ "Đang xác thực…" hay thanh tiến trình.
 
-### Dòng 469–485 — `_apply_otp_cooldown()`: giữ nút "Lấy OTP" khóa đủ 30 giây
+### Dòng 461–477 — `_apply_otp_cooldown()`: giữ nút "Lấy OTP" khóa đủ 30 giây
 
 ```python
     def _apply_otp_cooldown(self):
@@ -921,7 +906,7 @@ Hệ quả của điều kiện ở dòng 459: khi đang gửi OTP, đổi mật
 
 Nếu lời hẹn tới đúng lúc cửa sổ đang bận, hàm không làm gì cả. Nút vẫn được mở sau đó, vì khi thao tác xong `_set_busy(False)` mở mọi nút rồi gọi lại chính hàm này.
 
-### Dòng 487–507 — `_begin()`: xin bắt đầu một thao tác
+### Dòng 479–499 — `_begin()`: xin bắt đầu một thao tác
 
 ```python
     def _begin(self):
@@ -948,9 +933,9 @@ Nếu lời hẹn tới đúng lúc cửa sổ đang bận, hàm không làm gì
         return self._operation              # ◄ trả mã thao tác để nơi gọi gắn vào kết quả
 ```
 
-Nếu ở dòng 503 dùng lại cờ cũ và gọi `clear()`, một luồng đã bị hủy nhưng chưa kịp xem cờ sẽ tưởng mình chưa bị hủy và gửi kết quả về. Tạo đối tượng `Event` mới tránh hẳn chuyện đó.
+Nếu ở dòng 495 dùng lại cờ cũ và gọi `clear()`, một luồng đã bị hủy nhưng chưa kịp xem cờ sẽ tưởng mình chưa bị hủy và gửi kết quả về. Tạo đối tượng `Event` mới tránh hẳn chuyện đó.
 
-### Dòng 509–526 — `_submit()` (1/2): nhận việc và lấy mã thao tác
+### Dòng 501–518 — `_submit()` (1/2): nhận việc và lấy mã thao tác
 
 ```python
     def _submit(self, function, *args, kind="auth", operation=None):    # ◄ `*args` gom đối số cho `function`; `kind`, `operation` phải truyền theo tên
@@ -973,9 +958,9 @@ Nếu ở dòng 503 dùng lại cờ cũ và gọi `clear()`, một luồng đã
         cancel = self._cancel               # ◄ biến cục bộ được `worker` nhớ lại, nên `worker` luôn xem đúng cờ của thao tác này
 ```
 
-Trường hợp duy nhất truyền sẵn `operation` là bước 2 của đăng nhập Google (dòng 601): bước trình duyệt và bước CSDL là cùng một thao tác, nên phải dùng chung mã và chung tín hiệu hủy.
+Trường hợp duy nhất truyền sẵn `operation` là bước 2 của đăng nhập Google (dòng 593): bước trình duyệt và bước CSDL là cùng một thao tác, nên phải dùng chung mã và chung tín hiệu hủy.
 
-### Dòng 527–557 — `_submit()` (2/2): `worker()` chạy ở luồng nền
+### Dòng 519–549 — `_submit()` (2/2): `worker()` chạy ở luồng nền
 
 ```python
         def worker():                       # ◄ hàm lồng: nhớ `function`, `args`, `operation`, `kind`, `cancel` của đúng lần gọi này
@@ -1015,11 +1000,11 @@ Trường hợp duy nhất truyền sẵn `operation` là bước 2 của đăng
         self._thread.start()                # ◄ bắt đầu chạy; `_submit()` trở về ngay
 ```
 
-**An toàn luồng.** Đoạn "xem cờ rồi mới gửi" phải nằm trong `_delivery_lock`. Không có khóa thì có thể xảy ra: luồng nền thấy cửa sổ còn mở → cửa sổ đóng và dọn sạch hàng đợi → luồng nền bỏ một phiên mới vào hàng đợi không còn ai đọc, và token đó sống tới hết hạn trên CSDL. Có khóa thì chỉ còn hai khả năng: kết quả vào hàng đợi trước khi `destroy()` dọn (dòng 1133–1140 thu hồi), hoặc luồng nền thấy `_closed` và tự thu hồi.
+**An toàn luồng.** Đoạn "xem cờ rồi mới gửi" phải nằm trong `_delivery_lock`. Không có khóa thì có thể xảy ra: luồng nền thấy cửa sổ còn mở → cửa sổ đóng và dọn sạch hàng đợi → luồng nền bỏ một phiên mới vào hàng đợi không còn ai đọc, và token đó sống tới hết hạn trên CSDL. Có khóa thì chỉ còn hai khả năng: kết quả vào hàng đợi trước khi `destroy()` dọn (dòng 1125–1132 thu hồi), hoặc luồng nền thấy `_closed` và tự thu hồi.
 
-**Chú thích gốc và mã không khớp.** Dòng 541 viết "Không đưa lỗi DB... vào log hoặc UI", nhưng dòng 542 ghép `str(e)` vào thông báo và `_poll()` vừa hiện vừa ghi log câu đó. Phần lớn lỗi CSDL đã được `MyDatabase` đổi thành dict lỗi an toàn từ trước, nên thứ lọt tới đây thường là `ValueError`/`DatabaseError` có câu tiếng Việt. Dù vậy, một ngoại lệ lạ vẫn sẽ hiện nguyên văn.
+**Chú thích gốc và mã không khớp.** Dòng 533 viết "Không đưa lỗi DB... vào log hoặc UI", nhưng dòng 534 ghép `str(e)` vào thông báo và `_poll()` vừa hiện vừa ghi log câu đó. Phần lớn lỗi CSDL đã được `MyDatabase` đổi thành dict lỗi an toàn từ trước, nên thứ lọt tới đây thường là `ValueError`/`DatabaseError` có câu tiếng Việt. Dù vậy, một ngoại lệ lạ vẫn sẽ hiện nguyên văn.
 
-### Dòng 559–571 — `_poll()` (1/3): kiểm tra hạn chờ
+### Dòng 551–563 — `_poll()` (1/3): kiểm tra hạn chờ
 
 ```python
     def _poll(self):
@@ -1043,7 +1028,7 @@ Trường hợp duy nhất truyền sẵn `operation` là bước 2 của đăng
 
 Hết hạn không có nghĩa là thao tác thất bại. Luồng nền vẫn chạy tiếp, ví dụ mật khẩu có thể đổi xong ở giây thứ 50. Vì vậy thông báo khuyên kiểm tra kết quả trước khi thử lại.
 
-### Dòng 573–603 — `_poll()` (2/3): lấy kết quả, loại kết quả cũ, nối bước 2 của OAuth
+### Dòng 565–595 — `_poll()` (2/3): lấy kết quả, loại kết quả cũ, nối bước 2 của OAuth
 
 ```python
         # Duyệt tối đa 30 sự kiện
@@ -1084,7 +1069,7 @@ Hết hạn không có nghĩa là thao tác thất bại. Luồng nền vẫn ch
 
 `info` là từ điển danh tính Google trả về (`sub`, `email`, `email_verified`, `name`...). `oauth_login()` trong `src/services/auth_adapter.py` quyết định tài khoản đó có được vào hay không (xem [12b_xac_thuc.md](12b_xac_thuc.md)).
 
-### Dòng 605–644 — `_poll()` (3/3): xử lý theo loại kết quả và hẹn lượt sau
+### Dòng 597–636 — `_poll()` (3/3): xử lý theo loại kết quả và hẹn lượt sau
 
 ```python
             # Mở lại form
@@ -1139,7 +1124,7 @@ Hết hạn không có nghĩa là thao tác thất bại. Luồng nền vẫn ch
 
 **Vòng lặp chỉ hẹn lại ở dòng cuối.** Một ngoại lệ không được bắt trong hàm này sẽ làm vòng lặp dừng hẳn: các thao tác sau không nhận được kết quả, cũng không có ai kiểm tra hạn chờ.
 
-### Dòng 646–674 — `check_login()`: đăng nhập bằng email và mật khẩu
+### Dòng 638–666 — `check_login()`: đăng nhập bằng email và mật khẩu
 
 ```python
     def check_login(self):                  # ◄ được gọi khi bấm "Đăng nhập" hoặc nhấn Enter ở hai ô nhập
@@ -1179,7 +1164,7 @@ Hết hạn không có nghĩa là thao tác thất bại. Luồng nền vẫn ch
 
 `password_login()` luôn trả một `AuthSession` khi mật khẩu đúng, kể cả khi không cấp được token; lúc đó phiên mang `token=None` và một câu `warning`. Sai mật khẩu, tài khoản chưa kích hoạt và tài khoản không hỗ trợ mật khẩu đều thành `InvalidCredentials`, hiện ở hộp cảnh báo của `_poll()`.
 
-### Dòng 676–715 — `try_auto_login_from_session()`: tự đăng nhập bằng phiên đã lưu
+### Dòng 668–707 — `try_auto_login_from_session()`: tự đăng nhập bằng phiên đã lưu
 
 ````python
     def try_auto_login_from_session(self):    # ◄ `__init__` hẹn chạy sau 200 ms khi `auto_login=True` và nơi lưu phiên không có cảnh báo
@@ -1226,11 +1211,11 @@ Hết hạn không có nghĩa là thao tác thất bại. Luồng nền vẫn ch
         self._submit(self.adapter.restore, record)    # ◄ hỏi CSDL xem token còn dùng được không, chạy ở luồng nền
 ````
 
-Các dòng 680–688 nằm trong docstring, chỉ là ví dụ về dữ liệu sau khi giải mã, không chạy.
+Các dòng 672–680 nằm trong docstring, chỉ là ví dụ về dữ liệu sau khi giải mã, không chạy.
 
 `restore()` đối chiếu token với CSDL và so email trong tệp với email CSDL trả về, nên sửa email trong tệp cũng không vào được tài khoản khác. Việc đọc tệp làm ngay trên luồng giao diện vì tệp rất nhỏ (tối đa 64 KiB); việc hỏi CSDL thì phải ra luồng nền.
 
-### Dòng 717–723 — `_revoke_later()`: thu hồi token không cần chờ
+### Dòng 709–715 — `_revoke_later()`: thu hồi token không cần chờ
 
 ```python
     def _revoke_later(self, token):         # ◄ gọi từ luồng giao diện nên không được đứng chờ CSDL
@@ -1245,7 +1230,7 @@ Các dòng 680–688 nằm trong docstring, chỉ là ví dụ về dữ liệu 
 
 Đây là việc "cố gắng hết sức": `adapter.revoke()` trả `False` khi thất bại và không ai đọc kết quả đó. Luồng là `daemon`, nên phần mềm thoát ngay sau đó thì việc thu hồi có thể chưa kịp chạy; khi ấy token tự hết hạn sau 1 hoặc 30 ngày.
 
-### Dòng 725–752 — `_complete_login()` (1/3): kiểm tra kết quả và đọc phiên cũ
+### Dòng 717–744 — `_complete_login()` (1/3): kiểm tra kết quả và đọc phiên cũ
 
 ````python
     def _complete_login(self, session):     # ◄ chỉ được `_poll()` gọi, trên luồng giao diện
@@ -1281,7 +1266,7 @@ Các dòng 680–688 nằm trong docstring, chỉ là ví dụ về dữ liệu 
 
 Bảng trong docstring gốc cho thấy ba tình huống của việc ghi nhớ; hai khối tiếp theo thực hiện đúng bảng này.
 
-### Dòng 754–780 — `_complete_login()` (2/3): lưu phiên mới hoặc xóa tệp phiên
+### Dòng 746–772 — `_complete_login()` (2/3): lưu phiên mới hoặc xóa tệp phiên
 
 ```python
         # Giữ cảnh báo từ adapter, ví dụ xác thực thành công nhưng không tạo được token ghi nhớ.
@@ -1318,7 +1303,7 @@ Bảng trong docstring gốc cho thấy ba tình huống của việc ghi nhớ;
 
 **Vì sao xóa không được thì không cho vào.** Trên đĩa có thể còn phiên của người A trong khi người B đang đăng nhập. Nếu bỏ qua, lần mở phần mềm sau sẽ tự vào tài khoản của A.
 
-### Dòng 782–800 — `_complete_login()` (3/3): thu hồi token cũ, báo cho `App`, đóng cửa sổ
+### Dòng 774–792 — `_complete_login()` (3/3): thu hồi token cũ, báo cho `App`, đóng cửa sổ
 
 ```python
         # Nếu có token cũ khác token mới, yêu cầu thu hồi.
@@ -1344,9 +1329,9 @@ Bảng trong docstring gốc cho thấy ba tình huống của việc ghi nhớ;
         self.destroy()                      # ◄ dọn dẹp và đóng cửa sổ này
 ```
 
-`on_success` chỉ xếp việc vào hàng đợi của `App` (`self.ui.post(...)`), nên `login_success()` chạy sau khi `destroy()` ở dòng 800 đã xong. `App` cũng gọi `_destroy_login_window()`; gọi hai lần vẫn an toàn (xem [05_main.md](05_main.md)).
+`on_success` chỉ xếp việc vào hàng đợi của `App` (`self.ui.post(...)`), nên `login_success()` chạy sau khi `destroy()` ở dòng 792 đã xong. `App` cũng gọi `_destroy_login_window()`; gọi hai lần vẫn an toàn (xem [05_main.md](05_main.md)).
 
-### Dòng 802–824 — `_start_oauth()` (1/3): kiểm tra và chuyển sang trạng thái chờ trình duyệt
+### Dòng 794–816 — `_start_oauth()` (1/3): kiểm tra và chuyển sang trạng thái chờ trình duyệt
 
 ```python
     def _start_oauth(self, provider):       # ◄ `provider` là "google" hoặc "facebook"
@@ -1376,7 +1361,7 @@ Bảng trong docstring gốc cho thấy ba tình huống của việc ghi nhớ;
         self.status_label.configure(text="Đang chờ bạn đăng nhập trên trình duyệt…\n(bấm vào dòng này để hủy)")
 ```
 
-### Dòng 825–844 — `_start_oauth()` (2/3): chọn dịch vụ đăng nhập
+### Dòng 817–836 — `_start_oauth()` (2/3): chọn dịch vụ đăng nhập
 
 ```python
         try:
@@ -1405,7 +1390,7 @@ Bảng trong docstring gốc cho thấy ba tình huống của việc ghi nhớ;
 
 Dự án có sẵn `src/auth/facebook_auth.py`, nhưng cửa sổ này không tạo dịch vụ đó. Đăng nhập Facebook cần khóa bí mật của ứng dụng (`FACEBOOK_APP_SECRET`), mà khóa nhúng trong tệp exe thì người khác lấy ra được. Muốn bật, truyền `oauth_factories={"facebook": hàm_tạo}` khi tạo `LoginWindow`. Chi tiết hai dịch vụ ở [15b_tac_vu_va_oauth.md](15b_tac_vu_va_oauth.md).
 
-### Dòng 846–876 — `_start_oauth()` (3/3): hai callback, bắt đầu chạy, lỗi khởi tạo
+### Dòng 838–868 — `_start_oauth()` (3/3): hai callback, bắt đầu chạy, lỗi khởi tạo
 
 ```python
             def success(info):              # ◄ chạy trên LUỒNG OAUTH, nên không được đụng widget
@@ -1459,7 +1444,7 @@ bấm "Google" → _start_oauth("google") → GoogleAuthService.start_login() �
 
 **Về các mốc thời gian.** 120 giây chỉ giới hạn việc chờ trình duyệt. Sau đó dịch vụ còn hai lượt gọi mạng: đổi mã lấy token và lấy thông tin tài khoản, mỗi lượt cho phép 5 giây kết nối và 15 giây chờ đọc. Người dùng xác nhận sát giây 120 trên mạng chậm thì có thể chạm mốc 130 giây của cửa sổ và bị báo hết giờ.
 
-### Dòng 878–900 — `_cancel_oauth_wait()` và hai hàm bấm nút
+### Dòng 870–892 — `_cancel_oauth_wait()` và hai hàm bấm nút
 
 ```python
     def _cancel_oauth_wait(self, _event=None):    # ◄ gắn với cú bấm chuột vào dòng trạng thái (dòng 306)
@@ -1489,7 +1474,7 @@ bấm "Google" → _start_oauth("google") → GoogleAuthService.start_login() �
 
 Hủy ở đây chỉ là thôi nhận kết quả. `GoogleAuthService` không có hàm `cancel()`, nên luồng OAuth và cổng tạm trên máy vẫn tồn tại tới khi trình duyệt trả lời hoặc hết 120 giây. Người dùng vẫn đăng nhập lại được ngay, vì luồng này không phải `self._thread` và lần bấm sau tạo dịch vụ mới với cổng khác.
 
-### Dòng 902–908 — `password_too_long()`: giới hạn độ dài mật khẩu
+### Dòng 894–900 — `password_too_long()`: giới hạn độ dài mật khẩu
 
 ```python
     @staticmethod                           # ◄ hàm tĩnh: chỉ tính toán trên đối số, không cần `self`
@@ -1504,7 +1489,7 @@ Hủy ở đây chỉ là thôi nhận kết quả. `GoogleAuthService` không c
 
 `len(password)` của Python đếm một biểu tượng cảm xúc là 1, còn SQL Server tính là 2. Mật khẩu gồm 600 biểu tượng vì thế dài 1200 đơn vị: đếm kiểu Python thì lọt, tới tầng CSDL mới bị từ chối.
 
-### Dòng 910–935 — `is_valid_email()` và `back_to_login_frame()`
+### Dòng 902–927 — `is_valid_email()` và `back_to_login_frame()`
 
 ```python
     @staticmethod                           # ◄ không cần `self`, gọi được cả qua lớp lẫn qua đối tượng
@@ -1538,7 +1523,7 @@ Hủy ở đây chỉ là thôi nhận kết quả. `GoogleAuthService` không c
 
 `re.fullmatch` đòi khớp cả chuỗi. Mẫu đọc như sau: một hoặc nhiều ký tự không phải khoảng trắng hay `@`, rồi `@`, rồi phần tên miền, một dấu chấm, và phần đuôi. Ví dụ `an@congty.vn` hợp lệ; `an@congty` và `an @congty.vn` không hợp lệ. Hàm chỉ bắt lỗi gõ nhầm, không chứng minh email có thật.
 
-### Dòng 937–947 — `generate_random_otp()`: sinh mã OTP
+### Dòng 929–939 — `generate_random_otp()`: sinh mã OTP
 
 ```python
     def generate_random_otp(self):
@@ -1557,7 +1542,7 @@ Hủy ở đây chỉ là thôi nhận kết quả. `GoogleAuthService` không c
 
 Ký hiệu ở cuối là một phần của mã. Người dùng chép thiếu nó thì mã bị coi là sai.
 
-### Dòng 949–968 — `get_otp_for_reset_password()`: bấm "Lấy OTP"
+### Dòng 941–960 — `get_otp_for_reset_password()`: bấm "Lấy OTP"
 
 ```python
     def get_otp_for_reset_password(self):
@@ -1584,11 +1569,11 @@ Ký hiệu ở cuối là một phần của mã. Người dùng chép thiếu n
         self._submit(self.get_otp_for_reset_password_in_thread, gen_otp, expired_otp_time, email, kind="otp_sent")
 ```
 
-**Mã sinh ở đâu, lưu ở đâu.** Mã OTP được sinh ngay trong phần mềm (dòng 960), không phải ở máy chủ. CSDL chỉ giữ bản băm của mã, và phần mềm không bao giờ đọc lại OTP từ CSDL.
+**Mã sinh ở đâu, lưu ở đâu.** Mã OTP được sinh ngay trong phần mềm (dòng 952), không phải ở máy chủ. CSDL chỉ giữ bản băm của mã, và phần mềm không bao giờ đọc lại OTP từ CSDL.
 
 **Không phụ thuộc đồng hồ máy người dùng.** `expired_otp_time` chỉ dùng để tính ra *thời lượng* 10 phút. `update_otp_and_time_expired()` gửi thời lượng đó cho SQL Server, và máy chủ tự cộng nó vào giờ của chính mình (xem [12a_database_service.md](12a_database_service.md)). Máy người dùng chạy nhanh hay chậm bao nhiêu thì mã vẫn dùng được đúng 10 phút, và việc xin mã không bị từ chối vì lệch giờ.
 
-### Dòng 970–993 — `get_otp_for_reset_password_in_thread()` (1/2): kiểm tra trước khi tạo mã
+### Dòng 962–985 — `get_otp_for_reset_password_in_thread()` (1/2): kiểm tra trước khi tạo mã
 
 ```python
     # ◄ chạy ở luồng nền "Authentication"
@@ -1623,7 +1608,7 @@ Ký hiệu ở cuối là một phần của mã. Người dùng chép thiếu n
 
 `MyDatabase.get_username()` trả `success=False` với mã `NOT_FOUND` khi không có tài khoản. Vì vậy email chưa đăng ký đi vào nhánh `elif` và người dùng được báo đúng "chưa được đăng ký", thay vì bị bảo đi tìm bộ phận IT. Câu giống hệt trong nhánh `success` chỉ là lớp dự phòng.
 
-### Dòng 995–1012 — `get_otp_for_reset_password_in_thread()` (2/2): lưu mã rồi gửi thư
+### Dòng 987–1004 — `get_otp_for_reset_password_in_thread()` (2/2): lưu mã rồi gửi thư
 
 ```python
         # Cập nhật mã OTP lên CSDL
@@ -1653,7 +1638,7 @@ Ký hiệu ở cuối là một phần của mã. Người dùng chép thiếu n
 
 Phải lưu trước, gửi sau. Nếu gửi trước mà lưu thất bại thì người dùng nhận được một mã vô dụng. Đổi lại, nếu gửi thư thất bại thì mã cũ (nếu có) cũng đã mất hiệu lực và người dùng phải lấy mã khác.
 
-### Dòng 1014–1055 — Đổi mật khẩu: `reset_password()` và `update_password_for_user_in_thread()`
+### Dòng 1006–1047 — Đổi mật khẩu: `reset_password()` và `update_password_for_user_in_thread()`
 
 ```python
     def reset_password(self):               # ◄ gắn với nút "Đặt lại mật khẩu"
@@ -1714,7 +1699,7 @@ Phải lưu trước, gửi sau. Nếu gửi trước mà lưu thất bại thì
 
 Thứ tự kiểm tra ở `reset_password()` là có chủ ý. `verify_and_consume_otp()` đánh dấu mã đã dùng trước khi `update_password_user()` lưu mật khẩu, nên lỗi nào biết trước được (ô trống, hai mật khẩu khác nhau, mật khẩu quá dài) phải chặn ngay trên biểu mẫu.
 
-### Dòng 1057–1098 — Đăng ký: `create_new_account()` và `create_new_account_login_in_thread()`
+### Dòng 1049–1090 — Đăng ký: `create_new_account()` và `create_new_account_login_in_thread()`
 
 ```python
     def create_new_account(self):           # ◄ gắn với nút "Tạo tài khoản"
@@ -1770,11 +1755,11 @@ Thứ tự kiểm tra ở `reset_password()` là có chủ ý. `verify_and_consu
             raise NewAccountError(f"{create_new_user_result['message']} \nVui lòng thử lại sau.")
 ```
 
-Kiểm tra trùng ở dòng 1078 chỉ để có thông báo đẹp. Hai máy đăng ký cùng email cùng lúc đều có thể qua được bước này; procedure mới là nơi chặn thật vì nó giữ khóa trong lúc kiểm tra.
+Kiểm tra trùng ở dòng 1070 chỉ để có thông báo đẹp. Hai máy đăng ký cùng email cùng lúc đều có thể qua được bước này; procedure mới là nơi chặn thật vì nó giữ khóa trong lúc kiểm tra.
 
 **Vì sao có hai câu thông báo.** Procedure của mẫu tạo tài khoản với `IsActivate = 0`, tức là phải chờ quản trị viên kích hoạt ở Trang chủ. Nếu mời "Hãy đăng nhập", người dùng làm theo sẽ gặp ngay "Email hoặc mật khẩu không đúng, hoặc tài khoản chưa được phép đăng nhập" và tưởng mình gõ sai. Đọc `IsActivate` từ kết quả còn giúp câu báo tự đúng khi dự án đổi procedure sang kích hoạt sẵn.
 
-### Dòng 1100–1118 — `on_closing()` và phần đầu `destroy()`
+### Dòng 1092–1110 — `on_closing()` và phần đầu `destroy()`
 
 ```python
     def on_closing(self):                   # ◄ gắn với nút X của cửa sổ (dòng 143)
@@ -1800,7 +1785,7 @@ Kiểm tra trùng ở dòng 1078 chỉ để có thông báo đẹp. Hai máy đ
 
 `destroy()` được gọi từ hai phía: từ cửa sổ này (bấm X, đăng nhập xong) và từ `App` (mở cấu hình CSDL, thoát phần mềm). Chỉ bấm X mới gọi `on_close`; nếu gọi cả khi đăng nhập xong thì phần mềm sẽ tự thoát.
 
-### Dòng 1120–1151 — `destroy()` (tiếp): hủy lời hẹn, thu hồi token, hủy cửa sổ thật
+### Dòng 1112–1143 — `destroy()` (tiếp): hủy lời hẹn, thu hồi token, hủy cửa sổ thật
 
 ```python
         # Tăng ID lên 1 để làm mọi thao tác trước nó đều là cũ
@@ -1839,7 +1824,7 @@ Kiểm tra trùng ở dòng 1078 chỉ để có thông báo đẹp. Hai máy đ
 
 Thứ tự ở đây là bắt buộc: đánh dấu đóng trước, dọn hàng đợi sau. Làm ngược lại thì một kết quả có thể chen vào hàng đợi sau khi đã dọn.
 
-### Dòng 1153–1159 — Chạy thử riêng cửa sổ này
+### Dòng 1145–1151 — Chạy thử riêng cửa sổ này
 
 ```python
 if __name__ == "__main__":                  # ◄ chỉ đúng khi chạy thẳng tệp này, không chạy khi được `import`

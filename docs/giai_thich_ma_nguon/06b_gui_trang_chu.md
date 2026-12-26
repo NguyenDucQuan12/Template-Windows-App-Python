@@ -4,7 +4,7 @@ Tài liệu này giải thích từng dòng của trang chủ — trang mà mộ
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/gui/home_window.py`](../../src/gui/home_window.py) | 1407 | Trang chủ `HomePage`, ô số liệu `StatTile`, hộp thoại `CreateAccountDialog` và các hàm xử lý dữ liệu tài khoản (đổi giờ, bỏ dấu tiếng Việt, đếm số liệu, ghi CSV) |
+| [`src/gui/home_window.py`](../../src/gui/home_window.py) | 1375 | Trang chủ `HomePage`, ô số liệu `StatTile`, hộp thoại `CreateAccountDialog` và các hàm xử lý dữ liệu tài khoản (đổi giờ, bỏ dấu tiếng Việt, đếm số liệu, ghi CSV) |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-25. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
@@ -73,22 +73,22 @@ Trang không bao giờ đọc ngược dữ liệu từ các ô của bảng. B�
 | `build_accounts()` | 172–201 | Đổi dict kết quả của `MyDatabase` thành danh sách `SelectedAccount` |
 | `summarize()`, `csv_safe()` | 204–221 | Đếm số liệu cho năm ô; chống công thức độc hại trong CSV |
 | `StatTile` | 224–262 | Một ô số liệu bấm được |
-| `CreateAccountDialog` | 265–414 | Hộp thoại "Tạo tài khoản": biểu mẫu, kiểm tra, trạng thái bận, đóng an toàn |
-| `HomePage.__init__` | 417–456 | Khai báo trạng thái của trang và dựng bốn vùng giao diện |
-| `on_show()` | 461–464 | Tự nạp danh sách khi trang được mở lần đầu |
-| `create_summary_tiles()`, `create_toolbar()` | 469–524 | Hàng ô số liệu; ô tìm kiếm, hai ô lọc, ba nút |
-| `create_treeview_account_login_frame()`, `create_treeview_table()`, `_fit_columns()` | 526–608 | Khung bảng, bảng `Treeview`, chia bề ngang cho các cột |
-| `create_setting_account_login_frame()` | 610–683 | Khung bên phải: chi tiết tài khoản và các nút thao tác |
-| `_action_buttons()` … `_show_account_details()` | 688–769 | Theo dõi dòng đang chọn, bật/tắt nút, điền khung chi tiết, nhận biết "chính mình" |
-| `get_info_all_user()` … `process_data_all_user()` | 774–832 | Nạp danh sách ở luồng nền, xử lý kết quả và lỗi |
-| `set_filters()` … `_update_summary()` | 837–946 | Tìm kiếm, lọc, sắp xếp, vẽ lại bảng, dòng trạng thái |
-| `export_accounts()` | 951–985 | Xuất các dòng đang hiển thị ra CSV |
-| `open_create_account_dialog()` … `_close_create_dialog()` | 990–1070 | Mở hộp thoại, tạo tài khoản ở luồng nền, báo kết quả |
-| `_run_account_action()`, `_block_self_action()` | 1075–1112 | Khuôn chung cho mọi thao tác với tài khoản; chốt tự bảo vệ |
-| `activate_account_user()` … `change_password_user()` | 1114–1251 | Sáu nút: kích hoạt, khóa, xóa, đổi quyền, đăng xuất mọi thiết bị, đổi mật khẩu |
-| `_get_google_service()` … `_show_database_result()` | 1256–1384 | Liên kết tài khoản Google với tài khoản đang chọn |
-| `cleanup()` | 1389–1393 | Dọn dẹp khi đăng xuất/thoát |
-| Khối `if __name__ == "__main__":` | 1396–1407 | Chạy thử riêng trang này |
+| `CreateAccountDialog` | 265–382 | Hộp thoại "Tạo tài khoản": biểu mẫu, kiểm tra, trạng thái bận, đóng an toàn |
+| `HomePage.__init__` | 385–424 | Khai báo trạng thái của trang và dựng bốn vùng giao diện |
+| `on_show()` | 429–432 | Tự nạp danh sách khi trang được mở lần đầu |
+| `create_summary_tiles()`, `create_toolbar()` | 437–492 | Hàng ô số liệu; ô tìm kiếm, hai ô lọc, ba nút |
+| `create_treeview_account_login_frame()`, `create_treeview_table()`, `_fit_columns()` | 494–576 | Khung bảng, bảng `Treeview`, chia bề ngang cho các cột |
+| `create_setting_account_login_frame()` | 578–651 | Khung bên phải: chi tiết tài khoản và các nút thao tác |
+| `_action_buttons()` … `_show_account_details()` | 656–737 | Theo dõi dòng đang chọn, bật/tắt nút, điền khung chi tiết, nhận biết "chính mình" |
+| `get_info_all_user()` … `process_data_all_user()` | 742–800 | Nạp danh sách ở luồng nền, xử lý kết quả và lỗi |
+| `set_filters()` … `_update_summary()` | 805–914 | Tìm kiếm, lọc, sắp xếp, vẽ lại bảng, dòng trạng thái |
+| `export_accounts()` | 919–953 | Xuất các dòng đang hiển thị ra CSV |
+| `open_create_account_dialog()` … `_close_create_dialog()` | 958–1038 | Mở hộp thoại, tạo tài khoản ở luồng nền, báo kết quả |
+| `_run_account_action()`, `_block_self_action()` | 1043–1080 | Khuôn chung cho mọi thao tác với tài khoản; chốt tự bảo vệ |
+| `activate_account_user()` … `change_password_user()` | 1082–1219 | Sáu nút: kích hoạt, khóa, xóa, đổi quyền, đăng xuất mọi thiết bị, đổi mật khẩu |
+| `_get_google_service()` … `_show_database_result()` | 1224–1352 | Liên kết tài khoản Google với tài khoản đang chọn |
+| `cleanup()` | 1357–1361 | Dọn dẹp khi đăng xuất/thoát |
+| Khối `if __name__ == "__main__":` | 1364–1375 | Chạy thử riêng trang này |
 
 ### Dòng 1–24 — Docstring đầu tệp: bố cục và chức năng của trang
 
@@ -144,6 +144,7 @@ import customtkinter                                      # ◄ thư viện giao
 # sys.path.append(PROJECT_DIR)
 
 from auth.google_auth import GoogleAuthService            # ◄ chạy đăng nhập Google (OAuth) trong một luồng riêng
+from gui.app_toplevel import AppToplevel                  # ◄ lớp cha của hộp thoại "Tạo tài khoản": cửa sổ phụ hiện một lần, đúng icon
 from gui.base_page import BasePage                        # ◄ lớp cha của mọi trang: luồng nền, hẹn giờ, hộp thoại
 from gui.theme import MISSING_VALUE_FOREGROUND, scaled    # ◄ màu chữ cho dòng cần chú ý; hàm nhân kích thước theo tỉ lệ màn hình
 from gui.widgets import create_table                      # ◄ tạo bảng `Treeview` kèm thanh cuộn
@@ -155,7 +156,6 @@ from utils.constants import (
     COLOR,                                                # ◄ bảng màu, ở đây dùng màu nút cảnh báo và nút nguy hiểm
     GOOGLE_CLIENT_SECRET_FILE,                            # ◄ đường dẫn tương đối tới tệp cấu hình OAuth của Google
     GOOGLE_OAUTH_SCOPES,                                  # ◄ các quyền xin Google: định danh, email, hồ sơ
-    IMAGE,                                                # ◄ đường dẫn các ảnh; ở đây chỉ lấy icon của ứng dụng
     LIST_PERMISSION,                                      # ◄ danh sách quyền: Admin, User, Guest
     PERMISSION,                                           # ◄ từ điển tên quyền, để không gõ tay chuỗi "Admin" nhiều nơi
 )
@@ -424,7 +424,7 @@ class StatTile(customtkinter.CTkFrame):                   # ◄ kế thừa khun
 ### Dòng 265–294 — `CreateAccountDialog`: khung hộp thoại và bốn ô nhập
 
 ```python
-class CreateAccountDialog(customtkinter.CTkToplevel):     # ◄ `CTkToplevel` là một cửa sổ con độc lập
+class CreateAccountDialog(AppToplevel):                   # ◄ `AppToplevel`: cửa sổ phụ của ứng dụng, ẩn cho tới khi gọi `present()`
     """Hộp thoại "Tạo tài khoản": quản trị viên tạo tài khoản cho người khác, chọn quyền và kích hoạt luôn."""
 
     def __init__(self, master, *, on_submit: Callable[[Dict[str, Any]], None]):  # ◄ hộp thoại không biết gì về CSDL, chỉ giao dữ liệu cho `on_submit`
@@ -458,7 +458,7 @@ class CreateAccountDialog(customtkinter.CTkToplevel):     # ◄ `CTkToplevel` l�
         self.ent_confirm = add_entry(4, "Nhập lại mật khẩu:", "Nhập lại mật khẩu", show="*")  # ◄ hàng 4, để phát hiện gõ nhầm mật khẩu
 ```
 
-### Dòng 296–320 — `CreateAccountDialog`: quyền, kích hoạt, dòng lỗi, nút bấm và hẹn giờ
+### Dòng 296–319 — `CreateAccountDialog`: quyền, kích hoạt, dòng lỗi, nút bấm và lệnh hiện hộp thoại
 
 ```python
         # ◄ nhãn cho ô chọn quyền
@@ -486,47 +486,19 @@ class CreateAccountDialog(customtkinter.CTkToplevel):     # ◄ `CTkToplevel` l�
         self.btn_create = customtkinter.CTkButton(buttons, text="Tạo tài khoản", width=140, command=self.submit)
         self.btn_create.grid(row=0, column=1)             # ◄ bên phải nút Hủy
 
-        # CTkToplevel tự đặt icon mặc định sau 200 ms -> đặt icon của ứng dụng sau thời điểm đó.
-        # Các hẹn giờ được ghi lại để hủy khi hộp thoại đóng sớm.
-        # ◄ `after(ms, hàm)` của Tk: chạy hàm trên luồng giao diện sau số mili giây đã cho, trả về mã để hủy
-        self._timers = [self.after(300, self._set_icon), self.after(80, self._bring_to_front)]
+        # Nội dung đã dựng xong: hiện hộp thoại phía trên cửa sổ chính, giữ quyền nhập liệu (xem AppToplevel)
+        self.present(center_on=master, modal=True, focus=self.ent_email)  # ◄ luôn là dòng cuối của `__init__`
 ```
 
-Mốc 80 ms chờ cho cửa sổ được vẽ, khi đó mới biết kích thước thật để căn giữa. Mốc 300 ms phải lớn hơn 200 ms, nếu không CustomTkinter sẽ đặt lại icon mặc định đè lên icon của ứng dụng.
+`present()` là hàm của lớp cha `AppToplevel` (giải thích ở mục `src/gui/app_toplevel.py` của [04_gui_ha_tang.md](04_gui_ha_tang.md)). Từ lúc `super().__init__(master)` chạy cho tới dòng này hộp thoại vẫn ẩn, nên người dùng không thấy biểu mẫu đang dựng dở, cũng không thấy cửa sổ hiện rồi biến mất rồi hiện lại như khi dùng thẳng `CTkToplevel`. Ba tham số:
 
-### Dòng 322–346 — `_set_icon()` và `_bring_to_front()`
+- `center_on=master`: đặt hộp thoại phía trên cửa sổ chứa trang chủ, cân giữa theo chiều ngang, và gắn nó làm cửa sổ con của cửa sổ đó (luôn nằm trên, không có nút riêng trên thanh tác vụ).
+- `modal=True`: giữ quyền nhập liệu, tức chặn thao tác với cửa sổ chính cho tới khi hộp thoại đóng.
+- `focus=self.ent_email`: con trỏ nằm sẵn ở ô email.
 
-```python
-    def _set_icon(self) -> None:                          # ◄ chạy sau 300 ms
-        if self._closed:                                  # ◄ hộp thoại đã đóng trước khi tới giờ
-            return
-        try:
-            self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))  # ◄ tệp .ico của ứng dụng, tìm được cả khi đã đóng gói
-        except (TclError, OSError, TypeError):            # ◄ thiếu tệp hoặc icon hỏng: chấp nhận icon mặc định
-            pass                                          # ◄ icon chỉ để đẹp, không đáng báo lỗi
+Icon của ứng dụng do lớp cha đặt ngay lúc tạo cửa sổ, hộp thoại không phải tự làm.
 
-    def _bring_to_front(self) -> None:                    # ◄ chạy sau 80 ms
-        """Đặt hộp thoại giữa cửa sổ chính, đưa lên trên và giữ quyền nhập liệu."""
-        if self._closed:                                  # ◄ đã đóng thì thôi
-            return
-        try:
-            self.update_idletasks()                       # ◄ buộc Tk tính xong bố cục, để `winfo_width()` trả số thật
-            owner = self.master.winfo_toplevel()          # ◄ cửa sổ chính chứa trang chủ
-            # ◄ canh giữa theo chiều ngang; `max(0, ...)` để hộp thoại to hơn cửa sổ chính vẫn không lệch sang trái
-            x = owner.winfo_rootx() + max(0, (owner.winfo_width() - self.winfo_width()) // 2)
-            # ◄ chia 3 thay vì 2: đặt hơi cao hơn giữa, dễ nhìn hơn
-            y = owner.winfo_rooty() + max(0, (owner.winfo_height() - self.winfo_height()) // 3)
-            self.geometry(f"+{x}+{y}")                    # ◄ chỉ đổi vị trí, giữ nguyên kích thước
-            self.transient(owner)                         # ◄ luôn nằm trên cửa sổ chính, không có nút riêng trên thanh tác vụ
-            self.lift()                                   # ◄ đưa lên trên cùng
-            self.focus_force()                            # ◄ lấy quyền nhận bàn phím
-            self.grab_set()                               # ◄ chặn thao tác với cửa sổ chính cho tới khi hộp thoại đóng
-            self.ent_email.focus_set()                    # ◄ con trỏ nằm sẵn ở ô email
-        except TclError:                                  # ◄ cửa sổ bị hủy giữa chừng
-            pass                                          # ◄ không còn gì để làm
-```
-
-### Dòng 348–381 — `collect()` và `submit()`: kiểm tra biểu mẫu rồi gửi đi
+### Dòng 321–354 — `collect()` và `submit()`: kiểm tra biểu mẫu rồi gửi đi
 
 ```python
     def collect(self) -> Dict[str, Any]:                  # ◄ tách riêng khỏi `submit()` để kiểm thử được mà không cần bấm nút
@@ -568,9 +540,9 @@ Mốc 80 ms chờ cho cửa sổ được vẽ, khi đó mới biết kích thư
         self._on_submit(values)                           # ◄ chuyển cho `HomePage.create_account()`
 ```
 
-Phím Enter không đi qua nút bấm, nên dù nút đã bị khóa thì `submit()` vẫn được gọi. Vì thế dòng 373 phải tự kiểm tra trạng thái nút.
+Phím Enter không đi qua nút bấm, nên dù nút đã bị khóa thì `submit()` vẫn được gọi. Vì thế dòng 346 phải tự kiểm tra trạng thái nút.
 
-### Dòng 383–414 — `is_open`, `set_status()`, `set_busy()`, `close()`
+### Dòng 356–382 — `is_open`, `set_status()`, `set_busy()`, `close()`
 
 ```python
     @property                                             # ◄ đọc như thuộc tính: `dialog.is_open`
@@ -595,21 +567,16 @@ Phím Enter không đi qua nút bấm, nên dù nút đã bị khóa thì `submi
         if self._closed:                                  # ◄ lần gọi thứ hai không làm gì
             return
         self._closed = True                               # ◄ đặt cờ TRƯỚC khi dọn, để callback đang chờ biết mà dừng
-        for timer in self._timers:                        # ◄ hai hẹn giờ tạo ở `__init__`
-            try:
-                self.after_cancel(timer)                  # ◄ hủy để hàm không chạy trên cửa sổ đã mất
-            except (TclError, ValueError):                # ◄ hẹn giờ đã chạy rồi hoặc cửa sổ đã hủy
-                pass                                      # ◄ đều bỏ qua được
         try:
             self.grab_release()                           # ◄ trả quyền thao tác lại cho cửa sổ chính
         except TclError:                                  # ◄ chưa kịp giữ quyền hoặc đã mất cửa sổ
             pass
-        self.destroy()                                    # ◄ hủy thật sự cửa sổ và mọi widget con
+        self.destroy()                                    # ◄ hủy thật sự cửa sổ và mọi widget con; lớp cha tự hủy lệnh hẹn còn chờ của nó
 ```
 
 Đóng hộp thoại lúc đang tạo KHÔNG hủy việc tạo tài khoản: câu lệnh SQL đã gửi vẫn chạy tới cùng, kết quả được báo bằng hộp thoại thông thường.
 
-### Dòng 417–456 — `HomePage.__init__`: trạng thái của trang và thứ tự dựng giao diện
+### Dòng 385–424 — `HomePage.__init__`: trạng thái của trang và thứ tự dựng giao diện
 
 ```python
 class HomePage(BasePage):                                 # ◄ trang chủ, là một khung nằm trong cửa sổ chính
@@ -657,7 +624,7 @@ class HomePage(BasePage):                                 # ◄ trang chủ, là
 
 Thứ tự dựng có ý nghĩa: hai lời gọi cuối dùng các nút và nhãn do `create_setting_account_login_frame()` tạo ra. Hàm khởi tạo không truy vấn CSDL, nên trang hiện lên ngay; việc nạp để cho `on_show()`.
 
-### Dòng 458–464 — `on_show()`: tự nạp ở lần mở đầu tiên
+### Dòng 426–432 — `on_show()`: tự nạp ở lần mở đầu tiên
 
 ```python
     # ◄ phần chú thích gốc phân nhóm các hàm trong lớp
@@ -670,7 +637,7 @@ Thứ tự dựng có ý nghĩa: hai lời gọi cuối dùng các nút và nhã
             self.get_info_all_user(silent=True)           # ◄ nạp lặng lẽ: lỗi chỉ ghi ở dòng trạng thái
 ```
 
-### Dòng 466–489 — `create_summary_tiles()`: hàng ô số liệu
+### Dòng 434–457 — `create_summary_tiles()`: hàng ô số liệu
 
 ```python
     # ------------------------------------------------------------------
@@ -701,7 +668,7 @@ Thứ tự dựng có ý nghĩa: hai lời gọi cuối dùng các nút và nhã
             self.tiles[key] = tile                        # ◄ `process_data_all_user()` tra theo mã này
 ```
 
-### Dòng 491–524 — `create_toolbar()`: ô tìm kiếm, hai ô lọc và ba nút
+### Dòng 459–492 — `create_toolbar()`: ô tìm kiếm, hai ô lọc và ba nút
 
 ```python
     def create_toolbar(self, row: int) -> None:
@@ -744,7 +711,7 @@ Thứ tự dựng có ý nghĩa: hai lời gọi cuối dùng các nút và nhã
 
 Lọc không truy vấn CSDL. Mọi tài khoản đã nằm trong `_all_accounts`, nên gõ phím chỉ tốn công lọc và vẽ lại bảng.
 
-### Dòng 526–557 — `create_treeview_account_login_frame()`: khung chứa tiêu đề, dòng trạng thái và bảng
+### Dòng 494–525 — `create_treeview_account_login_frame()`: khung chứa tiêu đề, dòng trạng thái và bảng
 
 ```python
     def create_treeview_account_login_frame(self, row, column, rowspan=1, columnspan=1,  # ◄ vị trí đặt khung do nơi gọi quyết định
@@ -784,7 +751,7 @@ Lọc không truy vấn CSDL. Mọi tài khoản đã nằm trong `_all_accounts
         return treeview                                   # ◄ `__init__` cất vào `self.treeview_account`
 ```
 
-### Dòng 559–582 — `create_treeview_table()`: tạo bảng, cột ẩn, sắp xếp, màu dòng
+### Dòng 527–550 — `create_treeview_table()`: tạo bảng, cột ẩn, sắp xếp, màu dòng
 
 ```python
     def create_treeview_table(self, parent, number_value):  # ◄ `parent` là khung ở hàm trên
@@ -816,7 +783,7 @@ Lọc không truy vấn CSDL. Mọi tài khoản đã nằm trong `_all_accounts
         return treeview                                   # ◄ trả bảng cho hàm gọi
 ```
 
-### Dòng 584–608 — `_fit_columns()`: chia bề ngang cho các cột
+### Dòng 552–576 — `_fit_columns()`: chia bề ngang cho các cột
 
 ```python
     def _fit_columns(self) -> None:                       # ◄ chạy qua `debounce` nên không dồn dập khi kéo cửa sổ
@@ -849,7 +816,7 @@ Lọc không truy vấn CSDL. Mọi tài khoản đã nằm trong `_all_accounts
 
 Ví dụ: bảng rộng 800, tổng khai báo 800 thì cột "Tài khoản" (195) được 195. Bảng rộng 1600 thì cột đó được 390.
 
-### Dòng 610–646 — `create_setting_account_login_frame()`: phần chi tiết và ba nút đầu
+### Dòng 578–614 — `create_setting_account_login_frame()`: phần chi tiết và ba nút đầu
 
 ```python
     def create_setting_account_login_frame(self, row, column, rowspan, title):  # ◄ dựng khung bên phải
@@ -896,7 +863,7 @@ Ví dụ: bảng rộng 800, tổng khai báo 800 thì cột "Tài khoản" (195
         self.change_role_account_button.grid(row=4, column=0, padx=(12, 4), pady=6, sticky="ew")  # ◄ hàng 4, nửa trái
 ```
 
-### Dòng 648–683 — `create_setting_account_login_frame()`: chọn quyền, phiên, Google, mật khẩu, xóa
+### Dòng 616–651 — `create_setting_account_login_frame()`: chọn quyền, phiên, Google, mật khẩu, xóa
 
 ```python
         # OptionMenu hiển thị danh sách quyền hạn người dùng
@@ -942,7 +909,7 @@ Ví dụ: bảng rộng 800, tổng khai báo 800 thì cột "Tài khoản" (195
 
 Ô chọn quyền không tự nhảy theo quyền hiện tại của tài khoản. Nó giữ lựa chọn trước đó, nên hộp xác nhận mới ghi rõ quyền sẽ đổi thành gì.
 
-### Dòng 685–709 — Bật/tắt nhóm nút thao tác
+### Dòng 653–677 — Bật/tắt nhóm nút thao tác
 
 ```python
     # ------------------------------------------------------------------
@@ -973,7 +940,7 @@ Ví dụ: bảng rộng 800, tổng khai báo 800 thì cột "Tài khoản" (195
             self.link_google_button.configure(state="disabled")  # ◄ không cho bắt đầu lần liên kết thứ hai
 ```
 
-### Dòng 711–745 — Theo dõi dòng đang chọn và nhận ra "chính mình"
+### Dòng 679–713 — Theo dõi dòng đang chọn và nhận ra "chính mình"
 
 ```python
     def on_treeview_select(self, _event=None):            # ◄ Tk gọi kèm sự kiện; `_apply_filters()` gọi không tham số
@@ -1017,7 +984,7 @@ Ví dụ: bảng rộng 800, tổng khai báo 800 thì cột "Tài khoản" (195
 
 `clear_selected_account()` hiện không được gọi ở đâu trong `src` và `tests`; việc bỏ chọn thường ngày đi qua `on_treeview_select()`.
 
-### Dòng 747–769 — `_show_account_details()`: điền khung chi tiết
+### Dòng 715–737 — `_show_account_details()`: điền khung chi tiết
 
 ```python
     def _show_account_details(self, account: Optional[SelectedAccount]) -> None:  # ◄ nhận `None` khi không chọn dòng nào
@@ -1045,7 +1012,7 @@ Ví dụ: bảng rộng 800, tổng khai báo 800 thì cột "Tài khoản" (195
         self.detail_info.configure(text="\n".join(lines))  # ◄ ghép các dòng thành một nhãn nhiều dòng
 ```
 
-### Dòng 771–803 — `get_info_all_user()`: nạp danh sách ở luồng nền
+### Dòng 739–771 — `get_info_all_user()`: nạp danh sách ở luồng nền
 
 ```python
     # ------------------------------------------------------------------
@@ -1086,7 +1053,7 @@ Ví dụ: bảng rộng 800, tổng khai báo 800 thì cột "Tài khoản" (195
 
 **Vì sao cần `_reload_pending`.** Giả sử trang đang tự nạp thì quản trị viên tạo xong một tài khoản. Lượt nạp có thể đã đọc CSDL trước khi tài khoản đó tồn tại. Nếu bỏ qua yêu cầu nạp lại, bảng sẽ thiếu dòng mới.
 
-### Dòng 805–832 — Xử lý lỗi nạp và kết quả nạp
+### Dòng 773–800 — Xử lý lỗi nạp và kết quả nạp
 
 ```python
     def _on_load_error(self, error: BaseException, silent: bool = False) -> None:  # ◄ lỗi ném ra từ luồng nền
@@ -1121,7 +1088,7 @@ Ví dụ: bảng rộng 800, tổng khai báo 800 thì cột "Tài khoản" (195
         self._apply_filters()                             # ◄ vẽ lại bảng theo bộ lọc đang đặt
 ```
 
-### Dòng 834–857 — `set_filters()`, `_clear_search()`, `_matches()`
+### Dòng 802–825 — `set_filters()`, `_clear_search()`, `_matches()`
 
 ```python
     # ------------------------------------------------------------------
@@ -1152,7 +1119,7 @@ Ví dụ: bảng rộng 800, tổng khai báo 800 thì cột "Tài khoản" (195
 
 Bấm ô số liệu không xóa từ khóa tìm kiếm. Nếu ô tìm kiếm còn chữ, bảng có thể hiện ít dòng hơn con số trên ô.
 
-### Dòng 859–884 — `_sort_value()` và `sort_by()`
+### Dòng 827–852 — `_sort_value()` và `sort_by()`
 
 ```python
     def _sort_value(self, account: SelectedAccount):      # ◄ làm `key` cho hàm sắp xếp
@@ -1184,7 +1151,7 @@ Bấm ô số liệu không xóa từ khóa tìm kiếm. Nếu ô tìm kiếm c�
         self._apply_filters()                             # ◄ vẽ lại bảng theo thứ tự mới
 ```
 
-### Dòng 886–896 — `visible_accounts()`: những dòng được phép hiển thị
+### Dòng 854–864 — `visible_accounts()`: những dòng được phép hiển thị
 
 ```python
     def visible_accounts(self) -> List[SelectedAccount]:  # ◄ dùng chung cho bảng và xuất CSV, nên hai nơi luôn khớp nhau
@@ -1201,7 +1168,7 @@ Bấm ô số liệu không xóa từ khóa tìm kiếm. Nếu ô tìm kiếm c�
         return accounts                                   # ◄ danh sách cuối cùng
 ```
 
-### Dòng 898–931 — `_apply_filters()`: vẽ lại bảng
+### Dòng 866–899 — `_apply_filters()`: vẽ lại bảng
 
 ```python
     def _apply_filters(self) -> None:                     # ◄ mọi thay đổi về lọc, sắp xếp, dữ liệu đều kết thúc ở đây
@@ -1244,7 +1211,7 @@ Bấm ô số liệu không xóa từ khóa tìm kiếm. Nếu ô tìm kiếm c�
 
 Sau khi nạp lại, `on_treeview_select()` gán `_selected` bằng bản ghi MỚI của cùng tài khoản. Nhờ đó khung chi tiết và `auth_version` luôn theo dữ liệu vừa nạp. Tài khoản đã xóa thì tự động bị bỏ chọn.
 
-### Dòng 933–946 — `_update_summary()`: dòng trạng thái phía trên bảng
+### Dòng 901–914 — `_update_summary()`: dòng trạng thái phía trên bảng
 
 ```python
     def _update_summary(self, shown: int) -> None:        # ◄ `shown` là số dòng sau khi lọc
@@ -1263,7 +1230,7 @@ Sau khi nạp lại, `on_treeview_select()` gán `_selected` bằng bản ghi M�
         self.summary_label.configure(text=text, text_color=SECONDARY_TEXT)  # ◄ trả lại màu xám, vì lần lỗi trước có thể đã đổi sang đỏ
 ```
 
-### Dòng 948–985 — `export_accounts()`: xuất CSV
+### Dòng 916–953 — `export_accounts()`: xuất CSV
 
 ```python
     # ------------------------------------------------------------------
@@ -1313,7 +1280,7 @@ Sau khi nạp lại, `on_treeview_select()` gán `_selected` bằng bản ghi M�
 
 Việc ghi tệp chạy ngay trên luồng giao diện. Vài nghìn dòng vẫn rất nhanh, nhưng lưu vào ổ mạng chậm thì cửa sổ có thể khựng trong lúc ghi.
 
-### Dòng 987–1001 — `open_create_account_dialog()`: mở hộp thoại, mỗi lúc một cái
+### Dòng 955–969 — `open_create_account_dialog()`: mở hộp thoại, mỗi lúc một cái
 
 ```python
     # ------------------------------------------------------------------
@@ -1333,7 +1300,7 @@ Việc ghi tệp chạy ngay trên luồng giao diện. Vài nghìn dòng vẫn 
         self._create_dialog = CreateAccountDialog(self, on_submit=self.create_account)  # ◄ khi gửi biểu mẫu, hộp thoại gọi `create_account()`
 ```
 
-### Dòng 1003–1022 — `_create_account_work()`: ba bước CSDL ở luồng nền
+### Dòng 971–990 — `_create_account_work()`: ba bước CSDL ở luồng nền
 
 ```python
     def _create_account_work(self, values: Dict[str, Any]) -> Tuple[bool, str]:  # ◄ không đụng widget nào trong hàm này
@@ -1361,7 +1328,7 @@ Việc ghi tệp chạy ngay trên luồng giao diện. Vài nghìn dòng vẫn 
 
 **Vì sao tách ba bước.** `create_new_user()` chỉ cho phép quyền User và ném `ValueError` với quyền khác. Ba bước là ba giao dịch riêng, không hoàn tác cùng nhau. Vì vậy trường hợp "tạo được nhưng chưa cấp quyền" phải được báo rõ.
 
-### Dòng 1024–1061 — `create_account()`: gửi việc và báo kết quả
+### Dòng 992–1029 — `create_account()`: gửi việc và báo kết quả
 
 ```python
     def create_account(self, values: Dict[str, Any]) -> None:  # ◄ hộp thoại gọi, trên luồng giao diện
@@ -1406,7 +1373,7 @@ Việc ghi tệp chạy ngay trên luồng giao diện. Vài nghìn dòng vẫn 
 
 `dialog` được giữ lại từ lúc gửi yêu cầu, nên `report_failure()` và `on_success()` luôn nói tới đúng hộp thoại đó, dù `self._create_dialog` đã trỏ sang hộp thoại khác.
 
-### Dòng 1062–1070 — `_close_create_dialog()`: đóng đúng hộp thoại
+### Dòng 1030–1038 — `_close_create_dialog()`: đóng đúng hộp thoại
 
 ```python
     # ◄ `create_account()` gọi kèm `dialog`; `cleanup()` gọi không đối số
@@ -1423,7 +1390,7 @@ Việc ghi tệp chạy ngay trên luồng giao diện. Vài nghìn dòng vẫn 
 
 Tình huống mà tham số `dialog` xử lý: người dùng bấm "Tạo", đóng hộp thoại trong lúc chờ rồi mở hộp thoại mới và gõ dở. Lần tạo cũ thành công thì chỉ hộp thoại cũ được đóng (gọi lại vẫn an toàn); hộp thoại mới và tham chiếu `self._create_dialog` của nó còn nguyên.
 
-### Dòng 1072–1100 — `_run_account_action()`: khuôn chung cho thao tác với tài khoản
+### Dòng 1040–1068 — `_run_account_action()`: khuôn chung cho thao tác với tài khoản
 
 ```python
     # ------------------------------------------------------------------
@@ -1460,7 +1427,7 @@ Tình huống mà tham số `dialog` xử lý: người dùng bấm "Tạo", đ�
 
 Ở nhánh thành công, các nút sáng lại khi lượt nạp danh sách kết thúc: nạp được thì `_apply_filters()` mở, nạp lỗi (ví dụ mất mạng ngay sau khi thao tác xong) thì `_show_load_failure()` mở.
 
-### Dòng 1102–1112 — `_block_self_action()`: chốt tự bảo vệ
+### Dòng 1070–1080 — `_block_self_action()`: chốt tự bảo vệ
 
 ```python
     def _block_self_action(self, account: SelectedAccount, action: str) -> bool:  # ◄ `action` là cụm động từ để ghép vào câu thông báo
@@ -1479,7 +1446,7 @@ Tình huống mà tham số `dialog` xử lý: người dùng bấm "Tạo", đ�
 
 Đây là chốt ở giao diện. Nó dựa vào email của phiên hiện tại; khi không có phiên (chạy thử riêng trang) thì không chặn gì.
 
-### Dòng 1114–1134 — `activate_account_user()`: kích hoạt hoặc khóa
+### Dòng 1082–1102 — `activate_account_user()`: kích hoạt hoặc khóa
 
 ```python
     def activate_account_user(self, activate=True):       # ◄ hai nút dùng chung hàm này
@@ -1509,7 +1476,7 @@ Tình huống mà tham số `dialog` xử lý: người dùng bấm "Tạo", đ�
 
 Procedure khóa đặt `IsActivate=0` và tăng `AuthVersion`, nên các phiên đang ghi nhớ của tài khoản đó cũng mất hiệu lực.
 
-### Dòng 1136–1155 — `delete_account_user()`: xóa tài khoản
+### Dòng 1104–1123 — `delete_account_user()`: xóa tài khoản
 
 ```python
     def delete_account_user(self):                        # ◄ lệnh của nút màu đỏ
@@ -1537,7 +1504,7 @@ Procedure khóa đặt `IsActivate=0` và tăng `AuthVersion`, nên các phiên 
 
 Procedure xóa vĩnh viễn. Hồ sơ và liên kết Google bị xóa theo nhờ khóa ngoại `ON DELETE CASCADE`; bảng khác có tham chiếu tới tài khoản thì có thể làm lệnh xóa bị từ chối.
 
-### Dòng 1157–1180 — `change_role_user()`: đổi quyền
+### Dòng 1125–1148 — `change_role_user()`: đổi quyền
 
 ```python
     def change_role_user(self):                           # ◄ lệnh của nút "Thay đổi quyền"
@@ -1571,7 +1538,7 @@ Procedure xóa vĩnh viễn. Hồ sơ và liên kết Google bị xóa theo nh�
 
 Mỗi lần đổi quyền, CSDL tăng `AuthVersion`. Phiên ghi nhớ cũ của tài khoản đó hết hiệu lực, kể cả khi quyền mới giống quyền cũ.
 
-### Dòng 1182–1206 — `revoke_sessions_user()`: đăng xuất mọi thiết bị
+### Dòng 1150–1174 — `revoke_sessions_user()`: đăng xuất mọi thiết bị
 
 ```python
     def revoke_sessions_user(self):                       # ◄ lệnh của nút "Đăng xuất mọi thiết bị"
@@ -1603,7 +1570,7 @@ Mỗi lần đổi quyền, CSDL tăng `AuthVersion`. Phiên ghi nhớ cũ của
         )
 ```
 
-### Dòng 1208–1237 — `change_password_user()`: hỏi lại và kiểm tra dữ liệu
+### Dòng 1176–1205 — `change_password_user()`: hỏi lại và kiểm tra dữ liệu
 
 ```python
     def change_password_user(self):                       # ◄ lệnh của nút "Đổi mật khẩu"
@@ -1641,7 +1608,7 @@ Mỗi lần đổi quyền, CSDL tăng `AuthVersion`. Phiên ghi nhớ cũ của
             return                                        # ◄ dừng
 ```
 
-### Dòng 1239–1251 — `change_password_user()`: gửi mật khẩu mới
+### Dòng 1207–1219 — `change_password_user()`: gửi mật khẩu mới
 
 ```python
         def clear_password_inputs():                      # ◄ chỉ chạy khi đổi thành công
@@ -1663,7 +1630,7 @@ Mỗi lần đổi quyền, CSDL tăng `AuthVersion`. Phiên ghi nhớ cũ của
 
 Đổi mật khẩu thành công cũng tăng `AuthVersion`, nên các phiên ghi nhớ cũ của tài khoản đó hết hiệu lực. Nút này không chặn đổi mật khẩu của chính mình.
 
-### Dòng 1253–1277 — Liên kết Google: tạo dịch vụ và bắt đầu thao tác
+### Dòng 1221–1245 — Liên kết Google: tạo dịch vụ và bắt đầu thao tác
 
 ```python
     # ------------------------------------------------------------------
@@ -1693,7 +1660,7 @@ Mỗi lần đổi quyền, CSDL tăng `AuthVersion`. Phiên ghi nhớ cũ của
         self.link_google_button.configure(state="disabled")  # ◄ khóa nút; các nút khác vẫn dùng được
 ```
 
-### Dòng 1279–1299 — Liên kết Google: hai callback và khởi chạy OAuth
+### Dòng 1247–1267 — Liên kết Google: hai callback và khởi chạy OAuth
 
 ```python
         # Hai callback dưới chạy trong luồng OAuth -> chỉ chuyển kết quả về luồng giao diện.
@@ -1720,7 +1687,7 @@ Mỗi lần đổi quyền, CSDL tăng `AuthVersion`. Phiên ghi nhớ cũ của
                               "Lần xác thực Google trước chưa kết thúc. Vui lòng thử lại sau ít phút.")
 ```
 
-### Dòng 1301–1311 — `_finish_link()` và `_on_google_error()`
+### Dòng 1269–1279 — `_finish_link()` và `_on_google_error()`
 
 ```python
     def _finish_link(self, operation: str) -> None:       # ◄ mọi kết cục của thao tác đều qua đây
@@ -1736,7 +1703,7 @@ Mỗi lần đổi quyền, CSDL tăng `AuthVersion`. Phiên ghi nhớ cũ của
         self.show_error("Liên kết Google", f"Xảy ra lỗi trong lúc liên kết Google: {message}")  # ◄ `message` đã được dịch vụ Google lọc bớt chi tiết nhạy cảm
 ```
 
-### Dòng 1313–1351 — `_on_google_identity()`: xác nhận rồi lưu liên kết
+### Dòng 1281–1319 — `_on_google_identity()`: xác nhận rồi lưu liên kết
 
 ```python
     def _on_google_identity(self, operation: str, account: SelectedAccount, info) -> None:  # ◄ chạy trên luồng giao diện sau khi Google xác thực xong
@@ -1780,9 +1747,9 @@ Mỗi lần đổi quyền, CSDL tăng `AuthVersion`. Phiên ghi nhớ cũ của
         )
 ```
 
-Hộp thoại của Tk dừng hàm này lại nhưng vẫn xử lý sự kiện khác. Vì vậy điều kiện ở dòng 1317 phải được kiểm tra lại ở dòng 1337.
+Hộp thoại của Tk dừng hàm này lại nhưng vẫn xử lý sự kiện khác. Vì vậy điều kiện ở dòng 1285 phải được kiểm tra lại ở dòng 1305.
 
-### Dòng 1353–1384 — `_show_database_result()`: đọc mã kết quả của procedure
+### Dòng 1321–1352 — `_show_database_result()`: đọc mã kết quả của procedure
 
 ```python
     def _show_database_result(self, result, account: Optional[SelectedAccount] = None):  # ◄ chạy trên luồng giao diện; `account` là `None` khi lời gọi CSDL ném lỗi
@@ -1825,7 +1792,7 @@ Hộp thoại của Tk dừng hàm này lại nhưng vẫn xử lý sự kiện 
 
 **Giới hạn còn lại.** Phần mềm chưa tự cấp phiên mới sau khi liên kết. Người đang đăng nhập phải tự đăng xuất rồi đăng nhập lại.
 
-### Dòng 1386–1393 — `cleanup()`: dọn dẹp khi đăng xuất hoặc thoát
+### Dòng 1354–1361 — `cleanup()`: dọn dẹp khi đăng xuất hoặc thoát
 
 ```python
     # ------------------------------------------------------------------
@@ -1838,7 +1805,7 @@ Hộp thoại của Tk dừng hàm này lại nhưng vẫn xử lý sự kiện 
         super().cleanup()                                 # ◄ BẮT BUỘC gọi: lớp cha hủy hẹn giờ và tác vụ nền
 ```
 
-### Dòng 1396–1407 — Chạy thử riêng trang chủ
+### Dòng 1364–1375 — Chạy thử riêng trang chủ
 
 ```python
 if __name__ == "__main__":                                # ◄ chỉ đúng khi chạy thẳng tệp này, không đúng khi được import

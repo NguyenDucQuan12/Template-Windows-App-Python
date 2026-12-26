@@ -4,7 +4,7 @@ Nhóm này gồm ba tệp giao diện: hộp thoại nhập thông số kết n�
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/gui/db_setup_dialog.py`](../../src/gui/db_setup_dialog.py) | 383 | Hộp thoại nhập, thử và lưu thông số kết nối CSDL của máy |
+| [`src/gui/db_setup_dialog.py`](../../src/gui/db_setup_dialog.py) | 351 | Hộp thoại nhập, thử và lưu thông số kết nối CSDL của máy |
 | [`src/gui/database_window.py`](../../src/gui/database_window.py) | 295 | Trang "Cơ sở dữ liệu" (MSSQL Backup): thanh bên trái + các trang con tạo theo nhu cầu |
 | [`src/gui/schedule_window.py`](../../src/gui/schedule_window.py) | 494 | Trang "Lập lịch": Admin bật/tắt, đặt giờ, chạy thử các tác vụ tự động |
 
@@ -15,20 +15,19 @@ Nhóm này gồm ba tệp giao diện: hộp thoại nhập thông số kết n�
 
 ## `src/gui/db_setup_dialog.py`
 
-**Vai trò.** Hộp thoại `DatabaseSetupDialog` cho người dùng nhập máy chủ SQL Server, tên cơ sở dữ liệu, kiểu đăng nhập và mật khẩu, thử kết nối rồi lưu lại. `src/main.py` (hàm `open_database_setup`, dòng 644) tạo hộp thoại này khi máy chưa có cấu hình hoặc cấu hình hỏng, và khi người dùng bấm nút cấu hình ở màn hình đăng nhập. Việc lưu thật sự do `DatabaseSettings.save()` trong `src/services/db_config.py` làm (mật khẩu mã hóa DPAPI); việc thử kết nối đi qua `MyDatabase.from_settings(...).test_connection()` trong `src/services/database_service.py`.
+**Vai trò.** Hộp thoại `DatabaseSetupDialog` cho người dùng nhập máy chủ SQL Server, tên cơ sở dữ liệu, kiểu đăng nhập và mật khẩu, thử kết nối rồi lưu lại. `src/main.py` (hàm `open_database_setup`, dòng 757) tạo hộp thoại này khi máy chưa có cấu hình hoặc cấu hình hỏng, và khi người dùng bấm nút cấu hình ở màn hình đăng nhập. Việc lưu thật sự do `DatabaseSettings.save()` trong `src/services/db_config.py` làm (mật khẩu mã hóa DPAPI); việc thử kết nối đi qua `MyDatabase.from_settings(...).test_connection()` trong `src/services/database_service.py`.
 
 **Bản đồ tệp**
 
 | Thành phần | Dòng | Nhiệm vụ |
 |---|---|---|
-| `test_database_settings()` | 45–47 | Hàm thử kết nối mặc định (chạy trong luồng nền) |
-| `DatabaseSetupDialog.__init__` | 53–88 | Nhận tham số, tạo trạng thái, gắn phím tắt và hẹn giờ |
-| `_build()` | 91–202 | Dựng toàn bộ biểu mẫu bằng lưới (grid) |
-| `_set_icon()`, `_bring_to_front()` | 204–228 | Đặt biểu tượng, đưa hộp thoại ra giữa và lên trên cùng |
-| `_toggle_auth()`, `_toggle_show()`, `_set_status()`, `_set_busy()` | 231–250 | Các thao tác nhỏ trên giao diện |
-| `collect()`, `_read_form()` | 252–295 | Đọc biểu mẫu thành `DatabaseSettings` đã kiểm tra |
-| `_run_test()`, `_test()`, `_save()` | 297–348 | Thử kết nối nền, bấm Kiểm tra / Lưu |
-| `_commit()`, `_cancel()`, `_finish()`, `destroy()` | 350–383 | Ghi tệp, đóng hộp thoại, dọn hẹn giờ |
+| `test_database_settings()` | 44–46 | Hàm thử kết nối mặc định (chạy trong luồng nền) |
+| `DatabaseSetupDialog.__init__` | 52–87 | Nhận tham số, tạo trạng thái, gắn phím tắt, dựng biểu mẫu rồi cho hộp thoại hiện |
+| `_build()` | 90–201 | Dựng toàn bộ biểu mẫu bằng lưới (grid) |
+| `_toggle_auth()`, `_toggle_show()`, `_set_status()`, `_set_busy()` | 204–223 | Các thao tác nhỏ trên giao diện |
+| `collect()`, `_read_form()` | 225–268 | Đọc biểu mẫu thành `DatabaseSettings` đã kiểm tra |
+| `_run_test()`, `_test()`, `_save()` | 270–321 | Thử kết nối nền, bấm Kiểm tra / Lưu |
+| `_commit()`, `_cancel()`, `_finish()`, `destroy()` | 323–351 | Ghi tệp, đóng hộp thoại, đánh dấu đã đóng |
 
 ### Dòng 1–17 — Docstring đầu tệp: mục đích và nguyên tắc an toàn
 
@@ -54,7 +53,7 @@ An toàn:
 
 Docstring nói rõ ba cam kết thiết kế: (1) mật khẩu không nằm trong mã hay exe, mỗi máy tự nhập một lần; (2) mật khẩu đã lưu không bao giờ được điền lại vào ô nhập; (3) thử kết nối chạy luồng nền để cửa sổ không đơ. Khi sửa tệp, đừng phá các cam kết này.
 
-### Dòng 18–36 — Import và logger
+### Dòng 18–35 — Import và logger
 
 ```python
 # ◄ cho phép viết kiểu dữ liệu (Optional, Callable...) như chuỗi, không bị đánh giá ngay lúc nạp tệp
@@ -72,21 +71,20 @@ import customtkinter as ctk    # ◄ CustomTkinter: bộ widget hiện đại d�
 
 # ◄ bộ điều phối luồng giao diện của cửa sổ (có `tasks` để chạy việc nền)
 from core.ui_dispatcher import get_dispatcher
+# ◄ lớp cha của hộp thoại: cửa sổ phụ của ứng dụng, ẩn lúc dựng, hiện một lần, mang sẵn icon của ứng dụng
+from gui.app_toplevel import AppToplevel
 from services.database_service import MyDatabase    # ◄ lớp truy cập CSDL của ứng dụng
 # ◄ `DatabaseSettings` là dữ liệu cấu hình; `environment_overrides()` liệt kê biến môi trường đang ghi đè
 from services.db_config import DatabaseConfigError, DatabaseSettings, environment_overrides
 # ◄ đổi lỗi ODBC khó đọc thành câu tiếng Việt kèm gợi ý
 from services.sql_server_session import describe_sql_error
-from utils.constants import IMAGE    # ◄ `IMAGE` là từ điển tên ảnh/biểu tượng của ứng dụng
-# ◄ tìm tệp tài nguyên đúng cả khi chạy từ mã nguồn lẫn từ exe đóng gói
-from utils.resource import resource_path
 # ◄ liệt kê các ODBC Driver dành cho SQL Server đang cài trên máy
 from utils.utils import get_odbc_drivers_for_sql_server
 
 logger = logging.getLogger(__name__)    # ◄ logger riêng của tệp này, tên lấy từ tên module
 ```
 
-### Dòng 38–47 — Hằng số màu/nhãn và hàm thử kết nối mặc định
+### Dòng 37–46 — Hằng số màu/nhãn và hàm thử kết nối mặc định
 
 ```python
 # ◄ nhãn đại diện cho lựa chọn "không chỉ định driver" (để chương trình tự chọn bản mới nhất)
@@ -106,10 +104,10 @@ def test_database_settings(settings: DatabaseSettings) -> Dict[str, Any]:
 
 `test_database_settings` là giá trị mặc định của tham số `tester`. Tách thành tham số để bài kiểm thử truyền hàm giả mà không cần máy chủ thật. Hàm này CHẶN (chờ mạng), vì vậy chỉ được gọi qua `self.ui.tasks.submit` trong `_run_test()`.
 
-### Dòng 50–65 — Lớp `DatabaseSetupDialog` và chữ ký `__init__`
+### Dòng 49–64 — Lớp `DatabaseSetupDialog` và chữ ký `__init__`
 
 ```python
-class DatabaseSetupDialog(ctk.CTkToplevel):    # ◄ kế thừa `CTkToplevel`: cửa sổ con nằm trên cửa sổ chủ
+class DatabaseSetupDialog(AppToplevel):    # ◄ kế thừa `AppToplevel`: cửa sổ phụ của ứng dụng, ẩn cho tới khi gọi `present()`
     """Nhập, kiểm tra và lưu thông số kết nối CSDL của ứng dụng trên máy này."""
 
     # ◄ dấu `*` buộc mọi tham số phía sau phải truyền theo tên, tránh nhầm thứ tự
@@ -130,10 +128,10 @@ class DatabaseSetupDialog(ctk.CTkToplevel):    # ◄ kế thừa `CTkToplevel`: 
         """
 ```
 
-### Dòng 66–88 — `__init__`: trạng thái, phím tắt, hẹn giờ
+### Dòng 65–87 — `__init__`: trạng thái, phím tắt, dựng biểu mẫu và cho hộp thoại hiện
 
 ```python
-        super().__init__(master)    # ◄ khởi tạo cửa sổ con của Tk
+        super().__init__(master)    # ◄ khởi tạo cửa sổ con của Tk; từ đây tới lệnh `present()` cửa sổ vẫn ẩn
         self._base = settings    # ◄ cấu hình đang có, làm gốc để điền sẵn biểu mẫu và để so sánh khi đọc lại
         self._on_saved = on_saved
         self._on_cancel = on_cancel
@@ -157,16 +155,17 @@ class DatabaseSetupDialog(ctk.CTkToplevel):    # ◄ kế thừa `CTkToplevel`: 
 
         self._build(message)    # ◄ dựng biểu mẫu
         self._toggle_auth()    # ◄ đặt trạng thái ô tên/mật khẩu đúng theo kiểu đăng nhập ban đầu
-        # Các hẹn giờ được ghi lại để hủy khi hộp thoại đóng sớm (nếu không, Tk báo "invalid command
-        # name" khi tới giờ gọi hàm của một cửa sổ đã bị hủy).
-        # CTkToplevel tự đặt icon mặc định sau 200 ms -> đặt icon của ứng dụng sau thời điểm đó.
-        # ◄ `after(ms, hàm)` là hẹn giờ của Tk (chạy hàm trên luồng giao diện sau ms mili giây); lưu mã hẹn giờ để hủy ở `destroy()`
-        self._timers = [self.after(300, self._set_icon), self.after(80, self._bring_to_front)]
+        # Nội dung đã dựng xong: hiện hộp thoại và giữ quyền nhập liệu (xem AppToplevel). Lúc này cửa sổ chính
+        # thường đang ẩn (chưa đăng nhập) nên hộp thoại nằm giữa màn hình.
+        # ◄ `modal=True`: cửa sổ khác của ứng dụng không nhận chuột/phím cho tới khi hộp thoại đóng
+        self.present(center_on=master, modal=True,
+                     # ◄ con trỏ vào ô máy chủ nếu còn trống, ngược lại vào ô mật khẩu
+                     focus=self.ent_server if not self.ent_server.get() else self.ent_password)
 ```
 
-Hai hẹn giờ có lý do cụ thể: `CTkToplevel` tự đặt biểu tượng mặc định sau 200 ms nên biểu tượng của ứng dụng phải đặt sau (300 ms); còn 80 ms là để cửa sổ dựng xong kích thước thật rồi mới căn giữa. Mã hẹn giờ được giữ trong `self._timers` để `destroy()` hủy, nếu không Tk báo lỗi `invalid command name` khi hộp thoại đóng sớm.
+`present()` là hàm của lớp cha `AppToplevel` (giải thích ở mục `src/gui/app_toplevel.py` của [04_gui_ha_tang.md](04_gui_ha_tang.md)): nó đặt vị trí, đặt màu thanh tiêu đề theo giao diện sáng/tối rồi cho hộp thoại hiện đúng một lần, khi biểu mẫu đã dựng xong. Vì vậy lệnh này phải đứng cuối `__init__`. `center_on=master` nghĩa là "đặt phía trên cửa sổ chủ nếu nó đang hiện"; ở bước cấu hình CSDL cửa sổ chính còn ẩn, nên hộp thoại là một cửa sổ độc lập nằm giữa màn hình. Biểu tượng của ứng dụng do lớp cha đặt ngay lúc tạo cửa sổ.
 
-### Dòng 90–112 — `_build()`: tiêu đề, lời dẫn và ô chọn ODBC Driver
+### Dòng 89–111 — `_build()`: tiêu đề, lời dẫn và ô chọn ODBC Driver
 
 ```python
     # ------------------------------------------------------------------ dựng giao diện
@@ -203,7 +202,7 @@ Hai hẹn giờ có lý do cụ thể: `CTkToplevel` tự đặt biểu tượng
 
 `self.cbo_driver.get()` sau này trả về nhãn `LATEST_DRIVER_LABEL` thì `collect()` đổi thành `None`, nghĩa là cấu hình không ghim driver nào và lớp CSDL tự chọn bản mới nhất lúc kết nối. Làm vậy để cấu hình vẫn dùng được khi máy được nâng cấp driver.
 
-### Dòng 114–139 — Ô máy chủ, cơ sở dữ liệu và kiểu đăng nhập
+### Dòng 113–138 — Ô máy chủ, cơ sở dữ liệu và kiểu đăng nhập
 
 ```python
         # Máy chủ
@@ -240,7 +239,7 @@ Hai hẹn giờ có lý do cụ thể: `CTkToplevel` tự đặt biểu tượng
                            value="windows", command=self._toggle_auth).pack(side="left")
 ```
 
-### Dòng 141–177 — Tên đăng nhập, mật khẩu, tin cậy chứng chỉ, cảnh báo biến môi trường
+### Dòng 140–176 — Tên đăng nhập, mật khẩu, tin cậy chứng chỉ, cảnh báo biến môi trường
 
 ```python
         # Tên đăng nhập / mật khẩu
@@ -288,9 +287,9 @@ Hai hẹn giờ có lý do cụ thể: `CTkToplevel` tự đặt biểu tượng
                 .grid(row=9, column=0, columnspan=2, padx=20, pady=(4, 0), sticky="w")
 ```
 
-Cảnh báo ở dòng 170–177 tránh một tình huống khó hiểu: người dùng lưu thông số mới nhưng lần mở sau chương trình vẫn dùng giá trị trong `.env`/biến môi trường vì chúng được ưu tiên cao hơn tệp lưu (xem `src/services/db_config.py`).
+Cảnh báo ở dòng 169–176 tránh một tình huống khó hiểu: người dùng lưu thông số mới nhưng lần mở sau chương trình vẫn dùng giá trị trong `.env`/biến môi trường vì chúng được ưu tiên cao hơn tệp lưu (xem `src/services/db_config.py`).
 
-### Dòng 179–202 — Dòng trạng thái, các nút và ghi chú nơi lưu
+### Dòng 178–201 — Dòng trạng thái, các nút và ghi chú nơi lưu
 
 ```python
         # Trạng thái
@@ -323,49 +322,7 @@ Cảnh báo ở dòng 170–177 tránh một tình huống khó hiểu: người
             .grid(row=12, column=0, columnspan=2, padx=20, pady=(0, 16), sticky="w")
 ```
 
-### Dòng 204–210 — `_set_icon()`: đặt biểu tượng cửa sổ
-
-```python
-    def _set_icon(self) -> None:
-        if self._closed:    # ◄ hộp thoại đã đóng thì không làm gì
-            return
-        try:
-            # ◄ `iconbitmap` đặt biểu tượng .ico của cửa sổ
-            self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))
-        # ◄ thiếu tệp biểu tượng hay widget đã hủy chỉ làm mất biểu tượng, không đáng làm hỏng hộp thoại
-        except (TclError, OSError, TypeError):
-            pass
-```
-
-### Dòng 212–228 — `_bring_to_front()`: căn giữa, đưa lên trên, lấy quyền nhập liệu
-
-```python
-    def _bring_to_front(self) -> None:
-        """Đưa hộp thoại ra giữa màn hình, lên trên cùng và giữ quyền nhập liệu."""
-        if self._closed:
-            return
-        try:
-            self.update_idletasks()    # ◄ ép Tk tính xong kích thước thật trước khi đo
-            width, height = self.winfo_width(), self.winfo_height()    # ◄ đọc kích thước hiện tại của cửa sổ
-            # ◄ toạ độ x để căn giữa ngang; `max(0, ...)` không cho âm
-            x = max(0, (self.winfo_screenwidth() - width) // 2)
-            # ◄ toạ độ y đặt ở 1/3 chiều cao màn hình cho dễ nhìn
-            y = max(0, (self.winfo_screenheight() - height) // 3)
-            self.geometry(f"+{x}+{y}")    # ◄ đặt vị trí cửa sổ
-            self.deiconify()    # ◄ bỏ trạng thái thu nhỏ/ẩn nếu có
-            self.lift()    # ◄ đưa lên trên các cửa sổ khác
-            self.focus_force()    # ◄ giành tiêu điểm bàn phím
-            # ◄ `grab_set` biến hộp thoại thành "modal": cửa sổ chính không nhận chuột/phím cho tới khi đóng
-            self.grab_set()
-            # ◄ đặt con trỏ vào ô máy chủ nếu còn trống, ngược lại vào ô mật khẩu
-            (self.ent_server if not self.ent_server.get() else self.ent_password).focus_set()
-        except TclError:    # ◄ widget có thể đã bị hủy giữa chừng; bỏ qua
-            pass
-```
-
-Luồng gọi: hẹn giờ 80 ms ở `__init__` -> hàm này. `grab_set()` thất bại nếu cửa sổ chưa hiển thị nên việc gọi sau `deiconify()`/`lift()` là có chủ ý.
-
-### Dòng 230–250 — Các thao tác nhỏ: bật/tắt ô, hiện mật khẩu, trạng thái, bận
+### Dòng 203–223 — Các thao tác nhỏ: bật/tắt ô, hiện mật khẩu, trạng thái, bận
 
 ```python
     # ------------------------------------------------------------------ xử lý sự kiện
@@ -393,7 +350,7 @@ Luồng gọi: hẹn giờ 80 ms ở `__init__` -> hàm này. `grab_set()` thấ
             button.configure(state=state)
 ```
 
-### Dòng 252–288 — `collect()`: đọc và kiểm tra biểu mẫu
+### Dòng 225–261 — `collect()`: đọc và kiểm tra biểu mẫu
 
 ```python
     def collect(self) -> DatabaseSettings:
@@ -444,7 +401,7 @@ Luồng gọi: hẹn giờ 80 ms ở `__init__` -> hàm này. `grab_set()` thấ
 
 Đây là chỗ giữ cam kết an toàn thứ hai của docstring: mật khẩu cũ chỉ được dùng lại khi `server` (không phân biệt hoa/thường) và `username` đều không đổi. Ví dụ: đã lưu `MAY1\SQLEXPRESS` + `app_user`; đổi sang `MAY2` mà để trống mật khẩu sẽ bị từ chối với thông báo "Bạn đã đổi máy chủ...".
 
-### Dòng 290–324 — `_read_form()` và `_run_test()`: thử kết nối trong luồng nền
+### Dòng 263–297 — `_read_form()` và `_run_test()`: thử kết nối trong luồng nền
 
 ```python
     def _read_form(self) -> Optional[DatabaseSettings]:
@@ -491,7 +448,7 @@ Luồng gọi: hẹn giờ 80 ms ở `__init__` -> hàm này. `grab_set()` thấ
 
 `_tester` có thể chạy tới hết thời gian chờ đăng nhập của ODBC (vài giây đến hàng chục giây) nên bắt buộc ở luồng nền; nếu chạy thẳng trên luồng Tk thì cửa sổ "Not responding". `on_success`/`on_error` chỉ chạy một trong hai, `on_done` chạy sau cùng.
 
-### Dòng 326–348 — `_test()` và `_save()`
+### Dòng 299–321 — `_test()` và `_save()`
 
 ```python
     def _test(self) -> None:
@@ -521,9 +478,9 @@ Luồng gọi: hẹn giờ 80 ms ở `__init__` -> hàm này. `grab_set()` thấ
         self._run_test(settings, on_ok=lambda: self._commit(settings), on_failed=ask_save_anyway)
 ```
 
-Thiết kế "hỏi lại" cho phép cài máy khi máy chủ SQL tạm thời chưa bật: Admin vẫn lưu được thông số, chỉ là đăng nhập sẽ chưa được. Lưu ý lambda ở dòng 348 và hàm lồng ở 341 bắt biến `settings` của lần bấm đó, không bị đổi nếu người dùng sửa biểu mẫu trong lúc đang thử (nút đã bị khóa nên gần như không xảy ra).
+Thiết kế "hỏi lại" cho phép cài máy khi máy chủ SQL tạm thời chưa bật: Admin vẫn lưu được thông số, chỉ là đăng nhập sẽ chưa được. Lưu ý lambda ở dòng 321 và hàm lồng ở 314 bắt biến `settings` của lần bấm đó, không bị đổi nếu người dùng sửa biểu mẫu trong lúc đang thử (nút đã bị khóa nên gần như không xảy ra).
 
-### Dòng 350–383 — `_commit()`, `_cancel()`, `_finish()`, `destroy()`
+### Dòng 323–351 — `_commit()`, `_cancel()`, `_finish()`, `destroy()`
 
 ```python
     def _commit(self, settings: DatabaseSettings) -> None:
@@ -554,23 +511,17 @@ Thiết kế "hỏi lại" cho phép cài máy khi máy chủ SQL tạm thời c
         self.destroy()    # ◄ hủy cửa sổ Tk
         callback()    # ◄ gọi callback cuối cùng (có thể mở màn hình đăng nhập)
 
-    def destroy(self):    # ◄ ghi đè `destroy` của Tk để dọn hẹn giờ trước
+    def destroy(self):    # ◄ ghi đè `destroy` để đặt cờ đóng trước khi cửa sổ bị hủy
         """Đánh dấu đã đóng để kết quả thử kết nối còn đang chạy không chạm vào widget đã hủy."""
         # ◄ đặt cờ đóng cả khi `destroy()` được gọi từ nơi khác (ví dụ cửa sổ chủ đóng)
         self._closed = True
-        # ◄ `getattr(..., ())`: phòng khi `destroy` chạy trước khi `_timers` được tạo (lỗi trong `__init__`)
-        for timer in getattr(self, "_timers", ()):
-            try:
-                self.after_cancel(timer)    # ◄ hủy từng hẹn giờ chưa tới
-            except (TclError, ValueError):
-                pass
-        super().destroy()    # ◄ gọi `destroy` gốc của Tk
+        super().destroy()    # ◄ `destroy` của `AppToplevel`: hủy lệnh hẹn còn chờ của nó rồi hủy cửa sổ Tk
 ```
 
 `_finish` đặt `_closed = True` TRƯỚC khi hủy cửa sổ và gọi callback SAU khi hủy: nhờ vậy `on_saved` của `main.py` có thể mở ngay cửa sổ khác mà không còn hộp thoại modal cũ. `_set_busy()` được `on_done` gọi muộn hơn cả `destroy`, nhưng đã có cờ `_closed` chặn nên không ném lỗi.
 
 **Tóm tắt luồng chạy**
-- `main.py` tạo `DatabaseSetupDialog(...)`; `__init__` dựng biểu mẫu, gắn Esc/Enter và hẹn hai việc (căn giữa 80 ms, đặt biểu tượng 300 ms).
+- `main.py` tạo `DatabaseSetupDialog(...)`; `__init__` gắn Esc/Enter, dựng biểu mẫu rồi gọi `present()` để hộp thoại hiện giữa màn hình và giữ quyền nhập liệu.
 - Người dùng nhập, bấm "Kiểm tra kết nối" -> `_test()` -> `_read_form()` -> `collect()` -> `_run_test()` đẩy `MyDatabase.from_settings(...).test_connection()` sang luồng nền.
 - Kết quả quay lại luồng giao diện qua `succeeded`/`failed`, hiện trên `lbl_status`, rồi `on_done` mở lại nút.
 - Bấm "Lưu và tiếp tục" -> `_save()` thử kết nối; thành công thì `_commit()`, thất bại thì hỏi "vẫn lưu?".
@@ -578,7 +529,8 @@ Thiết kế "hỏi lại" cho phép cài máy khi máy chủ SQL tạm thời c
 - Hủy/Esc/nút X -> `_cancel()` -> `_finish(on_cancel)`.
 
 **Lưu ý khi sửa tệp này**
-- Mọi callback chạm widget phải kiểm tra `self._closed` (như `_set_busy`, `_set_icon`) vì kết quả nền có thể về sau khi hộp thoại đã đóng.
+- Mọi callback chạm widget phải kiểm tra `self._closed` (như `_set_busy`) vì kết quả nền có thể về sau khi hộp thoại đã đóng.
+- Thêm ô nhập hay nút mới thì đặt TRƯỚC lệnh `self.present(...)` ở cuối `__init__`: sau lệnh đó hộp thoại đã hiện, thêm widget sẽ làm nó đổi kích thước trước mắt người dùng.
 - Thêm trường cấu hình mới: sửa `DatabaseSettings` trong `src/services/db_config.py`, thêm ô ở `_build()` và đưa vào `replace(...)` ở `collect()`.
 - Không điền mật khẩu đã lưu vào ô nhập (cam kết an toàn ở docstring).
 
