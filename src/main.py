@@ -19,6 +19,7 @@ import multiprocessing
 import random
 import sys
 import threading
+import time
 import tkinter
 from tkinter import TclError
 from tkinter import messagebox
@@ -48,12 +49,14 @@ from services.auth_adapter import DatabaseAuthAdapter, AuthSession
 from services.database_service import MyDatabase
 from services.db_config import (DatabaseConfigError, DatabaseNotConfiguredError, DatabaseSettings,
                                 configuration_locked)
-from services import db_machine_config, secret_cli
+from services import app_notices, db_machine_config, secret_cli
 from services.notification_service import (Notification, NotificationCenter, NotificationServerSettings,
                                            NotificationServerSource)
+from services.notification_store import NotificationStore
 from services.session_watcher import SessionWatcher, session_end_message
 from services.update_service import (SELF_TEST_FLAG, UpdateService, apply_on_startup,
                                      load_update_config, pop_skip_update_flag, run_self_test)
+from utils.device_info import machine_name
 from utils.secure_session_store import SessionStore, StoreError
 from utils.constants import (
     ALLOW_DATABASE_SETUP_FROM_LOGIN,
@@ -73,6 +76,7 @@ from utils.constants import (
     UPDATE_CHECK_JITTER_MS,
     UPDATE_FIRST_CHECK_MS,
     UPDATE_FORCE_RESTART_DELAY_MS,
+    UPDATE_PENDING_NOTICE_HOURS,
 )
 from utils.check_running import ActivationSignal, single_instance, AlreadyRunningError
 from utils.resource import resource_path
@@ -182,6 +186,11 @@ class App(ctk.CTk):
         except StoreError:
             self.session_store = None
         self.update_service = _load_update_service()
+        # Nhật ký phiên bản: so bản đang chạy với lần mở trước, để sau khi đăng nhập báo "đã cập nhật lên
+        # phiên bản mới" (services/app_notices.py)
+        self._update_journal = app_notices.UpdateJournal(
+            data_path(FILE_PATH["UPDATE_JOURNAL"], for_write=True), self.update_service.current_version)
+        self._staged_seen: Dict[str, float] = {}    # phiên bản đã tải -> lúc thấy lần đầu (time.monotonic)
         # Tải ngầm bản mới: lần đầu sau khi mở một lúc, sau đó định kỳ (không cần đăng nhập).
         # Cộng thêm một khoảng ngẫu nhiên để các máy mở cùng giờ không cùng tải một lúc.
         self._force_restart_pending = False
@@ -204,6 +213,9 @@ class App(ctk.CTk):
         # (xem _start_notifications); chưa cấu hình máy chủ thì chuông vẫn dùng được cho thông báo nội bộ.
         self.notifications = NotificationCenter()
         self._notification_source: Optional[NotificationServerSource] = None
+        # Lưu thông báo của tài khoản đang đăng nhập vào bảng dbo.UserNotifications và nạp lại ở lần đăng nhập
+        # sau; cũng chỉ chạy trong lúc có người đăng nhập (xem _start_notifications)
+        self._notification_store: Optional[NotificationStore] = None
         # Bộ theo dõi phiên đăng nhập của chính phần mềm này: chỉ chạy trong lúc có người đăng nhập
         # (xem _start_session_watch). Phiên bị thu hồi từ máy khác -> tự về màn hình đăng nhập.
         self._session_watcher: Optional[SessionWatcher] = None
@@ -325,11 +337,22 @@ class App(ctk.CTk):
     # ------------------------------------------------------------------
     def _start_notifications(self):
         """
-        Sau khi đăng nhập: bắt đầu lấy thông báo từ máy chủ Notification Server ở luồng nền.
-        Chưa khai báo NOTIFICATION_API_URL / tài khoản thì bỏ qua - chuông vẫn nhận thông báo nội bộ.
+        Sau khi đăng nhập:
+        1. Nạp thông báo đã lưu của tài khoản từ CSDL và bắt đầu lưu thông báo mới (NotificationStore).
+           CSDL chưa có bảng dbo.UserNotifications thì chuông vẫn chạy, thông báo chỉ nằm trong bộ nhớ.
+        2. Bắt đầu lấy thông báo từ máy chủ Notification Server ở luồng nền. Chưa khai báo
+           NOTIFICATION_API_URL / tài khoản thì bỏ qua - chuông vẫn nhận thông báo nội bộ.
         Thông số đọc qua services.secret_store nên người dùng cuối không cần biết (xem docs/HUONG_DAN_THONG_BAO.md).
         """
         self._stop_notifications()
+        auth = self.current_auth
+        try:
+            if auth is not None and NotificationStore.supported(self.database_service):
+                store = NotificationStore(self.notifications, self.database_service, auth.email)
+                if store.start():
+                    self._notification_store = store
+        except Exception: # pylint: disable=broad-except
+            logger.exception("Không khởi động được việc lưu thông báo vào CSDL")
         try:
             settings = NotificationServerSettings.load()
             source = NotificationServerSource(self.notifications, settings)
@@ -345,8 +368,19 @@ class App(ctk.CTk):
             logger.info("Thông báo: chưa nối máy chủ (%s); chỉ dùng thông báo trong phần mềm",
                         settings.problem())
 
-    def _stop_notifications(self):
-        """Dừng lấy thông báo từ máy chủ (khi đăng xuất/thoát). Không chờ luồng nền để giao diện không khựng."""
+    def _stop_notifications(self, flush_timeout: float = 0.0):
+        """
+        Dừng lưu thông báo và dừng lấy thông báo từ máy chủ (khi đăng xuất/thoát). Phải gọi TRƯỚC khi xóa kho:
+        NotificationStore chụp lại kho lúc dừng để ghi nốt phần chưa lưu ở luồng nền.
+        - flush_timeout: số giây chờ việc ghi nốt đó. Đăng xuất thì không chờ (giao diện không khựng); thoát
+          phần mềm thì chờ một chút vì luồng nền bị hủy cùng tiến trình.
+        """
+        store, self._notification_store = self._notification_store, None
+        if store is not None:
+            try:
+                store.stop(timeout=flush_timeout)
+            except Exception: # pylint: disable=broad-except
+                logger.exception("Lỗi khi dừng việc lưu thông báo")
         source, self._notification_source = self._notification_source, None
         if source is not None:
             try:
@@ -361,6 +395,8 @@ class App(ctk.CTk):
         """
         if self._closing or not NOTIFICATION_TOAST_WHEN_HIDDEN or self.permission is None:
             return
+        if notification.read:
+            return      # Thông báo đã đọc ở máy khác, chỉ được nạp về cho đủ lịch sử
         try:
             hidden = self.state() in ("withdrawn", "iconic")
         except TclError:
@@ -377,13 +413,46 @@ class App(ctk.CTk):
             # Người dùng thường (hoặc lúc chưa ai đăng nhập) không xử lý được tác vụ hệ thống, và nội dung
             # lỗi có thể chứa tên máy chủ, đường dẫn... Lỗi vẫn nằm trong tệp log và ở trang Lập lịch.
             return
-        if event.kind == "error":
-            self.notifications.add(f"Tác vụ tự động lỗi: {event.name}", str(event.error or "")[:300],
-                                   severity="error", kind="scheduler")
-        elif event.kind == "missed":
-            self.notifications.add(f"Tác vụ tự động bị lỡ giờ chạy: {event.name}",
-                                   "Phần mềm không chạy vào giờ đã hẹn. Xem trang Lập lịch.",
-                                   severity="warning", kind="scheduler")
+        # Mỗi tác vụ nhiều nhất một thông báo lỗi và một thông báo lỡ giờ mỗi ngày (xem scheduler_notice)
+        notice = app_notices.scheduler_notice(event)
+        if notice is not None:
+            notice.add_to(self.notifications)
+
+    def _add_login_notices(self, auth: AuthSession):
+        """
+        Các thông báo gắn với lần đăng nhập này (danh sách đầy đủ: services/app_notices.py):
+        - Máy vừa được cập nhật lên phiên bản mới: mỗi tài khoản được báo một lần.
+        - Đăng nhập trên thiết bị mới: hỏi lịch sử đăng nhập ở luồng nền rồi mới báo.
+        Lỗi ở đây không được chặn việc đăng nhập.
+        """
+        try:
+            applied = self._update_journal.applied_update(auth.email)
+            if applied is not None:
+                app_notices.updated_notice(applied, machine_name()).add_to(self.notifications)
+                self._update_journal.mark_told(auth.email)
+        except Exception: # pylint: disable=broad-except
+            logger.exception("Không tạo được thông báo về bản cập nhật vừa cài")
+
+        database = self.database_service
+        # newly_issued: phiên vừa được tạo (đăng nhập thật), không phải tự đăng nhập lại bằng phiên đã ghi nhớ
+        if auth.token and auth.newly_issued and callable(getattr(database, "list_own_login_devices", None)):
+            generation = self._login_generation
+            self.ui.tasks.submit(
+                database.list_own_login_devices, auth.token,
+                on_success=lambda result: self._on_login_devices(generation, result),
+                on_error=lambda _error: None,       # Không hỏi được thì thôi: đây chỉ là một lời nhắc
+                name="LoginDevices",
+            )
+
+    def _on_login_devices(self, generation, result):
+        """Đã có lịch sử đăng nhập của tài khoản (trên luồng giao diện): máy này là máy mới thì báo."""
+        if self._closing or generation != self._login_generation or self.permission is None:
+            return
+        if not isinstance(result, dict) or not result.get("success"):
+            return
+        notice = app_notices.new_device_notice(result.get("records") or [])
+        if notice is not None:
+            notice.add_to(self.notifications)
 
     def _can_manage_schedule(self) -> bool:
         """
@@ -615,12 +684,32 @@ class App(ctk.CTk):
         """Nhận kết quả tải ngầm (trên luồng giao diện)."""
         if self._closing or staged is None:
             return
+        self._remember_update_notes(staged)
         if staged.force_restart:
             # Bản vá khẩn: báo trước rồi mới khởi động lại để người dùng kịp lưu công việc.
             # Updater cài xong tự mở lại phần mềm.
             self._schedule_force_restart(staged)
         else:
             logger.info("Bản %s đã tải xong, sẽ cài khi phần mềm thoát", staged.version)
+            self._remind_pending_update(staged)
+
+    def _remember_update_notes(self, staged):
+        """
+        Giữ lại ghi chú phát hành của bản đang chờ cài: cài xong Updater xóa gói chờ, lúc đó không còn chỗ nào
+        để đọc. Lần mở phần mềm sau dùng ghi chú này cho thông báo "đã cập nhật lên phiên bản mới".
+        """
+        self._update_journal.remember_notes(staged.version, getattr(staged, "notes", ""))
+
+    def _remind_pending_update(self, staged):
+        """
+        Bản mới chỉ được cài khi phần mềm thoát. Phần mềm nằm dưới khay hệ thống nhiều ngày thì bản mới cứ
+        chờ mãi: quá UPDATE_PENDING_NOTICE_HOURS giờ kể từ lúc tải xong thì nhắc người đang đăng nhập thoát
+        hẳn phần mềm. Hàm được gọi ở mỗi lượt kiểm tra cập nhật; thông báo có mã cố định nên chỉ hiện một dòng.
+        """
+        first_seen = self._staged_seen.setdefault(staged.version, time.monotonic())
+        if self.permission is None or time.monotonic() - first_seen < UPDATE_PENDING_NOTICE_HOURS * 3600:
+            return
+        app_notices.pending_update_notice(staged.version).add_to(self.notifications)
 
     def _schedule_force_restart(self, staged):
         """Báo người dùng (bong bóng khay hệ thống) và hẹn giờ khởi động lại để cài bản vá khẩn."""
@@ -678,7 +767,9 @@ class App(ctk.CTk):
         if self._update_handed_off:
             return
         try:
-            if self.update_service.staged_update() is not None:
+            staged = self.update_service.staged_update()
+            if staged is not None:
+                self._remember_update_notes(staged)
                 self._update_handed_off = self.update_service.spawn_apply(relaunch=False)
         except Exception: # pylint: disable=broad-except
             logger.exception("Không giao được việc cài bản mới khi thoát")
@@ -799,9 +890,10 @@ class App(ctk.CTk):
         self.current_auth = None
         self.current_session_token = None
 
-        # Dừng luồng theo dõi phiên và luồng lấy thông báo từ máy chủ trước khi hủy giao diện
+        # Dừng luồng theo dõi phiên và các luồng thông báo trước khi hủy giao diện. Chờ tối đa 1,5 giây để
+        # thông báo chưa kịp lưu (vừa tới, vừa bấm "đã đọc") được ghi nốt xuống CSDL.
         self._stop_session_watch()
-        self._stop_notifications()
+        self._stop_notifications(flush_timeout=1.5)
         self._clear_session_frames()
         self._destroy_login_window()
         dialog, self._database_dialog = self._database_dialog, None
@@ -1029,6 +1121,7 @@ class App(ctk.CTk):
         # Thanh trên cùng: hiện tài khoản vừa đăng nhập; bắt đầu lấy thông báo từ máy chủ (nếu đã cấu hình)
         self.top_bar.set_user(auth.email, auth.permission)
         self._start_notifications()
+        self._add_login_notices(auth)
         # Từ lúc này phần mềm tự kiểm tra phiên của mình: bị đăng xuất từ xa thì về màn hình đăng nhập ngay
         self._start_session_watch()
         self.deiconify()

@@ -42,6 +42,10 @@ class AppSmokeTest(unittest.TestCase):
         """Phiên bị thu hồi từ máy khác lúc phần mềm đang mở: tự về màn hình đăng nhập, có nói lý do."""
         self.run_harness("remote-logout")
 
+    def test_notifications_are_saved_and_come_back_at_the_next_login(self):
+        """Thông báo lưu vào CSDL, nạp lại khi đăng nhập; đã cập nhật / thiết bị mới chỉ báo một lần."""
+        self.run_harness("notifications")
+
     def test_locked_but_broken_database_config_exits_cleanly(self):
         """Cấu hình CSDL bị khóa mà không dùng được: báo người dùng rồi thoát gọn, không lỗi TclError."""
         self.run_harness("locked-config")

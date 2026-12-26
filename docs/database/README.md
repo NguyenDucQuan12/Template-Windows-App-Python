@@ -21,35 +21,36 @@ chạy lại được không, phụ thuộc tệp nào) và khối **THAM SỐ**
 | 6 | [`05_table_user_external_login.sql`](05_table_user_external_login.sql) | Bảng `UserExternalLogin`; xóa chỉ mục thừa `UX_ExternalLogin_Provider_ProviderUserId` nếu CSDL cũ còn | Có |
 | 7 | [`06_seed_admin_user.sql`](06_seed_admin_user.sql) | (Tùy chọn) tài khoản Admin đầu tiên | Có (đã có thì bỏ qua) |
 | 8 | [`07_table_auth_session_activity.sql`](07_table_auth_session_activity.sql) | Bảng `AuthSessionActivity`: lần hoạt động gần nhất của từng phiên, để trang chủ biết phiên nào đang mở phần mềm. CSDL đang dùng chỉ cần chạy riêng tệp này | Có (đã có thì bỏ qua) |
-| 9 | [`10_proc_user_get.sql`](10_proc_user_get.sql) | `usp_User_Get` - chi tiết 1 người dùng (2 result set) | Có (`CREATE OR ALTER`) |
-| 10 | [`11_proc_user_list.sql`](11_proc_user_list.sql) | `usp_User_List` - danh sách có phân trang | Có |
-| 11 | [`12_proc_user_register_local.sql`](12_proc_user_register_local.sql) | `usp_User_RegisterLocal` - đăng ký tài khoản nội bộ | Có |
-| 12 | [`13_proc_user_login_external.sql`](13_proc_user_login_external.sql) | `usp_User_LoginExternal` - đăng nhập Google/Facebook | Có |
-| 13 | [`14_proc_user_update_profile.sql`](14_proc_user_update_profile.sql) | `usp_User_UpdateProfile` - cập nhật hồ sơ | Có |
-| 14 | [`15_proc_user_delete.sql`](15_proc_user_delete.sql) | `usp_User_Delete` - xóa vĩnh viễn tài khoản | Có |
-| 15 | [`16_proc_user_link_external.sql`](16_proc_user_link_external.sql) | `usp_User_LinkExternal` - liên kết Google/Facebook | Có |
-| 16 | [`17_proc_user_unlink_external.sql`](17_proc_user_unlink_external.sql) | `usp_User_UnlinkExternal` - hủy liên kết | Có |
-| 17 | [`18_proc_user_activate.sql`](18_proc_user_activate.sql) | `usp_User_Activate` - kích hoạt tài khoản | Có |
-| 18 | [`19_proc_user_set_status.sql`](19_proc_user_set_status.sql) | `usp_User_SetStatus` - sửa thông tin phụ `Status` | Có |
-| 19 | [`20_proc_user_change_email.sql`](20_proc_user_change_email.sql) | `usp_User_ChangeEmail` - đổi email chính | Có |
-| 20 | [`21_proc_user_get_local_credentials.sql`](21_proc_user_get_local_credentials.sql) | `usp_User_GetLocalCredentials` - lấy hash/salt để xác thực | Có |
-| 21 | [`22_proc_user_record_local_login.sql`](22_proc_user_record_local_login.sql) | `usp_User_RecordLocalLogin` - ghi nhận đăng nhập | Có |
-| 22 | [`23_proc_user_set_password.sql`](23_proc_user_set_password.sql) | `usp_User_SetPassword` - đặt/đổi mật khẩu | Có |
-| 23 | [`24_proc_user_deactivate.sql`](24_proc_user_deactivate.sql) | `usp_User_Deactivate` - vô hiệu hóa tài khoản | Có |
-| 24 | [`25_proc_update_last_login_at.sql`](25_proc_update_last_login_at.sql) | `usp_UpdateLastLoginAt` - cập nhật thời gian đăng nhập | Có |
-| 25 | [`30_create_login_and_user.sql`](30_create_login_and_user.sql) | LOGIN + USER cho phần mềm, thêm vai trò/quyền EXECUTE | Có (không đổi mật khẩu login cũ) |
-| 26 | [`31_permissions_grant_deny_revoke.sql`](31_permissions_grant_deny_revoke.sql) | Công cụ GRANT / DENY / REVOKE / ALTER ROLE (mặc định chỉ in lệnh) | Có |
-| 27 | [`32_query_permissions.sql`](32_query_permissions.sql) | Truy vấn xem vai trò/quyền đã cấp (chỉ đọc) | Có |
-| 28 | [`40_table_app_schema_migrations.sql`](40_table_app_schema_migrations.sql) | (Tùy chọn - module Chatbot) bảng `AppSchemaMigrations` ghi nhận script bổ sung đã chạy | Có (đã có thì bỏ qua) |
-| 29 | [`41_proc_chatbot_resolve_session.sql`](41_proc_chatbot_resolve_session.sql) | (Tùy chọn - module Chatbot) `usp_Chatbot_ResolveSession` + role `role_chatbot_auth` | Có |
+| 9 | [`08_table_user_notifications.sql`](08_table_user_notifications.sql) | Bảng `UserNotifications`: thông báo của chuông (do phần mềm tạo và lấy từ Notification Server), giữ 30 ngày. CSDL đang dùng chỉ cần chạy riêng tệp này | Có (đã có thì bỏ qua) |
+| 10 | [`10_proc_user_get.sql`](10_proc_user_get.sql) | `usp_User_Get` - chi tiết 1 người dùng (2 result set) | Có (`CREATE OR ALTER`) |
+| 11 | [`11_proc_user_list.sql`](11_proc_user_list.sql) | `usp_User_List` - danh sách có phân trang | Có |
+| 12 | [`12_proc_user_register_local.sql`](12_proc_user_register_local.sql) | `usp_User_RegisterLocal` - đăng ký tài khoản nội bộ | Có |
+| 13 | [`13_proc_user_login_external.sql`](13_proc_user_login_external.sql) | `usp_User_LoginExternal` - đăng nhập Google/Facebook | Có |
+| 14 | [`14_proc_user_update_profile.sql`](14_proc_user_update_profile.sql) | `usp_User_UpdateProfile` - cập nhật hồ sơ | Có |
+| 15 | [`15_proc_user_delete.sql`](15_proc_user_delete.sql) | `usp_User_Delete` - xóa vĩnh viễn tài khoản | Có |
+| 16 | [`16_proc_user_link_external.sql`](16_proc_user_link_external.sql) | `usp_User_LinkExternal` - liên kết Google/Facebook | Có |
+| 17 | [`17_proc_user_unlink_external.sql`](17_proc_user_unlink_external.sql) | `usp_User_UnlinkExternal` - hủy liên kết | Có |
+| 18 | [`18_proc_user_activate.sql`](18_proc_user_activate.sql) | `usp_User_Activate` - kích hoạt tài khoản | Có |
+| 19 | [`19_proc_user_set_status.sql`](19_proc_user_set_status.sql) | `usp_User_SetStatus` - sửa thông tin phụ `Status` | Có |
+| 20 | [`20_proc_user_change_email.sql`](20_proc_user_change_email.sql) | `usp_User_ChangeEmail` - đổi email chính | Có |
+| 21 | [`21_proc_user_get_local_credentials.sql`](21_proc_user_get_local_credentials.sql) | `usp_User_GetLocalCredentials` - lấy hash/salt để xác thực | Có |
+| 22 | [`22_proc_user_record_local_login.sql`](22_proc_user_record_local_login.sql) | `usp_User_RecordLocalLogin` - ghi nhận đăng nhập | Có |
+| 23 | [`23_proc_user_set_password.sql`](23_proc_user_set_password.sql) | `usp_User_SetPassword` - đặt/đổi mật khẩu | Có |
+| 24 | [`24_proc_user_deactivate.sql`](24_proc_user_deactivate.sql) | `usp_User_Deactivate` - vô hiệu hóa tài khoản | Có |
+| 25 | [`25_proc_update_last_login_at.sql`](25_proc_update_last_login_at.sql) | `usp_UpdateLastLoginAt` - cập nhật thời gian đăng nhập | Có |
+| 26 | [`30_create_login_and_user.sql`](30_create_login_and_user.sql) | LOGIN + USER cho phần mềm, thêm vai trò/quyền EXECUTE | Có (không đổi mật khẩu login cũ) |
+| 27 | [`31_permissions_grant_deny_revoke.sql`](31_permissions_grant_deny_revoke.sql) | Công cụ GRANT / DENY / REVOKE / ALTER ROLE (mặc định chỉ in lệnh) | Có |
+| 28 | [`32_query_permissions.sql`](32_query_permissions.sql) | Truy vấn xem vai trò/quyền đã cấp (chỉ đọc) | Có |
+| 29 | [`40_table_app_schema_migrations.sql`](40_table_app_schema_migrations.sql) | (Tùy chọn - module Chatbot) bảng `AppSchemaMigrations` ghi nhận script bổ sung đã chạy | Có (đã có thì bỏ qua) |
+| 30 | [`41_proc_chatbot_resolve_session.sql`](41_proc_chatbot_resolve_session.sql) | (Tùy chọn - module Chatbot) `usp_Chatbot_ResolveSession` + role `role_chatbot_auth` | Có |
 | - | [`99_run_all.sql`](99_run_all.sql) | Chạy 00 → 25 một lần (SQLCMD Mode) | Có |
 
-Số thứ tự để trống (08-09, 26-29, 33-39, 42-98) là chỗ dành cho tệp bổ sung về sau.
+Số thứ tự để trống (09, 26-29, 33-39, 42-98) là chỗ dành cho tệp bổ sung về sau.
 
 ## 2. Sơ đồ quan hệ bảng
 
 Mọi bảng con đều có khóa ngoại `UserId` → `Users.UserId` với `ON DELETE CASCADE`: xóa một
-tài khoản ở `Users` sẽ tự xóa hồ sơ, phiên đăng nhập, OTP và liên kết Google/Facebook của tài khoản đó.
+tài khoản ở `Users` sẽ tự xóa hồ sơ, phiên đăng nhập, OTP, liên kết Google/Facebook và thông báo của tài khoản đó.
 Riêng `AuthSessionActivity` nối với `AuthSessions` qua `SessionId` (cũng `ON DELETE CASCADE`): xóa một phiên
 thì dòng ghi nhịp hoạt động của phiên đó tự xóa theo.
 
@@ -59,6 +60,7 @@ erDiagram
     Users ||--o{ AuthSessions : "1 - n (CASCADE)"
     Users ||--o{ UserOTP : "1 - n, mỗi Purpose 1 dòng (CASCADE)"
     Users ||--o{ UserExternalLogin : "1 - n (CASCADE)"
+    Users ||--o{ UserNotifications : "1 - n (CASCADE)"
     AuthSessions ||--o| AuthSessionActivity : "1 - 0..1 (CASCADE)"
 
     Users {
@@ -86,6 +88,15 @@ erDiagram
     AuthSessionActivity {
         BIGINT SessionId PK, FK
         DATETIME2 LastSeenAt "lần gần nhất phần mềm báo đang chạy"
+    }
+    UserNotifications {
+        BIGINT NotificationId PK
+        VARCHAR16 UserId FK "người nhận"
+        NVARCHAR32 Source "local | server"
+        NVARCHAR128 SourceId "mã chống trùng trong nguồn"
+        NVARCHAR200 Title
+        DATETIME2 CreatedAt "quá 30 ngày thì bị xóa"
+        DATETIME2 ReadAt "NULL = chưa đọc"
     }
     UserOTP {
         VARCHAR16 UserId PK, FK
@@ -120,6 +131,10 @@ PK UserId      PK SessionId                          PK (UserId, Purpose)  PK (P
                     v 1-0..1
                AuthSessionActivity
                PK SessionId
+
+Users (UserId) --1-n, ON DELETE CASCADE--> UserNotifications
+                                           PK NotificationId
+                                           UQ (UserId, Source, SourceId)
 ```
 
 ## 3. Sửa tham số (khối DECLARE)
@@ -202,13 +217,14 @@ ORDER BY type_desc, name;
 
 SELECT OBJECT_NAME(object_id) AS TableName, name AS IndexName, type_desc, is_unique, has_filter
 FROM sys.indexes
-WHERE OBJECT_NAME(object_id) IN (N'Users', N'UserProfiles', N'AuthSessions', N'AuthSessionActivity', N'UserOTP', N'UserExternalLogin')
+WHERE OBJECT_NAME(object_id) IN (N'Users', N'UserProfiles', N'AuthSessions', N'AuthSessionActivity', N'UserOTP',
+                                 N'UserExternalLogin', N'UserNotifications')
   AND name IS NOT NULL
 ORDER BY TableName, IndexName;
 ```
 
-Kết quả mong đợi: 6 bảng (`USER_TABLE`) `Users`, `UserProfiles`, `AuthSessions`, `AuthSessionActivity`, `UserOTP`,
-`UserExternalLogin` và 16 procedure (`SQL_STORED_PROCEDURE`) `usp_User_*` + `usp_UpdateLastLoginAt`.
+Kết quả mong đợi: 7 bảng (`USER_TABLE`) `Users`, `UserProfiles`, `AuthSessions`, `AuthSessionActivity`, `UserOTP`,
+`UserExternalLogin`, `UserNotifications` và 16 procedure (`SQL_STORED_PROCEDURE`) `usp_User_*` + `usp_UpdateLastLoginAt`.
 Nếu đã chạy `40_`, `41_` thì có thêm bảng `AppSchemaMigrations` và procedure `usp_Chatbot_ResolveSession`.
 Kiểm tra quyền của tài khoản phần mềm: chạy `32_query_permissions.sql`.
 
@@ -248,7 +264,7 @@ Lưu ý quan trọng:
   trên các procedure (`GRANT EXECUTE ON SCHEMA::dbo TO [ducquanapp_login];`), không đọc/ghi bảng trực
   tiếp - mọi nghiệp vụ đi qua procedure có kiểm tra. Hiện tại một số truy vấn trong
   `src/services/database_service.py` (phiên đăng nhập `AuthSessions` và `AuthSessionActivity`, OTP `UserOTP`, `AuthVersion`
-  của `Users`) vẫn đọc/ghi bảng trực tiếp, nên `30_` mặc định cấp thêm `db_datareader` +
+  của `Users`, thông báo `UserNotifications`) vẫn đọc/ghi bảng trực tiếp, nên `30_` mặc định cấp thêm `db_datareader` +
   `db_datawriter`. Khi các truy vấn đó được chuyển thành procedure, hãy tắt hai vai trò này.
 - **Không cấp `db_owner`** cho tài khoản ứng dụng (README cũ có cấp). `db_owner` cho phép xóa bảng,
   đổi quyền... Mặc định `@AddDbOwner = 0`.

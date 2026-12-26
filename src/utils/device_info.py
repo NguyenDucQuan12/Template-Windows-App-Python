@@ -72,6 +72,11 @@ def _windows_user() -> str:
     return user
 
 
+def machine_name() -> str:
+    """Tên máy này, viết đúng như trong chuỗi DeviceInfo (để so với lịch sử đăng nhập, ghi vào thông báo)."""
+    return _clean(_machine_name(), _MAX_MACHINE)
+
+
 def describe_device(provider: str, kind: str) -> str:
     """
     Chuỗi mô tả máy này, chưa có địa chỉ IP.
@@ -79,7 +84,7 @@ def describe_device(provider: str, kind: str) -> str:
     - kind    : kiểu phiên ("Remember" = có ghi nhớ đăng nhập, "Session" = chỉ trong lần mở này).
     """
     parts = (
-        _clean(_machine_name(), _MAX_MACHINE),
+        machine_name(),
         _clean(_windows_user(), _MAX_USER),
         _clean(f"{platform.system()} {platform.release()}", _MAX_SYSTEM),
         _clean(f"{APP_NAME_SYSTEM} ({provider}, {kind})", _MAX_APP),

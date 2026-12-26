@@ -77,7 +77,8 @@ class BadgeTests(TopBarTestCase):
     def test_updates_and_read_events_do_not_announce(self):
         bar, center, announced = self.make_bar()
         center.replace_source(SOURCE_SERVER, [
-            Notification("S1", "Có sẵn trên máy chủ", created_at=datetime(2026, 12, 25, 8, 0), source=SOURCE_SERVER)])
+            Notification("S1", "Có sẵn trên máy chủ", created_at=datetime.now() - timedelta(days=1),
+                         source=SOURCE_SERVER)])
         center.mark_read("S1")
         self.settle(0.3)
         self.assertEqual(announced, [], "lần đồng bộ đầu và việc đánh dấu đã đọc không phải 'thông báo mới'")
@@ -157,7 +158,7 @@ class PanelTests(TopBarTestCase):
 
     def test_long_lists_are_shown_in_pages(self):
         bar, center, _announced = self.make_bar()
-        start = datetime(2026, 12, 1)
+        start = datetime.now() - timedelta(days=3)      # Trong hạn giữ thông báo của kho
         for index in range(PAGE_SIZE + 10):
             center.add(f"Thông báo số {index:03d}", created_at=start + timedelta(minutes=index), read=True)
         bar.bell.open_panel()

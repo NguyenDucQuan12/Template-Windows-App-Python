@@ -6,6 +6,10 @@ Thông báo trong phần mềm. Gồm hai phần tách rời nhau:
 
        self.context.notifications.add("Xuất báo cáo xong", "Tệp nằm ở D:\\BaoCao", severity="success")
 
+   Kho chỉ giữ thông báo trong NOTIFICATION_KEEP_DAYS ngày. Việc LƯU thông báo vào CSDL (bảng
+   dbo.UserNotifications) để thoát phần mềm không mất do services/notification_store.py lo: nó nghe kho
+   này, ghi lại ở luồng nền và nạp lại lúc đăng nhập. Kho không biết gì về CSDL.
+
 2. NotificationServerSource - NGUỒN lấy thông báo từ dự án "Notification Server" rồi đổ vào kho.
    Nguồn chạy ở một luồng nền riêng, theo đúng giao thức của máy chủ đó:
 
@@ -34,14 +38,15 @@ import random
 import ssl
 import threading
 import time
+import uuid
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlencode
 
 from services.secret_store import get_secret
-from utils.constants import NOTIFICATION_MAX_ITEMS, NOTIFICATION_POLL_SECONDS
+from utils.constants import NOTIFICATION_KEEP_DAYS, NOTIFICATION_MAX_ITEMS, NOTIFICATION_POLL_SECONDS
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +82,7 @@ class Notification:
     created_at: Optional[datetime] = None   # Giờ địa phương của máy này
     read: bool = False
     source: str = SOURCE_LOCAL
+    persist: bool = True                    # False = chỉ nằm trong bộ nhớ, không ghi vào bảng dbo.UserNotifications
 
     @property
     def key(self) -> Tuple[str, str]:
@@ -91,8 +97,9 @@ class NotificationCenter:
     tự chuyển về luồng giao diện (xem NotificationBell).
     """
 
-    def __init__(self, max_items: int = NOTIFICATION_MAX_ITEMS) -> None:
+    def __init__(self, max_items: int = NOTIFICATION_MAX_ITEMS, keep_days: float = NOTIFICATION_KEEP_DAYS) -> None:
         self._max_items = max(10, int(max_items))
+        self._keep = timedelta(days=max(1.0, float(keep_days)))    # Thông báo cũ hơn thế này thì bỏ
         self._lock = threading.RLock()
         self._items: Dict[Tuple[str, str], Notification] = {}
         self._order: Dict[Tuple[str, str], int] = {}        # Thứ tự thêm vào, dùng khi hai thông báo cùng giờ
@@ -129,18 +136,29 @@ class NotificationCenter:
 
     # ------------------------------------------------------------ đọc
     def items(self) -> List[Notification]:
-        """Mọi thông báo, mới nhất đứng trước."""
+        """Mọi thông báo còn trong hạn giữ, mới nhất đứng trước."""
         with self._lock:
-            return sorted(self._items.values(), key=self._sort_key, reverse=True)
+            cutoff = self._cutoff()
+            return sorted((item for item in self._items.values() if not self._expired(item, cutoff)),
+                          key=self._sort_key, reverse=True)
 
     def _sort_key(self, item: Notification):
         return (item.created_at or datetime.min, self._order.get(item.key, 0))
+
+    def _cutoff(self) -> datetime:
+        """Mốc thời gian: thông báo tạo trước mốc này đã quá hạn giữ."""
+        return datetime.now() - self._keep
+
+    @staticmethod
+    def _expired(item: Notification, cutoff: datetime) -> bool:
+        return item.created_at is not None and item.created_at < cutoff
 
     @property
     def unread_count(self) -> int:
         """Số thông báo chưa đọc (gồm cả phần máy chủ báo còn nhưng chưa tải về)."""
         with self._lock:
-            loaded = sum(1 for item in self._items.values() if not item.read)
+            cutoff = self._cutoff()
+            loaded = sum(1 for item in self._items.values() if not item.read and not self._expired(item, cutoff))
             return loaded + sum(self._extra_unread.values())
 
     @property
@@ -152,18 +170,22 @@ class NotificationCenter:
     # ------------------------------------------------------------ ghi
     def add(self, title: str, body: str = "", *, severity: str = "info", kind: str = "",
             notification_id: Optional[str] = None, created_at: Optional[datetime] = None,
-            read: bool = False, source: str = SOURCE_LOCAL) -> Notification:
+            read: bool = False, source: str = SOURCE_LOCAL, persist: bool = True) -> Notification:
         """
         Thêm một thông báo (gọi được từ mọi luồng). Trùng (source, notification_id) với thông báo đã có
         thì cập nhật nội dung và giữ nguyên trạng thái đã đọc.
+        - persist=False: thông báo chỉ nằm trong bộ nhớ (không ghi vào CSDL). Dùng cho tin chỉ có nghĩa
+          trong lần chạy này của máy này.
         """
         with self._lock:
             self._sequence += 1
-            identifier = str(notification_id) if notification_id else f"local-{self._sequence}"
+            # Mã tự sinh phải khác nhau giữa các lần mở phần mềm: thông báo cũ được nạp lại từ CSDL, mã
+            # đếm từ 1 sẽ trùng với mã của lần chạy trước và bị coi là "cập nhật thông báo cũ"
+            identifier = str(notification_id) if notification_id else f"local-{uuid.uuid4().hex}"
             item = Notification(
                 notification_id=identifier, title=str(title or "(không có tiêu đề)"), body=str(body or ""),
                 severity=severity if severity in SEVERITIES else "info", kind=str(kind or ""),
-                created_at=created_at or datetime.now(), read=bool(read), source=source)
+                created_at=created_at or datetime.now(), read=bool(read), source=source, persist=bool(persist))
             previous = self._items.get(item.key)
             if previous is not None:
                 item = replace(item, read=previous.read or item.read)
@@ -171,21 +193,58 @@ class NotificationCenter:
                 self._order[item.key] = self._sequence
             self._items[item.key] = item
             self._trim()
-        self._emit(EVENT_ADDED if previous is None else EVENT_RESET, item if previous is None else None)
+            kept = item.key in self._items     # False: thông báo đã quá hạn giữ nên bị bỏ ngay
+        if kept or previous is not None:
+            self._emit(EVENT_ADDED if previous is None else EVENT_RESET, item if previous is None else None)
         return item
 
+    def restore(self, notifications: Iterable[Notification]) -> int:
+        """
+        Nạp lại thông báo đã lưu từ lần trước (services/notification_store.py đọc từ CSDL lúc đăng nhập).
+        Khác add(): không báo "có thông báo mới" cho từng dòng (không dội bong bóng), chỉ yêu cầu vẽ lại
+        một lần. Thông báo đã có sẵn trong kho thì giữ nội dung đang hiển thị, chỉ gộp trạng thái đã đọc.
+        Trả về số thông báo được thêm hoặc đổi trạng thái.
+        """
+        changed = 0
+        with self._lock:
+            cutoff = self._cutoff()
+            # Cũ trước, mới sau: hai thông báo cùng giờ vẫn giữ đúng thứ tự đã lưu
+            for item in sorted(notifications, key=lambda value: value.created_at or datetime.min):
+                if self._expired(item, cutoff):
+                    continue
+                current = self._items.get(item.key)
+                if current is None:
+                    self._sequence += 1
+                    self._order[item.key] = self._sequence
+                    self._items[item.key] = item
+                elif item.read and not current.read:
+                    self._items[item.key] = replace(current, read=True)
+                else:
+                    continue
+                if item.read and item.source != SOURCE_LOCAL:
+                    # Người dùng đã đọc ở lần trước: lượt đồng bộ với nguồn không được bật lại thành chưa đọc
+                    self._locally_read.add(item.key)
+                changed += 1
+            self._trim()
+        if changed:
+            self._emit(EVENT_RESET)
+        return changed
+
     def replace_source(self, source: str, notifications: Iterable[Notification],
-                       unread_total: Optional[int] = None) -> List[Notification]:
+                       unread_total: Optional[int] = None, *, keep_missing: bool = False) -> List[Notification]:
         """
         Thay toàn bộ thông báo của MỘT nguồn bằng danh sách mới (sau khi tải lại từ máy chủ); thông báo
         của nguồn khác giữ nguyên. Trả về các thông báo CHƯA ĐỌC vừa xuất hiện so với lần đồng bộ trước
         (lần đồng bộ đầu tiên không tính, để mở phần mềm không bị dội một loạt bong bóng).
+        - keep_missing=True: thông báo đang có mà danh sách mới không còn nhắc tới (đã ra khỏi lượt tải,
+          đã hết hạn trên máy chủ) vẫn được GIỮ làm lịch sử cho tới khi quá hạn giữ của kho.
         """
         fresh: List[Notification] = []
         with self._lock:
             first_sync = source not in self._synced_sources
             self._synced_sources.add(source)
-            old_keys = {key for key in self._items if key[0] == source}
+            previous_items = {key: item for key, item in self._items.items() if key[0] == source}
+            old_keys = set(previous_items)
             for key in old_keys:
                 del self._items[key]
             source_unread = 0       # Số chưa đọc THEO NGUỒN trong phần vừa tải (để tính phần chưa tải về)
@@ -205,6 +264,12 @@ class NotificationCenter:
                 self._items[item.key] = item
                 if not first_sync and item.key not in old_keys and not item.read:
                     fresh.append(item)
+            if keep_missing:
+                for key in old_keys - self._items.keys():
+                    self._items[key] = previous_items[key]
+                    if not previous_items[key].read:
+                        # Coi như máy chủ vẫn đang tính thông báo này là chưa đọc, để không đếm hai lần
+                        source_unread += 1
             # Thông báo đã rời khỏi lịch sử của nguồn: bỏ luôn thứ tự và dấu "đã đọc tại chỗ" của nó
             for key in [key for key in self._order if key[0] == source and key not in self._items]:
                 del self._order[key]
@@ -272,7 +337,12 @@ class NotificationCenter:
         self._emit(EVENT_STATUS)
 
     def _trim(self) -> None:
-        """Giữ tối đa max_items thông báo: bỏ cái cũ nhất trước (đang giữ khóa)."""
+        """Bỏ thông báo quá hạn giữ, rồi giữ tối đa max_items thông báo: bỏ cái cũ nhất trước (đang giữ khóa)."""
+        cutoff = self._cutoff()
+        for item in [value for value in self._items.values() if self._expired(value, cutoff)]:
+            del self._items[item.key]
+            self._order.pop(item.key, None)
+            self._locally_read.discard(item.key)
         overflow = len(self._items) - self._max_items
         if overflow <= 0:
             return
@@ -732,7 +802,11 @@ class NotificationServerSource:
             return delay
 
     def _sync(self, client: Any) -> None:
-        """Tải lại lịch sử từ máy chủ và thay phần thông báo của máy chủ trong kho."""
+        """
+        Tải lại lịch sử từ máy chủ và gộp vào phần thông báo của máy chủ trong kho. Thông báo máy chủ không
+        còn trả về (đã hết hạn ở đó, hoặc nằm ngoài lượt tải) vẫn được giữ làm lịch sử, tối đa
+        NOTIFICATION_KEEP_DAYS ngày.
+        """
         items, unread = client.feed()
         for _round in range(2):
             if self._actions.empty():
@@ -740,7 +814,7 @@ class NotificationServerSource:
             # Người dùng vừa bấm "đã đọc" trong lúc đang tải: kết quả trên đã cũ. Báo cho máy chủ rồi tải lại.
             self._drain_actions(client)
             items, unread = client.feed()
-        self._publish(self._center.replace_source, SOURCE_SERVER, items, unread)
+        self._publish(self._center.replace_source, SOURCE_SERVER, items, unread, keep_missing=True)
 
     def _drain_actions(self, client: Any) -> None:
         """

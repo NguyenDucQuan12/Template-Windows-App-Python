@@ -1,8 +1,9 @@
 """
 Chạy thử TOÀN BỘ ứng dụng (main.App) với dịch vụ giả lập, trong một tiến trình riêng:
 đăng nhập Admin -> mở lần lượt mọi trang -> đăng xuất -> đăng nhập bằng một quyền khác -> thoát.
-Các kịch bản khác (tham số dòng lệnh): cấu hình CSDL lần đầu, bản vá khẩn, lỗi khởi động, và
-"remote-logout" - phiên bị thu hồi từ máy khác trong lúc phần mềm đang mở.
+Các kịch bản khác (tham số dòng lệnh): cấu hình CSDL lần đầu, bản vá khẩn, lỗi khởi động,
+"remote-logout" - phiên bị thu hồi từ máy khác trong lúc phần mềm đang mở, và "notifications" - thông báo
+được lưu vào CSDL, nạp lại ở lần đăng nhập sau, cùng các thông báo do phần mềm tự tạo.
 
 Danh sách trang lấy từ gui/navigation.py (app.nav_items), không viết cứng ở đây: thêm hay bỏ trang trong
 build_nav_items() thì kịch bản tự đi theo. Trang mới gọi CSDL ngay khi mở thì thêm hàm tương ứng vào FakeDatabase
@@ -20,7 +21,7 @@ import threading
 import time
 import tkinter
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -716,6 +717,235 @@ def run_remote_logout() -> int:
     return _report(failures, started)
 
 
+def run_saved_notifications() -> int:
+    """
+    Thông báo được LƯU vào CSDL và các thông báo do phần mềm tự tạo (services/notification_store.py,
+    services/app_notices.py): đăng nhập thì nạp lại thông báo đã lưu; phần mềm vừa cập nhật thì báo một lần;
+    đăng nhập trên máy mới thì báo; đã đọc / thông báo mới được ghi xuống CSDL; thông báo máy khác ghi thì
+    hiện lên; đăng xuất rồi đăng nhập lại vẫn còn nguyên, không bị báo lặp.
+    """
+    from utils.device_info import describe_device, machine_name  # pylint: disable=import-outside-toplevel
+
+    collector = ErrorCollector()
+    collector.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    logging.getLogger().addHandler(collector)
+    logging.getLogger().setLevel(logging.INFO)
+    failures = []
+    started = time.monotonic()
+    admin = "admin@example.com"
+
+    def check(condition, message):
+        if not condition:
+            failures.append(message)
+
+    class SavingDatabase(FakeDatabase):
+        """Có thêm bảng dbo.UserNotifications (trong bộ nhớ) và lịch sử đăng nhập của tài khoản."""
+
+        def __init__(self):
+            self.lock = threading.RLock()
+            self.rows = []
+            self.listed = 0
+            self.known_machines = ["MAY-KETOAN"]        # các máy tài khoản từng đăng nhập
+            self._clock = datetime.now(timezone.utc)
+
+        def _now(self):
+            self._clock += timedelta(seconds=1)
+            return self._clock
+
+        def _records(self, records):
+            result = self._ok()
+            result["records"] = records
+            result["data"] = [tuple(record.values()) for record in records]
+            return result
+
+        def insert(self, source_id, title, *, email=admin, kind="", age=timedelta(0)):
+            """Một dòng do MÁY KHÁC ghi (ví dụ db.send_notification ở máy của người vừa đăng ký)."""
+            with self.lock:
+                self.rows.append({"NotificationId": len(self.rows) + 1, "Email": email, "Source": "local",
+                                  "SourceId": source_id, "Title": title, "Body": "", "Severity": "info",
+                                  "Kind": kind, "CreatedAt": self._now() - age, "ReadAt": None})
+
+        def row(self, prefix):
+            with self.lock:
+                return next((row for row in self.rows
+                             if row["Email"] == admin and row["SourceId"].startswith(prefix)), None)
+
+        def save_notification(self, email, source, source_id, title, body="", *, severity="info", kind="",
+                              created_at=None, read=False):
+            with self.lock:
+                moment = self._now()
+                row = next((row for row in self.rows
+                            if (row["Email"], row["Source"], row["SourceId"]) == (email, source, source_id)), None)
+                if row is None:
+                    row = {"NotificationId": len(self.rows) + 1, "Email": email, "Source": source,
+                           "SourceId": source_id, "ReadAt": None}
+                    self.rows.append(row)
+                row.update(Title=title, Body=body, Severity=severity, Kind=kind,
+                           CreatedAt=created_at.astimezone(timezone.utc) if created_at else moment)
+                if read and row["ReadAt"] is None:
+                    row["ReadAt"] = moment
+                return self._ok()
+
+        def list_notifications(self, email, *, days=30, limit=200, after_id=None, read_since=None):
+            with self.lock:
+                self.listed += 1
+                moment = self._now()
+                rows = [row for row in self.rows if row["Email"] == email]
+                if after_id is None:
+                    rows.sort(key=lambda row: row["CreatedAt"], reverse=True)
+                else:
+                    rows = [row for row in rows if row["NotificationId"] > after_id or (
+                        read_since is not None and row["ReadAt"] is not None and row["ReadAt"] >= read_since)]
+                return self._records([{**{key: value for key, value in row.items() if key != "Email"},
+                                       "NowUtc": moment} for row in rows[:limit]])
+
+        def mark_notifications_read(self, email, keys=None):
+            with self.lock:
+                moment = self._now()
+                for row in self.rows:
+                    if row["Email"] == email and row["ReadAt"] is None and (
+                            keys is None or (row["Source"], row["SourceId"]) in set(keys)):
+                        row["ReadAt"] = moment
+                return self._ok()
+
+        def purge_notifications(self, days=30, batch_size=1000):  # pylint: disable=unused-argument
+            return self._ok()
+
+        def list_own_login_devices(self, _token, limit=300):  # pylint: disable=unused-argument
+            sessions = [{"DeviceInfo": describe_device("local", "Session"), "CreatedAt": self._now(), "IsCurrent": 1}]
+            sessions += [{"DeviceInfo": f"{name} | an | Windows 11 | App (local, Session)", "CreatedAt": None,
+                          "IsCurrent": 0} for name in self.known_machines]
+            return self._records(sessions)
+
+    class FastStore(main.NotificationStore):
+        """Luồng lưu thông báo thật, chỉ rút ngắn các khoảng chờ để kịch bản chạy nhanh."""
+        SETTLE_SECONDS = 0.01
+        MIN_WAIT_SECONDS = 0.02
+
+        def __init__(self, *args, **kwargs):
+            kwargs["poll_seconds"] = 0.1
+            super().__init__(*args, **kwargs)
+
+    with tempfile.TemporaryDirectory() as folder:
+        main.SessionStore = FakeSessionStore
+        main.TrayIcon = FakeTray
+        main.NotificationServerSettings = NoNotificationServer
+        main.NotificationStore = FastStore
+        main.user_data_dir = lambda: Path(folder)
+        main.data_path = lambda relative, for_write=False: Path(folder) / Path(str(relative)).name
+        main.messagebox.askyesno = lambda *args, **kwargs: True
+        main.messagebox.askokcancel = lambda *args, **kwargs: True
+        for name in ("showinfo", "showwarning", "showerror"):
+            setattr(main.messagebox, name, lambda *args, **kwargs: None)
+
+        database = SavingDatabase()
+        database.insert("account.pending.U002", "Tài khoản mới chờ kích hoạt", kind="account", age=timedelta(days=2))
+        database.insert("other", "Của tài khoản khác", email="binh@example.com")
+        app = main.App(database)
+        # Máy này vừa được Updater nâng từ 9.9.8 lên 9.9.9; ghi chú phát hành đã được nhớ từ lúc tải gói
+        journal_path = Path(folder) / "update_journal.json"
+        journal_path.write_text('{"version": "9.9.8", "pending_notes": {"9.9.9": "Sửa lỗi in báo cáo"}}',
+                                encoding="utf-8")
+        app._update_journal = main.app_notices.UpdateJournal(journal_path, "9.9.9")  # pylint: disable=protected-access
+
+        def login(token):
+            app._on_login_result(  # pylint: disable=protected-access
+                app._login_generation,  # pylint: disable=protected-access
+                AuthSession(admin, "Admin", token=token, newly_issued=True))
+
+        def titles(kind=None):
+            return [item.title for item in app.notifications.items() if kind is None or item.kind == kind]
+
+        def step_login():
+            check(database.listed == 0, "Chưa đăng nhập thì không được đọc thông báo của ai")
+            login("token-1")
+            app.after(900, step_after_login)
+
+        def step_after_login():
+            store = app._notification_store  # pylint: disable=protected-access
+            check(store is not None and store.running, "Đăng nhập xong phải bắt đầu lưu thông báo vào CSDL")
+            check(sorted(titles()) == ["Phần mềm đã cập nhật lên phiên bản 9.9.9", "Tài khoản mới chờ kích hoạt",
+                                       "Đăng nhập trên thiết bị mới"],
+                  f"Sau đăng nhập phải có: thông báo đã lưu + đã cập nhật + thiết bị mới; đang có {titles()}")
+            check(app.notifications.unread_count == 3, f"Phải có 3 chưa đọc, đang có {app.notifications.unread_count}")
+            updated = next((item for item in app.notifications.items() if item.kind == "update"), None)
+            check(updated is not None and "từ phiên bản 9.9.8 lên 9.9.9" in updated.body
+                  and "Sửa lỗi in báo cáo" in updated.body and machine_name() in updated.body,
+                  "Thông báo cập nhật phải nêu phiên bản cũ, mới, tên máy và nội dung thay đổi")
+            check(database.row("app.updated.9.9.9.") is not None and database.row("auth.new_device.") is not None,
+                  "Thông báo do phần mềm tạo phải được ghi vào CSDL")
+            check(getattr(app.tray, "notifications", 0) == 0, "Cửa sổ đang hiện thì không dội bong bóng ở khay")
+            app.notifications.mark_all_read()
+            database.insert("sent-1", "Từ máy khác")
+            app.after(700, step_synced)
+
+        def step_synced():
+            read = [row["SourceId"] for row in database.rows if row["Email"] == admin and row["ReadAt"] is not None]
+            check(len(read) == 3, f"Bấm 'đã đọc tất cả' phải được ghi xuống CSDL cho 3 thông báo, đang có {read}")
+            check(all(row["ReadAt"] is None for row in database.rows if row["Email"] != admin)
+                  and "Của tài khoản khác" not in titles(), "Không được đụng tới thông báo của tài khoản khác")
+            check("Từ máy khác" in titles() and app.notifications.unread_count == 1,
+                  f"Thông báo do máy khác ghi phải hiện ở chuông, đang có {titles()}")
+            # Một tác vụ lỗi nhiều lần trong ngày chỉ sinh MỘT thông báo
+            for attempt in (1, 2, 3):
+                app._on_scheduler_event(SimpleNamespace(  # pylint: disable=protected-access
+                    kind="error", job_id="backup", name="Sao lưu CSDL", error=f"Lỗi lần {attempt}"))
+            check(len(titles("scheduler")) == 1, f"Phải có đúng 1 thông báo tác vụ lỗi, đang có {titles('scheduler')}")
+            # Bản mới tải xong từ hơn một ngày mà phần mềm chưa thoát: nhắc một lần, không lưu vào CSDL
+            staged = SimpleNamespace(version="9.9.10", force_restart=False, notes="Ghi chú bản 9.9.10")
+            app._on_update_staged(staged)  # pylint: disable=protected-access
+            check("Có bản cập nhật đang chờ cài" not in titles(), "Vừa tải xong thì chưa cần nhắc")
+            app._staged_seen["9.9.10"] -= 25 * 3600  # pylint: disable=protected-access
+            app._on_update_staged(staged)  # pylint: disable=protected-access
+            app._on_update_staged(staged)  # pylint: disable=protected-access
+            check(titles().count("Có bản cập nhật đang chờ cài") == 1, "Quá hạn chờ thì nhắc đúng một lần")
+            app.after(600, step_logout)
+
+        def step_logout():
+            check(database.row("scheduler.error.") is not None and database.row("scheduler.error.")["Body"]
+                  == "Lỗi lần 3", "Thông báo tác vụ lỗi phải được lưu với nội dung của lần lỗi gần nhất")
+            check(database.row("app.update.pending.") is None, "Lời nhắc 'chờ cài' chỉ nằm trong bộ nhớ")
+            app.logout()
+            check(not app.notifications.items(), "Đăng xuất chưa xóa thông báo của phiên trước")
+            check(app._notification_store is None, "Đăng xuất phải dừng việc lưu thông báo")  # pylint: disable=protected-access
+            database.insert("sent-2", "Trong lúc đăng xuất")
+            app.after(500, step_login_again)
+
+        def step_login_again():
+            check(not app.notifications.items(), "Đã đăng xuất thì thông báo của tài khoản không được lọt vào chuông")
+            database.known_machines.append(machine_name())      # lần này máy đã có trong lịch sử đăng nhập
+            login("token-2")
+            app.after(900, step_restored)
+
+        def step_restored():
+            items = app.notifications.items()
+            check(len(items) == 6, f"Đăng nhập lại phải thấy đủ 6 thông báo đã lưu, đang có {titles()}")
+            check(titles().count("Phần mềm đã cập nhật lên phiên bản 9.9.9") == 1
+                  and titles().count("Đăng nhập trên thiết bị mới") == 1, "Không được báo lặp ở lần đăng nhập sau")
+            check("Có bản cập nhật đang chờ cài" not in titles(), "Lời nhắc chỉ trong bộ nhớ không được nạp lại")
+            unread = sorted(item.title for item in items if not item.read)
+            check(unread == ["Trong lúc đăng xuất", "Tác vụ tự động lỗi: Sao lưu CSDL", "Từ máy khác"],
+                  f"Trạng thái đã đọc phải giữ nguyên qua lần đăng nhập, chưa đọc đang là {unread}")
+            check(admin not in journal_path.read_text(encoding="utf-8"), "Nhật ký phiên bản không ghi nguyên email")
+            app.on_closing(force_close=True)
+
+        app.after(600, step_login)
+        app.after(30000, lambda: (failures.append("Quá thời gian chờ"), app.on_closing(force_close=True)))
+        try:
+            app.mainloop()
+        except Exception:  # pylint: disable=broad-except
+            failures.append("mainloop lỗi: " + traceback.format_exc())
+        finally:
+            app.destroy()
+
+    leftover = [thread.name for thread in threading.enumerate()
+                if thread is not threading.main_thread() and not thread.daemon]
+    check(not leftover, f"Còn luồng không phải daemon sau khi thoát: {leftover}")
+    if collector.records:
+        failures.append("Có lỗi được ghi log:\n  " + "\n  ".join(collector.records[:10]))
+    return _report(failures, started)
+
+
 def run_startup_failure(mode: str) -> int:
     """
     Hai tình huống khởi động không thành, chạy qua đúng hàm main.run_app():
@@ -815,6 +1045,8 @@ if __name__ == "__main__":
         sys.exit(run_restart_notice())
     if MODE == "remote-logout":
         sys.exit(run_remote_logout())
+    if MODE == "notifications":
+        sys.exit(run_saved_notifications())
     if MODE in ("locked-config", "broken-start"):
         sys.exit(run_startup_failure(MODE))
     sys.exit(run())

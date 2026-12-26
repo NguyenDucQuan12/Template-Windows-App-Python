@@ -1,13 +1,13 @@
 # Lớp truy cập CSDL (MyDatabase)
 
 Tệp này là cửa ngõ duy nhất giữa phần mềm và cơ sở dữ liệu SQL Server của chính ứng dụng: tài khoản, hồ sơ,
-liên kết Google/Facebook, phiên đăng nhập và mã OTP. Mọi màn hình (đăng nhập, quản lý tài khoản, trò chuyện) và
+liên kết Google/Facebook, phiên đăng nhập, mã OTP và thông báo của chuông. Mọi màn hình (đăng nhập, quản lý tài khoản, trò chuyện) và
 các tác vụ lập lịch đều đi qua lớp `MyDatabase` ở đây, không tự viết SQL. Vì nó quyết định ai được đăng nhập và
 dữ liệu có bị ghi dở hay không, đây là tệp trọng yếu về bảo mật và toàn vẹn dữ liệu.
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/services/database_service.py`](../../src/services/database_service.py) | 1626 | Lớp `MyDatabase`: gọi stored procedure trong danh sách cho phép, quản lý phiên đăng nhập, OTP, đổi quyền; trả kết quả theo một dict chuẩn |
+| [`src/services/database_service.py`](../../src/services/database_service.py) | 1938 | Lớp `MyDatabase`: gọi stored procedure trong danh sách cho phép, quản lý phiên đăng nhập, OTP, đổi quyền; trả kết quả theo một dict chuẩn |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-26. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
@@ -37,39 +37,47 @@ trong `docs/database/10…25_*.sql`, vào `src/services/hash.py` (băm mật kh�
 | `_who()`, `_positive()`, `_dob()`, `_utc()` | 151–203 | Chọn UserId hay email, kiểm tra số nguyên dương, ngày sinh, đổi giờ về UTC |
 | `_token_hash()`, `_odbc_value()` | 206–224 | Băm token, bọc giá trị chuỗi kết nối |
 | `_DEVICE_INFO_WITH_ADDRESS`, `_ACTIVITY_UNAVAILABLE_CODES`, `_ACTIVITY_RETRY_SECONDS` | 226–236 | Biểu thức SQL nối địa chỉ IP vào mô tả thiết bị; hai hằng số của bảng ghi nhịp hoạt động |
-| `_error()`, `_otp_hmac_key()` | 239–269 | Dict lỗi chuẩn, khóa HMAC của OTP |
-| `MyDatabase.__init__()` | 272–331 | Dựng chuỗi kết nối ODBC, chọn cách đăng nhập SQL Server |
-| `from_settings()`, `check_connection()`, `test_connection()` | 333–372 | Tạo từ cấu hình; thử kết nối (hai mức chi tiết) |
-| `_connect()`, `_close()` | 374–399 | Mở một kết nối có hạn thời gian; đóng tài nguyên an toàn |
-| `_cursor()` bản cũ (đã chú thích hết) | 401–433 | Bản lưu để tham khảo; bản đang chạy nằm ở lớp cha |
-| `_transaction()`, `_read_sets()` | 435–462 | Mở giao dịch do Python quản lý; đọc hết mọi tập kết quả |
-| `_success()`, `_failure()` | 464–505 | Dựng dict kết quả thành công / thất bại |
-| `_execute_query()` | 507–540 | Chạy một câu SQL có tham số, không bao giờ ném lỗi CSDL ra ngoài |
-| `_call()`, `_check_connection()` | 542–559 | Gọi stored procedure theo tên ngắn; `SELECT 1` |
-| `_require_changed()`, `_check_user_exists()` | 561–581 | Hai hàm phụ (hiện chưa nơi nào gọi) |
-| `get_user()`, `list_users_page()`, `list_users()` | 583–661 | Đọc một tài khoản; đọc danh sách theo trang / theo offset |
-| `get_information_all_user()`, `get_username()` | 663–701 | Đọc toàn bộ tài khoản; lấy tên hiển thị theo email |
-| `_hash_password()`, `create_new_user()` | 703–735 | Băm mật khẩu; đăng ký tài khoản nội bộ |
-| `update_user_profile()` | 737–758 | Sửa hồ sơ, phân biệt "không đổi" với "xóa giá trị" |
-| `activate_user()`, `set_user_status()`, `change_email_user()`, `delete_account()` | 760–794 | Khóa/mở, ghi chú trạng thái, đổi email, xóa tài khoản |
-| `get_local_credentials()`, `get_password_salt_password_privilege_user()` | 796–830 | Lấy hash/salt để kiểm tra mật khẩu ở phía Python |
-| `record_local_login()`, `update_last_login_at()`, `login_local()` | 832–884 | Ghi nhận đăng nhập; đăng nhập trọn gói bằng email + mật khẩu |
-| `update_password_user()` | 886–910 | Đặt mật khẩu mới có kiểm tra `AuthVersion` |
-| `_provider()`, `resolve_or_register_external_user()` | 912–958 | Đăng nhập/đăng ký bằng Google, Facebook |
-| `link_external_account()`, `link_google_account()`, `unlink_external_account()` | 960–994 | Thêm/bỏ liên kết tài khoản ngoài |
-| `_lock_user()` | 996–1030 | Xin khóa ứng dụng rồi khóa dòng `Users` trong giao dịch |
-| `change_role_user()` | 1032–1076 | Đổi quyền và vô hiệu hóa mọi phiên cũ |
-| `create_session_by_email()` | 1078–1139 | Cấp token phiên đăng nhập (CSDL chỉ lưu mã băm) |
-| `get_user_by_session()` | 1141–1181 | Tra người dùng từ token; chỉ nhận phiên còn hiệu lực |
-| `revoke_session()`, `revoke_all_sessions_by_email()`, `revoke_session_by_id()` | 1183–1240 | Thu hồi một phiên / mọi phiên |
-| `list_sessions_by_email()` | 1242–1270 | Liệt kê phiên đang sống của một tài khoản |
-| `_activity_usable()`, `_note_activity_result()` | 1272–1291 | Bỏ qua bảng ghi nhịp hoạt động trong 10 phút khi CSDL chưa có bảng đó |
-| `check_session()` | 1293–1329 | Phiên còn dùng được không, kèm lý do; phần mềm đang mở gọi định kỳ |
-| `touch_session()` | 1331–1366 | Ghi nhịp "phiên này đang mở phần mềm" |
-| `list_login_sessions()` | 1368–1450 | Phiên đăng nhập của mọi tài khoản hoặc một tài khoản, kèm thiết bị, trạng thái, lần hoạt động cuối |
-| `cleanup_expired_sessions()` | 1452–1470 | Dọn phiên cũ |
-| `_otp_digest()`, `update_otp_and_time_expired()`, `get_otp_and_expired_time()`, `verify_and_consume_otp()` | 1472–1618 | Lưu OTP dạng HMAC, kiểm tra và "tiêu" OTP |
-| Khối `if __name__ == '__main__'` | 1620–1626 | Chạy thử nhanh khi mở thẳng tệp |
+| `_NOTIFICATION_UNAVAILABLE_CODES` … `_NOTIFICATION_READ_BATCH` | 237–249 | Hằng số của bảng lưu thông báo `dbo.UserNotifications` |
+| `_error()`, `_notification_fields()`, `_otp_hmac_key()` | 252–296 | Dict lỗi chuẩn, chuẩn hóa nội dung thông báo, khóa HMAC của OTP |
+| `MyDatabase.__init__()` | 299–358 | Dựng chuỗi kết nối ODBC, chọn cách đăng nhập SQL Server |
+| `from_settings()`, `check_connection()`, `test_connection()` | 360–399 | Tạo từ cấu hình; thử kết nối (hai mức chi tiết) |
+| `_connect()`, `_close()` | 401–426 | Mở một kết nối có hạn thời gian; đóng tài nguyên an toàn |
+| `_cursor()` bản cũ (đã chú thích hết) | 428–460 | Bản lưu để tham khảo; bản đang chạy nằm ở lớp cha |
+| `_transaction()`, `_read_sets()` | 462–489 | Mở giao dịch do Python quản lý; đọc hết mọi tập kết quả |
+| `_success()`, `_failure()` | 491–532 | Dựng dict kết quả thành công / thất bại |
+| `_execute_query()` | 534–567 | Chạy một câu SQL có tham số, không bao giờ ném lỗi CSDL ra ngoài |
+| `_call()`, `_check_connection()` | 569–586 | Gọi stored procedure theo tên ngắn; `SELECT 1` |
+| `_require_changed()`, `_check_user_exists()` | 588–608 | Hai hàm phụ (hiện chưa nơi nào gọi) |
+| `get_user()`, `list_users_page()`, `list_users()` | 610–688 | Đọc một tài khoản; đọc danh sách theo trang / theo offset |
+| `get_information_all_user()`, `get_username()` | 690–728 | Đọc toàn bộ tài khoản; lấy tên hiển thị theo email |
+| `_hash_password()`, `create_new_user()` | 730–762 | Băm mật khẩu; đăng ký tài khoản nội bộ |
+| `update_user_profile()` | 764–785 | Sửa hồ sơ, phân biệt "không đổi" với "xóa giá trị" |
+| `activate_user()`, `set_user_status()`, `change_email_user()`, `delete_account()` | 787–821 | Khóa/mở, ghi chú trạng thái, đổi email, xóa tài khoản |
+| `get_local_credentials()`, `get_password_salt_password_privilege_user()` | 823–857 | Lấy hash/salt để kiểm tra mật khẩu ở phía Python |
+| `record_local_login()`, `update_last_login_at()`, `login_local()` | 859–911 | Ghi nhận đăng nhập; đăng nhập trọn gói bằng email + mật khẩu |
+| `update_password_user()` | 913–937 | Đặt mật khẩu mới có kiểm tra `AuthVersion` |
+| `_provider()`, `resolve_or_register_external_user()` | 939–985 | Đăng nhập/đăng ký bằng Google, Facebook |
+| `link_external_account()`, `link_google_account()`, `unlink_external_account()` | 987–1021 | Thêm/bỏ liên kết tài khoản ngoài |
+| `_lock_user()` | 1023–1057 | Xin khóa ứng dụng rồi khóa dòng `Users` trong giao dịch |
+| `change_role_user()` | 1059–1103 | Đổi quyền và vô hiệu hóa mọi phiên cũ |
+| `create_session_by_email()` | 1105–1166 | Cấp token phiên đăng nhập (CSDL chỉ lưu mã băm) |
+| `get_user_by_session()` | 1168–1208 | Tra người dùng từ token; chỉ nhận phiên còn hiệu lực |
+| `revoke_session()`, `revoke_all_sessions_by_email()`, `revoke_session_by_id()` | 1210–1267 | Thu hồi một phiên / mọi phiên |
+| `list_sessions_by_email()` | 1269–1297 | Liệt kê phiên đang sống của một tài khoản |
+| `_activity_usable()`, `_note_activity_result()` | 1299–1318 | Bỏ qua bảng ghi nhịp hoạt động trong 10 phút khi CSDL chưa có bảng đó |
+| `check_session()` | 1320–1356 | Phiên còn dùng được không, kèm lý do; phần mềm đang mở gọi định kỳ |
+| `touch_session()` | 1358–1393 | Ghi nhịp "phiên này đang mở phần mềm" |
+| `list_login_sessions()` | 1395–1477 | Phiên đăng nhập của mọi tài khoản hoặc một tài khoản, kèm thiết bị, trạng thái, lần hoạt động cuối |
+| `cleanup_expired_sessions()` | 1479–1497 | Dọn phiên cũ |
+| `_notifications_unavailable()`, `_note_notification_result()` | 1499–1524 | Bỏ qua bảng lưu thông báo trong 10 phút khi CSDL chưa có bảng đó |
+| `save_notification()` | 1526–1571 | Ghi một thông báo của tài khoản đang đăng nhập; trùng mã thì cập nhật |
+| `list_notifications()` | 1573–1630 | Đọc lịch sử thông báo, hoặc chỉ các thay đổi từ lần hỏi trước |
+| `mark_notifications_read()` | 1632–1663 | Đánh dấu đã đọc một số thông báo hoặc tất cả |
+| `send_notification()` | 1665–1717 | Gửi thông báo cho tài khoản khác, cho một nhóm quyền hoặc cho mọi tài khoản |
+| `resolve_notifications()`, `purge_notifications()` | 1719–1753 | Đánh dấu đã đọc cho mọi người nhận; xóa thông báo quá hạn giữ |
+| `list_own_login_devices()` | 1755–1782 | Lịch sử đăng nhập của chính tài khoản đang giữ phiên |
+| `_otp_digest()`, `update_otp_and_time_expired()`, `get_otp_and_expired_time()`, `verify_and_consume_otp()` | 1784–1930 | Lưu OTP dạng HMAC, kiểm tra và "tiêu" OTP |
+| Khối `if __name__ == '__main__'` | 1932–1938 | Chạy thử nhanh khi mở thẳng tệp |
 
 **Bảy ý cần nắm trước khi đọc từng dòng**
 
@@ -192,7 +200,7 @@ PROCEDURES = {    # ◄ khóa = tên ngắn dùng trong Python; giá trị = (t�
 }
 ```
 
-Vì sao cần một "danh sách cho phép": hàm `_call()` (dòng 542) chỉ nhận tên ngắn ở cột trái rồi tự ghép câu
+Vì sao cần một "danh sách cho phép": hàm `_call()` (dòng 569) chỉ nhận tên ngắn ở cột trái rồi tự ghép câu
 `EXEC dbo.<tên> @ThamSo=?`. Tên procedure và tên tham số vì thế luôn là hằng do lập trình viên viết; không có đường
 nào để chuỗi do người dùng nhập trở thành một phần của câu lệnh. `('Email',)` có dấu phẩy cuối vì bộ (tuple) một
 phần tử trong Python bắt buộc viết như vậy.
@@ -261,7 +269,7 @@ ERRORS = {    # ◄ khóa = số lỗi của SQL Server; giá trị = (mã ngắ
 }
 ```
 
-Bảng này được dùng ở đúng một nơi: `_failure()` (dòng 477). Hàm đó tìm số lỗi trong thông báo ODBC, tra bảng, rồi
+Bảng này được dùng ở đúng một nơi: `_failure()` (dòng 504). Hàm đó tìm số lỗi trong thông báo ODBC, tra bảng, rồi
 chỉ trả ra `code` và `message` ở đây. Số lỗi nào KHÔNG có trong bảng đều thành `DATABASE_ERROR` – "Không thể xử lý
 cơ sở dữ liệu." (ví dụ lỗi đăng nhập 18456, hết thời gian truy vấn). Khi thêm
 một `THROW` mới trong SQL, phải thêm một dòng ở đây thì người dùng mới thấy câu báo lỗi cụ thể.
@@ -299,7 +307,7 @@ def _optional(value, name, maximum):    # ◄ như _text() nhưng cho trường 
   2 nhưng `len('a😀'.encode('utf-16-le')) // 2` là 3, vì biểu tượng cảm xúc chiếm hai đơn vị. Đo đúng ở đây thì
   người dùng nhận câu báo "vượt giới hạn" rõ ràng thay vì lỗi cắt chuỗi khó hiểu từ SQL Server.
 - Ký tự NUL (`'\x00'`): tầng C của ODBC coi NUL là hết chuỗi, nên chuỗi có NUL có thể bị cắt ngầm. Hàm
-  `_otp_digest()` (dòng 1481) còn dùng NUL làm dấu ngăn các trường, nên đầu vào tuyệt đối không được chứa nó.
+  `_otp_digest()` (dòng 1793) còn dùng NUL làm dấu ngăn các trường, nên đầu vào tuyệt đối không được chứa nó.
 - Các hàm kiểm tra ở mức mô-đun đều NÉM `ValueError` chứ không trả dict lỗi: truyền sai kiểu là lỗi của mã gọi,
   cần lộ ra sớm lúc viết chương trình.
 
@@ -436,7 +444,7 @@ def _odbc_value(value):    # ◄ bọc một giá trị để đặt an toàn v�
     return '{' + value.replace('}', '}}') + '}'    # ◄ quy tắc ODBC: phần trong {...} được lấy nguyên văn, dấu } bên trong viết đôi thành }}
 ```
 
-**Vì sao token dùng SHA-256 còn mật khẩu thì không.** Token do máy sinh từ 32 byte ngẫu nhiên (dòng 1099), không
+**Vì sao token dùng SHA-256 còn mật khẩu thì không.** Token do máy sinh từ 32 byte ngẫu nhiên (dòng 1126), không
 ai "đoán theo từ điển" được, nên một hàm băm nhanh là đủ; lại cần nhanh vì mỗi yêu cầu của trang Trò chuyện đều
 phải tra token. Token cũng không cần salt: muốn tìm đúng dòng bằng `WHERE TokenHash=?` thì cùng một token phải luôn
 cho cùng một mã băm. Lợi ích: lộ bảng `AuthSessions` thì kẻ xấu chỉ có mã băm, không dựng lại được token để mạo
@@ -466,9 +474,32 @@ _ACTIVITY_RETRY_SECONDS = 600                                   # ◄ 10 phút
 
 **Vì sao có `CAST(? AS NVARCHAR(256))`.** Trước khi chạy, trình điều khiển ODBC hỏi SQL Server kiểu của từng tham số. `CONCAT()` nhận mọi kiểu nên máy chủ không suy ra được kiểu của dấu `?` đứng trần trong đó. Bọc `CAST` cho máy chủ biết đây là chuỗi; các tham số còn lại của câu `INSERT` nhờ vậy vẫn được suy ra đúng kiểu cột như trước (`varchar(16)`, `int`, `binary(32)`...).
 
-Hai hằng số sau phục vụ bảng tùy chọn `dbo.AuthSessionActivity` (tạo bằng `docs/database/07_table_auth_session_activity.sql`). Phần mềm phải chạy được cả khi CSDL chưa có bảng này; xem `_note_activity_result()` ở dòng 1280.
+Hai hằng số sau phục vụ bảng tùy chọn `dbo.AuthSessionActivity` (tạo bằng `docs/database/07_table_auth_session_activity.sql`). Phần mềm phải chạy được cả khi CSDL chưa có bảng này; xem `_note_activity_result()` ở dòng 1307.
 
-### Dòng 239–269 — `_error()` và `_otp_hmac_key()`
+### Dòng 237–249 — Hằng số của bảng lưu thông báo
+
+```python
+# Bảng dbo.UserNotifications (lưu thông báo của chuông) cũng là bảng tùy chọn, tạo bằng
+# docs/database/08_table_user_notifications.sql: gặp các mã lỗi dưới thì thông báo chỉ nằm trong bộ nhớ như
+# trước, và sau _NOTIFICATION_RETRY_SECONDS giây mới thử lại.
+_NOTIFICATION_UNAVAILABLE_CODES = ('MISSING_SCHEMA', 'PERMISSION_DENIED')    # ◄ cùng hai mã như bảng ghi nhịp: lỗi 208 (không có bảng) và 229 (không có quyền)
+_NOTIFICATION_RETRY_SECONDS = 600    # ◄ 10 phút
+_NOTIFICATION_SEVERITIES = ('info', 'success', 'warning', 'error', 'critical')    # ◄ trùng với ràng buộc `CK_UserNotifications_Severity` của bảng và với `SEVERITIES` trong `notification_service.py`
+# Nội dung một thông báo dưới dạng bảng một dòng. Kiểu cột khai báo rõ bằng CAST vì trình điều khiển ODBC
+# không tự suy ra được kiểu của tham số nằm trong danh sách SELECT.
+# ◄ sáu dấu `?` theo đúng thứ tự mà `_notification_fields()` trả về; độ dài trong `CAST` bằng độ dài cột của bảng
+_NOTIFICATION_ROW = ("SELECT CAST(? AS NVARCHAR(32)) AS Source, CAST(? AS NVARCHAR(128)) AS SourceId, "
+                     "CAST(? AS NVARCHAR(200)) AS Title, CAST(? AS NVARCHAR(2000)) AS Body, "
+                     "CAST(? AS NVARCHAR(16)) AS Severity, CAST(? AS NVARCHAR(64)) AS Kind")
+# Số thông báo đánh dấu "đã đọc" trong một câu lệnh (mỗi thông báo dùng hai tham số)
+_NOTIFICATION_READ_BATCH = 40    # ◄ 40 thông báo = 80 tham số, cộng 1 cho email: còn rất xa giới hạn 2100 tham số của SQL Server
+```
+
+Bảng `dbo.UserNotifications` (tạo bằng `docs/database/08_table_user_notifications.sql`) lưu thông báo của chuông để lần mở phần mềm sau còn thấy. Giống bảng ghi nhịp hoạt động, đây là bảng TÙY CHỌN: CSDL chưa có nó thì phần mềm vẫn chạy, thông báo chỉ nằm trong bộ nhớ như trước. Các hàm dùng bảng này nằm ở dòng 1499–1753.
+
+**Vì sao viết nội dung thông báo thành "bảng một dòng".** Hai câu lệnh ghi (`MERGE` trong `save_notification()` và `INSERT ... SELECT` trong `send_notification()`) đều cần ghép nội dung thông báo với các dòng của bảng `Users`. `_NOTIFICATION_ROW` là một câu `SELECT` không có `FROM`, trả đúng một dòng sáu cột; đặt nó sau `CROSS JOIN` thì mỗi người nhận có một bản của nội dung đó. `CAST(? AS NVARCHAR(n))` có cùng lý do như ở `_DEVICE_INFO_WITH_ADDRESS`: dấu `?` đứng trần trong danh sách `SELECT` không có kiểu để trình điều khiển ODBC suy ra.
+
+### Dòng 252–296 — `_error()`, `_notification_fields()` và `_otp_hmac_key()`
 
 ```python
 def _error(code, message):    # ◄ dựng dict "thất bại" đủ 7 khóa chuẩn, mọi phần dữ liệu đều rỗng
@@ -477,6 +508,21 @@ def _error(code, message):    # ◄ dựng dict "thất bại" đủ 7 khóa chu
     """
     return {'success': False, 'code': code, 'message': message, 'data': [],    # ◄ luôn đủ khóa: nơi gọi đọc result['data'] không bao giờ gặp KeyError
             'columns': [], 'records': [], 'result_sets': []}
+
+
+def _notification_fields(source, source_id, title, body, severity, kind):    # ◄ dùng chung cho `save_notification()` và `send_notification()`
+    """
+    Chuẩn hóa nội dung một thông báo cho vừa các cột của dbo.UserNotifications.
+    Nguồn và mã thông báo là khóa chống trùng nên không được cắt bớt: rỗng hoặc quá dài thì raise ValueError.
+    Tiêu đề, nội dung, nhãn quá dài thì cắt cho vừa cột; mức độ lạ được coi là 'info'.
+    """
+    source = _text(source, 'Nguồn thông báo', 32)    # ◄ `_text()` ném `ValueError` khi rỗng hoặc dài quá 32 ký tự
+    source_id = _text(source_id, 'Mã thông báo', 128)    # ◄ tương tự, tối đa 128 ký tự (bằng độ dài cột `SourceId`)
+    title = str(title or '').replace('\x00', '').strip()[:200] or '(không có tiêu đề)'    # ◄ bỏ ký tự NUL, cắt còn 200 ký tự; trống thì dùng câu mặc định
+    body = str(body or '').replace('\x00', '').strip()[:2000]    # ◄ cắt còn 2000 ký tự
+    kind = str(kind or '').replace('\x00', '').strip()[:64]    # ◄ cắt còn 64 ký tự
+    # ◄ sáu giá trị theo đúng thứ tự cột của `_NOTIFICATION_ROW`; mức độ lạ thành 'info' để không vi phạm ràng buộc CHECK của bảng
+    return source, source_id, title, body, severity if severity in _NOTIFICATION_SEVERITIES else 'info', kind
 
 
 # Khóa mặc định cũ của mẫu: ai đọc mã nguồn cũng biết, chỉ còn giữ để bản cài đặt cũ không hỏng OTP đang chờ
@@ -504,6 +550,8 @@ def _otp_hmac_key():    # ◄ lấy khóa bí mật dùng khi băm OTP; đọc l
     return _DEFAULT_OTP_HMAC_KEY.encode('utf-8')    # ◄ chưa cấp ở đâu: dùng khóa dự phòng để phần mềm vẫn chạy
 ```
 
+**`_notification_fields()`.** Hai cột `Source` và `SourceId` là khóa chống trùng của bảng thông báo. Cắt bớt một mã quá dài sẽ làm hai thông báo khác nhau trùng mã, nên hàm ném lỗi thay vì cắt. Tiêu đề, nội dung và nhãn loại thì chỉ để hiển thị, nên cắt cho vừa cột là đủ. Hàm cắt theo số ký tự Python. Chữ tiếng Việt nằm gọn trong một đơn vị UTF-16 nên con số này khớp với độ dài cột `NVARCHAR`; ký tự chiếm hai đơn vị (biểu tượng cảm xúc) có thể làm chuỗi dài hơn cột, và phần dư đó được `CAST(? AS NVARCHAR(n))` trong `_NOTIFICATION_ROW` cắt nốt.
+
 **Lưu ý bảo mật.** Khóa mặc định nằm ngay trong mã nguồn nên không còn là bí mật: khi chưa cấp `OTP_HMAC_KEY`, lớp
 bảo vệ "phải có khóa mới tính được mã băm OTP" coi như không có, và log có một dòng cảnh báo nhắc việc này. Khi
 triển khai thật, hãy đặt một chuỗi dài ngẫu nhiên cho `OTP_HMAC_KEY` và dùng GIỐNG NHAU trên mọi máy dùng chung
@@ -513,7 +561,7 @@ sẽ có cùng khóa mà người dùng không cần biết (xem [HUONG_DAN_KHOA
 `get_secret()` (`src/services/secret_store.py`) bỏ qua nguồn nào không đọc được (ví dụ giá trị `dpapi:...` mã hóa
 trên máy khác) và thử nguồn kế tiếp.
 
-### Dòng 272–295 — Lớp `MyDatabase` và phần đầu `__init__()`
+### Dòng 299–322 — Lớp `MyDatabase` và phần đầu `__init__()`
 
 ```python
 class MyDatabase(DatabaseConcurrencyMixin):    # ◄ kế thừa lớp "trộn" (mixin): nhận sẵn _cursor(), semaphore và phần đo thời gian
@@ -550,7 +598,7 @@ luồng giao diện không gây treo, và sai tên máy chủ hay mật khẩu c
 "Semaphore" là bộ đếm lượt: ai muốn dùng CSDL phải lấy một lượt, hết lượt thì chờ. Giới hạn này tính theo TỪNG đối
 tượng `MyDatabase`, nên cả phần mềm phải dùng chung một đối tượng thì con số 4 mới có nghĩa.
 
-### Dòng 297–331 — `__init__()`: chọn trình điều khiển, cách đăng nhập, dựng chuỗi kết nối
+### Dòng 324–358 — `__init__()`: chọn trình điều khiển, cách đăng nhập, dựng chuỗi kết nối
 
 ```python
         # Lưu thông tin kết nối và timeout.
@@ -598,7 +646,7 @@ Ví dụ chuỗi tạo ra khi đăng nhập bằng tài khoản Windows:
 hay ghi nó ra log. `TrustServerCertificate=yes` (mặc định) vẫn mã hóa đường truyền nhưng KHÔNG kiểm tra máy chủ có
 đúng là máy chủ thật; khi SQL Server đã có chứng chỉ do đơn vị tin cậy cấp, nên đặt `trust_server_certificate=False`.
 
-### Dòng 333–349 — `from_settings()` và `check_connection()`
+### Dòng 360–376 — `from_settings()` và `check_connection()`
 
 ```python
     @classmethod    # ◄ decorator: hàm bên dưới nhận chính LỚP (cls) làm tham số đầu, không cần có sẵn đối tượng nào
@@ -622,11 +670,11 @@ hay ghi nó ra log. `TrustServerCertificate=yes` (mặc định) vẫn mã hóa 
 
 "Decorator" là dòng bắt đầu bằng `@` đặt ngay trên một hàm để đổi cách hàm đó hoạt động. `to_database_kwargs()`
 (trong `src/services/db_config.py`) trả đúng 11 khóa trùng tên tham số của `__init__()`; khi chế độ đăng nhập là
-Windows, nó gửi `user_name=""` để rơi vào nhánh dòng 306. `check_connection()` được tác vụ lập lịch
+Windows, nó gửi `user_name=""` để rơi vào nhánh dòng 333. `check_connection()` được tác vụ lập lịch
 `check_database_health()` gọi (`src/schedule_work/builtin_tasks.py`). "Hàm chặn" nghĩa là luồng gọi phải đứng chờ:
 trường hợp xấu nhất là 10 giây chờ lượt cộng 5 giây chờ kết nối, nên gọi trên luồng giao diện sẽ làm cửa sổ đơ.
 
-### Dòng 351–372 — `test_connection()`: thử kết nối cho hộp thoại cấu hình
+### Dòng 378–399 — `test_connection()`: thử kết nối cho hộp thoại cấu hình
 
 ```python
     def test_connection(self):    # ◄ bản "nói rõ lý do": lỗi của trình điều khiển được ném thẳng ra cho người quản trị đọc
@@ -659,7 +707,7 @@ trường hợp xấu nhất là 10 giây chờ lượt cộng 5 giây chờ k�
 Server đang coi ta là ai (hữu ích khi dùng tài khoản Windows), `DB_NAME()` xác nhận đã vào đúng CSDL. Hàm được `test_database_settings()` trong `src/gui/db_setup_dialog.py` gọi trên một đối
 tượng `MyDatabase` tạm, tạo từ thông số người dùng vừa gõ trong hộp thoại.
 
-### Dòng 374–399 — `_connect()` và `_close()`
+### Dòng 401–426 — `_connect()` và `_close()`
 
 ```python
     def _connect(self, *, autocommit=True):    # ◄ mở MỘT kết nối mới; được _cursor() của lớp cha gọi sau khi đã có lượt
@@ -692,13 +740,13 @@ tượng `MyDatabase` tạm, tạo từ thông số người dùng vừa gõ tro
 
 Hai điều dễ hiểu nhầm:
 - Lời gọi `pyodbc.connect(...)` nằm NGOÀI khối `try`, nên khi không nối được máy chủ (sai mật khẩu, máy chủ tắt)
-  dòng log 371 không chạy; lỗi đi thẳng lên `_cursor()` rồi tới `_execute_query()` và được ghi ở dòng 527.
+  dòng log 371 không chạy; lỗi đi thẳng lên `_cursor()` rồi tới `_execute_query()` và được ghi ở dòng 554.
 - Hai hạn thời gian khác nhau: `timeout=` của `pyodbc.connect` chỉ áp cho bước đăng nhập; `conn.timeout` áp cho từng
   câu lệnh. Nhờ `pyodbc.pooling = True`, phần lớn lần gọi `_connect()` chỉ lấy lại một kết nối có sẵn trong hồ.
 
 `_close()` hiện không còn nơi nào gọi (chỉ còn trong đoạn mã cũ đã chú thích bên dưới); lớp cha tự đóng tài nguyên.
 
-### Dòng 401–433 — Bản `_cursor()` cũ (đã chú thích toàn bộ, không chạy)
+### Dòng 428–460 — Bản `_cursor()` cũ (đã chú thích toàn bộ, không chạy)
 
 ```python
     # ◄ Cả khối này là chú thích, Python bỏ qua hoàn toàn. Bản _cursor() đang chạy nằm ở
@@ -745,7 +793,7 @@ này sẽ ĐÈ lên bản của lớp cha và phần mềm mất semaphore. Bả
 lượt và có thể tự khóa lẫn nhau; (3) bắt `BaseException` nên cả khi chương trình bị ngắt giữa chừng vẫn ROLLBACK;
 (4) đo thời gian từng giai đoạn nếu nơi gọi bật phép đo.
 
-### Dòng 435–462 — `_transaction()` và `_read_sets()`
+### Dòng 462–489 — `_transaction()` và `_read_sets()`
 
 ```python
     def _transaction(self):    # ◄ dùng: `with self._transaction() as cursor:` -> mọi câu SQL trong khối thuộc MỘT giao dịch
@@ -795,7 +843,7 @@ dọn dẹp của nó chạy khi rời khối lệnh, dù rời bằng cách ch�
 một bảng rồi sau đó mới `THROW`, pyodbc chỉ báo lỗi khi ta gọi `nextset()` tới chỗ đó. Dừng đọc sau bảng đầu tiên sẽ
 báo "thành công" cho một thao tác thật ra đã thất bại và đã bị ROLLBACK.
 
-### Dòng 464–474 — `_success()`: dựng dict kết quả thành công
+### Dòng 491–501 — `_success()`: dựng dict kết quả thành công
 
 ```python
     @staticmethod
@@ -815,7 +863,7 @@ Ví dụ với `usp_User_Get` (trả 2 tập): `result['records'][0]` là dòng 
 nằm ở `result['result_sets'][1]['records']`. Câu `UPDATE` không có mệnh đề `OUTPUT` thì không sinh tập nào:
 `success=True` nhưng `data == []`.
 
-### Dòng 476–505 — `_failure()`: đổi ngoại lệ thành dict lỗi
+### Dòng 503–532 — `_failure()`: đổi ngoại lệ thành dict lỗi
 
 ```python
     @staticmethod
@@ -860,7 +908,7 @@ thẳng lên màn hình vừa khó hiểu vừa lộ cấu trúc hệ thống. V
 `error_id` nối câu đó với nhật ký. Lưu ý phép dò số lỗi dựa trên VĂN BẢN: nếu phần lời của thông báo tình cờ có
 một số 3–5 chữ số trong ngoặc đứng trước số lỗi thật và số đó có trong `ERRORS`, lỗi sẽ bị phân loại nhầm.
 
-### Dòng 507–540 — `_execute_query()`: chạy một câu SQL và luôn trả dict
+### Dòng 534–567 — `_execute_query()`: chạy một câu SQL và luôn trả dict
 
 ```python
     def _execute_query(self, query, params=None, *, transactional=True, metric=False):    # ◄ mọi câu SQL của lớp đều đi qua đây hoặc _transaction()
@@ -905,13 +953,13 @@ một số 3–5 chữ số trong ngoặc đứng trước số lỗi thật và
 - Mặc định `transactional=True` (câu SQL viết tay chạy trong giao dịch); riêng `_call()` truyền `False`.
 - `return` nằm SAU khối `with`: nếu bước COMMIT hay bước đóng kết nối thất bại thì ngoại lệ vẫn rơi vào `except` và
   kết quả là thất bại, không có chuyện báo thành công khi chưa chốt được dữ liệu.
-- Dòng 527 ghi `str(exc)` vào log, trái với chủ trương ghi ở dòng 483 và 489 ("Không log str(exc)"). Thông báo ODBC
+- Dòng 554 ghi `str(exc)` vào log, trái với chủ trương ghi ở dòng 510 và 516 ("Không log str(exc)"). Thông báo ODBC
   có thể mang dữ liệu riêng tư, ví dụ lỗi trùng khóa (2627) in kèm giá trị bị trùng, tức một địa chỉ email. Tệp log
   vì thế cần được giữ kín như dữ liệu người dùng.
 - `metric=True` hiện không nơi nào trong ứng dụng dùng; `src/services/test_database_load.py` (công cụ đo tải) gọi
   thẳng `_execute_query()` và tự đo.
 
-### Dòng 542–559 — `_call()`: gọi stored procedure theo tên ngắn; `_check_connection()`
+### Dòng 569–586 — `_call()`: gọi stored procedure theo tên ngắn; `_check_connection()`
 
 ```python
     def _call(self, action, *values):    # ◄ ví dụ: self._call('get', None, 'a@b.vn')
@@ -947,7 +995,7 @@ tự mở và tự đóng giao dịch của mình để nắm chắc việc COMM
 vì theo vị trí còn giúp bỏ qua được tham số không dùng nữa của procedure, như `@AccountEmail` của
 `usp_User_LoginExternal`.
 
-### Dòng 561–581 — `_require_changed()` và `_check_user_exists()`
+### Dòng 588–608 — `_require_changed()` và `_check_user_exists()`
 
 ```python
     @staticmethod
@@ -976,7 +1024,7 @@ vì theo vị trí còn giúp bỏ qua được tham số không dùng nữa c�
 Hai hàm này hiện không được gọi ở đâu trong dự án (đã tìm trong `src` và `tests`). Chúng vẫn nêu một nguyên tắc
 đúng: "không tìm thấy" và "không kiểm tra được" là hai kết quả khác nhau, không được gộp làm một.
 
-### Dòng 583–618 — `get_user()` và `list_users_page()`: đọc một tài khoản, đọc một trang
+### Dòng 610–645 — `get_user()` và `list_users_page()`: đọc một tài khoản, đọc một trang
 
 ```python
     def get_user(self, email=None, *, user_id=None):    # ◄ gọi get_user('a@b.vn') hoặc get_user(user_id='0123456789ABCDEF')
@@ -1024,11 +1072,11 @@ Không tìm thấy tài khoản thì `usp_User_Get` chạy `THROW 51100`, nên `
 `code='NOT_FOUND'`, `user=None`. Dòng hồ sơ không bao giờ chứa hash hay salt mật khẩu, nên đưa `result['user']` lên
 giao diện là an toàn.
 
-Chú thích gốc ở dòng 604 nói hàm "trả về lỗi INVALID_INPUT", nhưng thực tế `_positive()` NÉM `ValueError` khi giá
-trị sai; hai dòng 607–608 là mã chết. `usp_User_List` sắp theo `CreatedAt DESC, UserId` nên thứ tự các trang ổn định
+Chú thích gốc ở dòng 631 nói hàm "trả về lỗi INVALID_INPUT", nhưng thực tế `_positive()` NÉM `ValueError` khi giá
+trị sai; hai dòng 634–635 là mã chết. `usp_User_List` sắp theo `CreatedAt DESC, UserId` nên thứ tự các trang ổn định
 giữa các lần gọi.
 
-### Dòng 620–641 — `list_users()`: đổi "offset/limit" thành "trang"
+### Dòng 647–668 — `list_users()`: đổi "offset/limit" thành "trang"
 
 ```python
     def list_users(self, offset=0, limit=100):    # ◄ kiểu gọi quen thuộc "bỏ qua offset dòng, lấy limit dòng"
@@ -1055,7 +1103,7 @@ giữa các lần gọi.
             return result    # ◄ lỗi CSDL: trả nguyên dict lỗi cho nơi gọi
 ```
 
-### Dòng 643–661 — `list_users()`: ghép phần còn thiếu từ trang kế tiếp
+### Dòng 670–688 — `list_users()`: ghép phần còn thiếu từ trang kế tiếp
 
 ```python
         # Lấy các dòng từ skip đến hết trang.
@@ -1083,7 +1131,7 @@ Ví dụ `list_users(offset=5, limit=10)`: `divmod(5, 10)` cho `page=0, skip=5`.
 dòng đầu còn dòng 5–9; vì còn thiếu 5 dòng nên lấy thêm 5 dòng đầu của trang 2 (dòng 10–14). Kết quả là dòng 5–14,
 đúng 10 dòng. Hàm này hiện không được nơi nào trong ứng dụng gọi.
 
-### Dòng 663–701 — `get_information_all_user()` và `get_username()`
+### Dòng 690–728 — `get_information_all_user()` và `get_username()`
 
 ```python
     def get_information_all_user(self):    # ◄ gom TẤT CẢ tài khoản bằng cách đọc lần lượt từng trang 200 dòng
@@ -1138,7 +1186,7 @@ thị thì chấp nhận được; đừng dùng kết quả này để đối s
 mật khẩu và `create_new_account_login_in_thread()` trước khi đăng ký. Chỉ hai khóa `columns`, `data` được thu gọn;
 `records` và `user` vẫn là cả dòng hồ sơ.
 
-### Dòng 703–735 — `_hash_password()` và `create_new_user()`: đăng ký tài khoản nội bộ
+### Dòng 730–762 — `_hash_password()` và `create_new_user()`: đăng ký tài khoản nội bộ
 
 ```python
     def _hash_password(self, password):    # ◄ biến mật khẩu gốc thành cặp (salt, mã băm) để lưu
@@ -1185,7 +1233,7 @@ giờ có tài khoản thiếu hồ sơ. Tài khoản mới chưa kích hoạt: 
 phải bắt các ngoại lệ này. Quyền luôn do procedure ghi cứng là `'User'`, tham số `privilege` chỉ tồn tại để từ chối
 giá trị khác.
 
-### Dòng 737–758 — `update_user_profile()`: sửa hồ sơ với ba trạng thái cho mỗi trường
+### Dòng 764–785 — `update_user_profile()`: sửa hồ sơ với ba trạng thái cho mỗi trường
 
 ```python
     def update_user_profile(self, email=None, *, user_id=None, username=None,    # ◄ username=None nghĩa là giữ nguyên tên hiển thị
@@ -1218,7 +1266,7 @@ Ví dụ: `update_user_profile('a@b.vn', phone_number=None)` xóa số điện t
 không thể diễn đạt được ý thứ nhất, nên mới cần cờ `@SetX` đi kèm từng trường. Hàm này hiện chưa có nơi gọi trong
 ứng dụng.
 
-### Dòng 760–794 — Khóa/mở tài khoản, ghi chú trạng thái, đổi email, xóa tài khoản
+### Dòng 787–821 — Khóa/mở tài khoản, ghi chú trạng thái, đổi email, xóa tài khoản
 
 ```python
     def activate_user(self, email=None, activate=True, *, user_id=None):    # ◄ Admin duyệt (kích hoạt) hoặc khóa một tài khoản
@@ -1260,7 +1308,7 @@ không thể diễn đạt được ý thứ nhất, nên mới cần cờ `@Set
 
 **Liên hệ với `AuthVersion`.** `usp_User_Activate` và `usp_User_Deactivate` tăng `AuthVersion` thêm 1 khi trạng thái
 thật sự đổi; `usp_User_ChangeEmail` luôn tăng. Hệ quả: khóa một tài khoản làm MỌI phiên đăng nhập của người đó mất
-hiệu lực ngay ở lần kiểm tra kế tiếp (xem `get_user_by_session()`, dòng 1141), không cần xóa từng phiên.
+hiệu lực ngay ở lần kiểm tra kế tiếp (xem `get_user_by_session()`, dòng 1168), không cần xóa từng phiên.
 `usp_User_SetStatus` không tăng, vì ghi chú trạng thái không liên quan bảo mật.
 
 **Khi xóa.** Các bảng `UserProfiles`, `UserExternalLogin`, `AuthSessions`, `UserOTP` có khóa ngoại `ON DELETE
@@ -1271,7 +1319,7 @@ Trong ứng dụng, `activate_user()` và `delete_account()` được gọi từ
 (`src/gui/home_window.py`); `set_user_status()` và `change_email_user()` chưa có nơi gọi. Lớp này KHÔNG kiểm tra
 người đang thao tác có phải Admin hay không: việc đó thuộc về giao diện gọi nó.
 
-### Dòng 796–830 — Lấy hash/salt để kiểm tra mật khẩu ở phía Python
+### Dòng 823–857 — Lấy hash/salt để kiểm tra mật khẩu ở phía Python
 
 ```python
     def get_local_credentials(self, email):    # ◄ hàm DUY NHẤT trả hash và salt mật khẩu ra khỏi CSDL
@@ -1322,7 +1370,7 @@ băm mật khẩu của người khác; scrypt chỉ làm việc dò ngược t�
 cũng không cùng một giao dịch: nếu tài khoản bị sửa giữa hai lần đọc, `AuthVersion` (lấy ở lần đầu) sẽ lệch và bị
 phát hiện ở bước ghi nhận đăng nhập hoặc tạo phiên (`AUTH_CHANGED`).
 
-### Dòng 832–852 — `record_local_login()` và `update_last_login_at()`
+### Dòng 859–879 — `record_local_login()` và `update_last_login_at()`
 
 ```python
     def record_local_login(self, user_id, expected_auth_version):    # ◄ gọi SAU khi mật khẩu đã được so khớp ở Python
@@ -1357,7 +1405,7 @@ bước 1 (hoặc tài khoản không còn mật khẩu) thì `THROW 51115` – 
 cập nhật `LastLoginAt`. Nhờ vậy một mật khẩu vừa bị đổi không thể còn dùng được "thêm một lần chót".
 `update_last_login_at()` hiện không có nơi gọi.
 
-### Dòng 854–884 — `login_local()`: đăng nhập trọn gói bằng email và mật khẩu
+### Dòng 881–911 — `login_local()`: đăng nhập trọn gói bằng email và mật khẩu
 
 ```python
     def login_local(self, email, password):    # ◄ đủ 3 bước: đọc hash -> so mật khẩu -> ghi nhận; KHÔNG tạo phiên đăng nhập
@@ -1398,7 +1446,7 @@ Tài khoản bị khóa chỉ lộ ra ở bước cuối (`ACCOUNT_INACTIVE`), t
 được trạng thái tài khoản. Trong ứng dụng, hàm này chỉ được khối chạy thử cuối tệp gọi; đăng nhập thật đi qua
 `password_login()` của `src/services/auth_adapter.py`, nơi làm lại đúng các bước trên rồi tạo thêm phiên đăng nhập.
 
-### Dòng 886–910 — `update_password_user()`: đặt mật khẩu mới
+### Dòng 913–937 — `update_password_user()`: đặt mật khẩu mới
 
 ```python
     # ◄ hai tham số sau dấu * phải truyền theo tên; expected_auth_version tuy mặc định None nhưng thực tế BẮT BUỘC (xem dòng 899)
@@ -1435,11 +1483,11 @@ hệ quả: (1) một yêu cầu cũ (ví dụ kết quả kiểm tra OTP từ t
 `AUTH_CHANGED`; (2) sau khi đổi thành công, mọi phiên đăng nhập và OTP cũ của tài khoản tự mất hiệu lực vì chúng
 mang số phiên bản cũ. Procedure cũng từ chối tài khoản chưa kích hoạt (`51104`).
 
-Chú thích gốc ở dòng 908 ghi tên procedure là `usp_User_UpdatePassword`; tên thật trong `PROCEDURES` là
+Chú thích gốc ở dòng 935 ghi tên procedure là `usp_User_UpdatePassword`; tên thật trong `PROCEDURES` là
 `usp_User_SetPassword`. Hai nơi gọi hàm này: màn hình quên mật khẩu (`src/gui/login_gui.py`, truyền `user_id` và
 `auth_version` nhận từ `verify_and_consume_otp()`) và chức năng Admin đổi mật khẩu (`src/gui/home_window.py`).
 
-### Dòng 912–929 — `_provider()`: kiểm tra nhà cung cấp đăng nhập ngoài
+### Dòng 939–956 — `_provider()`: kiểm tra nhà cung cấp đăng nhập ngoài
 
 ```python
     @staticmethod
@@ -1466,7 +1514,7 @@ Chú thích gốc ở dòng 908 ghi tên procedure là `usp_User_UpdatePassword`
 được so sánh nguyên văn. Phía SQL cũng so cột `ProviderUserId` bằng collation nhị phân
 (`Latin1_General_100_BIN2`), tức phân biệt hoa thường và từng byte.
 
-### Dòng 931–958 — `resolve_or_register_external_user()`: đăng nhập bằng Google/Facebook
+### Dòng 958–985 — `resolve_or_register_external_user()`: đăng nhập bằng Google/Facebook
 
 ```python
     def resolve_or_register_external_user(self, provider, provider_user_id,    # ◄ "tìm tài khoản ứng với danh tính ngoài này, chưa có thì tạo"
@@ -1499,7 +1547,7 @@ Chú thích gốc ở dòng 908 ghi tên procedure là `usp_User_UpdatePassword`
         return result    # ◄ success=True chưa có nghĩa là được đăng nhập: phải đọc cột result_code
 ```
 
-`usp_User_LoginExternal` (`docs/database/13_proc_user_login_external.sql`; chú thích gốc dòng 951 ghi nhầm tên) luôn
+`usp_User_LoginExternal` (`docs/database/13_proc_user_login_external.sql`; chú thích gốc dòng 978 ghi nhầm tên) luôn
 trả ít nhất một dòng, cột đầu tiên là `result_code`:
 
 | `result_code` | Ý nghĩa | CSDL đã làm gì |
@@ -1514,7 +1562,7 @@ trả ít nhất một dòng, cột đầu tiên là `result_code`:
 bằng cách cũ trước rồi mới liên kết. Một giả định quan trọng: procedure TIN rằng `provider_user_id` và
 `provider_email` đã được nơi gọi xác thực với Google/Facebook; hàm này không tự kiểm tra token nào cả.
 
-### Dòng 960–994 — Liên kết và hủy liên kết tài khoản ngoài
+### Dòng 987–1021 — Liên kết và hủy liên kết tài khoản ngoài
 
 ```python
     def link_external_account(self, user_id, provider, provider_user_id, provider_email=None):    # ◄ gắn thêm một cách đăng nhập cho tài khoản đã có
@@ -1570,7 +1618,7 @@ Nơi gọi phải đọc `result['data'][0][0]`; trang quản lý tài khoản (
 dòng bị xóa hoặc cập nhật khác dự kiến (dữ liệu vừa bị sửa ở nơi khác), và `ERRORS` đổi số này thành `UNEXPECTED_ROWS`
 với câu mời tải lại rồi thử lại.
 
-### Dòng 996–1030 — `_lock_user()`: xin khóa ứng dụng rồi khóa dòng tài khoản
+### Dòng 1023–1057 — `_lock_user()`: xin khóa ứng dụng rồi khóa dòng tài khoản
 
 ```python
     # SQL phụ dùng cùng tên application lock với bộ SP để tránh thứ tự khóa ngược.
@@ -1624,7 +1672,7 @@ với câu mời tải lại rồi thử lại.
    dịch kết thúc: kiểm tra xong rồi mới ghi, không ai chen vào giữa.
 
 Vì mọi nơi đều xin khóa ứng dụng TRƯỚC rồi mới khóa dòng, không thể xảy ra cảnh hai giao dịch giữ chéo khóa của
-nhau (deadlock). Đó là ý của chú thích ở dòng 996.
+nhau (deadlock). Đó là ý của chú thích ở dòng 1023.
 
 **Lưu ý.**
 - Khi không tìm thấy tài khoản, hàm ném `DatabaseError`; các hàm gọi nó vì thế trả mã chung `DATABASE_ERROR` chứ
@@ -1635,7 +1683,7 @@ nhau (deadlock). Đó là ý của chú thích ở dòng 996.
 - Tìm theo email dùng điều kiện bọc cột trong hàm (`LOWER(LTRIM(RTRIM(Email)))`) nên SQL Server phải quét cả bảng
   `Users`; truyền `user_id` thì tìm thẳng theo khóa chính.
 
-### Dòng 1032–1066 — `change_role_user()`: đổi quyền trong một giao dịch do Python quản lý
+### Dòng 1059–1093 — `change_role_user()`: đổi quyền trong một giao dịch do Python quản lý
 
 ```python
     def change_role_user(self, privilege, email=None, *, user_id=None):    # ◄ Admin đổi quyền (ví dụ 'User' -> 'Admin') cho một tài khoản
@@ -1675,7 +1723,7 @@ nhau (deadlock). Đó là ý của chú thích ở dòng 996.
                     """, (privilege, user['UserId']))    # ◄ luôn sửa theo UserId của dòng ĐÃ KHÓA, dù nơi gọi truyền email
 ```
 
-### Dòng 1068–1076 — `change_role_user()`: chốt giao dịch và báo kết quả
+### Dòng 1095–1103 — `change_role_user()`: chốt giao dịch và báo kết quả
 
 ```python
                 # Đọc kết quả từ con trỏ và trả về kết quả thành công với các bản ghi đã cập nhật.
@@ -1699,7 +1747,7 @@ lần lượt được xử lý, mỗi người tăng phiên bản một lần, 
 hay việc "còn ít nhất một Admin"; giao diện gọi nó (`src/gui/home_window.py`) phải bảo đảm chỉ truyền giá trị hợp
 lệ. Khi không tìm thấy tài khoản, kết quả là `DATABASE_ERROR` (do `_lock_user()` ném `DatabaseError`).
 
-### Dòng 1078–1110 — `create_session_by_email()`: sinh token, kiểm tra lại dưới khóa
+### Dòng 1105–1137 — `create_session_by_email()`: sinh token, kiểm tra lại dưới khóa
 
 ```python
     # ◄ cấp một phiên đăng nhập (cho tính năng "ghi nhớ đăng nhập"); chỉ gọi SAU khi người dùng đã xác thực xong
@@ -1738,7 +1786,7 @@ lệ. Khi không tìm thấy tài khoản, kết quả là `DATABASE_ERROR` (do 
                     return result    # ◄ `return` giữa khối with: giao dịch (chưa ghi gì) vẫn được đóng và kết nối vẫn được trả
 ```
 
-### Dòng 1112–1139 — `create_session_by_email()`: lưu mã băm của token, trả token gốc đúng một lần
+### Dòng 1139–1166 — `create_session_by_email()`: lưu mã băm của token, trả token gốc đúng một lần
 
 ```python
                 # Chèn một bản ghi mới vào bảng AuthSessions với thông tin người dùng, token hash, thời gian hết hạn và thông tin thiết bị.
@@ -1778,18 +1826,18 @@ phiên trên máy người dùng; CSDL chỉ giữ SHA-256 của nó trong cột
 `AuthVersion` tại thời điểm xác thực: đó là con số mà `get_user_by_session()` so lại mỗi lần dùng.
 
 **Vì sao kiểm tra lại dưới khóa.** Giữa lúc so mật khẩu và lúc cấp phiên có một khoảng hở. Nếu trong khoảng đó Admin
-khóa tài khoản hoặc người dùng đổi mật khẩu ở máy khác, `AuthVersion` đã tăng; phép so ở dòng 1107 (thực hiện khi
+khóa tài khoản hoặc người dùng đổi mật khẩu ở máy khác, `AuthVersion` đã tăng; phép so ở dòng 1134 (thực hiện khi
 đang giữ khóa nên không ai chen vào được) từ chối cấp phiên bằng mã `AUTH_CHANGED`.
 
 **Chi tiết nên biết.**
-- `expected_auth_version`, `days` sai kiểu làm hàm NÉM `ValueError` (hai dòng 1090–1091 nằm ngoài `try`).
-- Nhánh thiếu email (dòng 1089) trả dict lỗi không có khóa `token`; nơi gọi nên dùng `result.get('token')`.
+- `expected_auth_version`, `days` sai kiểu làm hàm NÉM `ValueError` (hai dòng 1117–1118 nằm ngoài `try`).
+- Nhánh thiếu email (dòng 1116) trả dict lỗi không có khóa `token`; nơi gọi nên dùng `result.get('token')`.
 - Cột `UserEmail` nhận đúng chuỗi `email` nơi gọi truyền vào, không phải email đã chuẩn hóa trong bảng `Users`.
-- Hai dòng 1127–1128 thực tế không chạy tới: nếu lệnh chèn không trả dòng nào thì dòng 1125 đã ném `IndexError`
+- Hai dòng 1154–1155 thực tế không chạy tới: nếu lệnh chèn không trả dòng nào thì dòng 1152 đã ném `IndexError`
   (và cũng rơi vào `except`).
 - Không giới hạn số phiên của một người; phiên cũ được dọn bởi `cleanup_expired_sessions()`.
 
-### Dòng 1141–1167 — `get_user_by_session()`: năm điều kiện để một phiên còn hợp lệ
+### Dòng 1168–1194 — `get_user_by_session()`: năm điều kiện để một phiên còn hợp lệ
 
 ```python
     def get_user_by_session(self, session_token):    # ◄ "token này có còn là một phiên hợp lệ không, và là của ai?"
@@ -1821,7 +1869,7 @@ khóa tài khoản hoặc người dùng đổi mật khẩu ở máy khác, `Au
             """, (_token_hash(session_token),), transactional=False)    # ◄ băm token ở Python rồi mới gửi; chỉ đọc nên không cần giao dịch
 ```
 
-### Dòng 1169–1181 — `get_user_by_session()`: chuẩn hóa kết quả
+### Dòng 1196–1208 — `get_user_by_session()`: chuẩn hóa kết quả
 
 ```python
         if result['success']:
@@ -1850,7 +1898,7 @@ vội". Cả hai đều có `success=False`. Ngoài ra `_token_hash()` NÉM `Val
 Bộ năm điều kiện này được viết lại nguyên văn trong `docs/database/41_proc_chatbot_resolve_session.sql` (máy chủ
 chatbot dùng) nên khi sửa phải sửa cả hai nơi.
 
-### Dòng 1183–1213 — `revoke_session()` và `revoke_all_sessions_by_email()`
+### Dòng 1210–1240 — `revoke_session()` và `revoke_all_sessions_by_email()`
 
 ```python
     def revoke_session(self, session_token):    # ◄ đăng xuất: vô hiệu hóa đúng MỘT phiên
@@ -1898,7 +1946,7 @@ năng: được chèn trước (thì bị thu hồi ở bước 2), hoặc chèn
 phụ của việc tăng `AuthVersion`: mã OTP đang chờ của người đó cũng hết hiệu lực. Trang quản lý tài khoản
 (`src/gui/home_window.py`) gọi hàm này cho chức năng thu hồi mọi phiên đăng nhập.
 
-### Dòng 1215–1240 — `revoke_session_by_id()`: thu hồi một phiên theo mã phiên
+### Dòng 1242–1267 — `revoke_session_by_id()`: thu hồi một phiên theo mã phiên
 
 ```python
     def revoke_session_by_id(self, session_id, email):    # ◄ thu hồi một phiên chọn từ danh sách "thiết bị đang đăng nhập"
@@ -1933,7 +1981,7 @@ Mã phiên (`SessionId`) là số tự tăng nên dễ đoán; điều kiện `U
 không thu hồi được phiên đó. Nơi gọi là nút "Đăng xuất thiết bị đã chọn" ở trang chủ (`src/gui/home_sessions.py`).
 Hàm chỉ đặt `RevokedAt`, không tăng `AuthVersion`, nên các phiên khác của cùng tài khoản không bị ảnh hưởng.
 
-### Dòng 1242–1270 — `list_sessions_by_email()`: liệt kê các phiên còn sống
+### Dòng 1269–1297 — `list_sessions_by_email()`: liệt kê các phiên còn sống
 
 ```python
     def list_sessions_by_email(self, email, limit=100):    # ◄ danh sách các phiên đang dùng được của một tài khoản
@@ -1968,10 +2016,10 @@ Hàm chỉ đặt `RevokedAt`, không tăng `AuthVersion`, nên các phiên khá
 ```
 
 Hai cột thời gian trong kết quả là giờ UTC nhưng KHÔNG mang nhãn múi giờ (hàm này không gọi `_utc()`); nơi hiển thị
-phải tự đổi. Hàm chưa có nơi gọi trong ứng dụng; trang chủ dùng `list_login_sessions()` (dòng 1368), là hàm trả thêm
+phải tự đổi. Hàm chưa có nơi gọi trong ứng dụng; trang chủ dùng `list_login_sessions()` (dòng 1395), là hàm trả thêm
 thiết bị, trạng thái và phiên đã kết thúc.
 
-### Dòng 1272–1291 — Bảng ghi nhịp hoạt động có thể chưa tồn tại: `_activity_usable()`, `_note_activity_result()`
+### Dòng 1299–1318 — Bảng ghi nhịp hoạt động có thể chưa tồn tại: `_activity_usable()`, `_note_activity_result()`
 
 ```python
     # Thời điểm (time.monotonic) sớm nhất được thử lại bảng dbo.AuthSessionActivity sau một lần thất bại.
@@ -2000,7 +2048,7 @@ Bảng `AuthSessionActivity` là phần thêm sau, và quy tắc của dự án 
 
 `_activity_retry_at` khai báo ở thân lớp chứ không trong `__init__()`. Nhờ vậy đối tượng tạo bằng `MyDatabase.__new__()` trong kiểm thử (không chạy `__init__()`) vẫn đọc được giá trị mặc định.
 
-### Dòng 1293–1329 — `check_session()`: phiên này còn dùng được không
+### Dòng 1320–1356 — `check_session()`: phiên này còn dùng được không
 
 ```python
     def check_session(self, session_token):                     # ◄ `SessionWatcher` gọi hàm này 5 giây một lần trên luồng nền
@@ -2042,7 +2090,7 @@ Bảng `AuthSessionActivity` là phần thêm sau, và quy tắc của dự án 
         return result
 ```
 
-Hàm này khác `get_user_by_session()` (dòng 1141) ở chỗ nó nói rõ LÝ DO. `get_user_by_session()` chỉ trả dòng khi phiên còn tốt; không có dòng thì nơi gọi không biết vì sao. `check_session()` luôn tìm dòng phiên rồi phân loại, để phần mềm báo đúng cho người dùng: bị đăng xuất từ xa, tài khoản bị khóa, mật khẩu hoặc quyền vừa đổi, hay phiên hết hạn.
+Hàm này khác `get_user_by_session()` (dòng 1168) ở chỗ nó nói rõ LÝ DO. `get_user_by_session()` chỉ trả dòng khi phiên còn tốt; không có dòng thì nơi gọi không biết vì sao. `check_session()` luôn tìm dòng phiên rồi phân loại, để phần mềm báo đúng cho người dùng: bị đăng xuất từ xa, tài khoản bị khóa, mật khẩu hoặc quyền vừa đổi, hay phiên hết hạn.
 
 | `success` | `state` | Ý nghĩa với nơi gọi |
 |---|---|---|
@@ -2052,7 +2100,7 @@ Hàm này khác `get_user_by_session()` (dòng 1141) ở chỗ nó nói rõ LÝ 
 
 Dòng thứ ba là lý do kết quả thất bại không mang khóa `state`: nơi gọi viết nhầm `result.get('state') != 'ACTIVE'` mà quên xét `success` thì vẫn không thể đọc ra một trạng thái sai. `SessionWatcher._check()` xét cả hai.
 
-### Dòng 1331–1366 — `touch_session()`: ghi nhịp "phiên này đang mở phần mềm"
+### Dòng 1358–1393 — `touch_session()`: ghi nhịp "phiên này đang mở phần mềm"
 
 ```python
     def touch_session(self, session_token):
@@ -2099,7 +2147,7 @@ Dòng thứ ba là lý do kết quả thất bại không mang khóa `state`: n�
 
 Nhịp hoạt động nằm ở bảng riêng chứ không phải một cột mới của `AuthSessions`, vì quy tắc của dự án không cho sửa bảng có sẵn. Bảng nối với `AuthSessions` bằng khóa ngoại `ON DELETE CASCADE`, nên tác vụ dọn phiên cũ xóa luôn dòng nhịp tương ứng.
 
-### Dòng 1368–1400 — `list_login_sessions()`: tham số và điều kiện lọc
+### Dòng 1395–1427 — `list_login_sessions()`: tham số và điều kiện lọc
 
 ```python
     def list_login_sessions(self, user_id=None, *, include_ended=True, limit=300, current_token=None):  # ◄ nơi gọi: bảng "Phiên đăng nhập" ở trang chủ
@@ -2141,7 +2189,7 @@ Mệnh đề `WHERE` được ghép bằng Python, nhưng chỉ từ hai mảnh 
 
 `current_hash` cho phép đánh dấu phiên của chính người đang xem (cột `IsCurrent`). Khi không có token, hàm so với 32 byte 0. SHA-256 của một token thật không bao giờ là 32 byte 0, nên không dòng nào bị đánh dấu nhầm, và câu lệnh không cần hai phiên bản.
 
-### Dòng 1402–1450 — `list_login_sessions()`: câu lệnh, lùi về khi thiếu bảng, đổi giờ về UTC
+### Dòng 1429–1477 — `list_login_sessions()`: câu lệnh, lùi về khi thiếu bảng, đổi giờ về UTC
 
 ```python
         def query(with_activity):                               # ◄ hàm con: dựng và chạy câu lệnh, có hoặc không có bảng ghi nhịp
@@ -2201,7 +2249,7 @@ Mệnh đề `WHERE` được ghép bằng Python, nhưng chỉ từ hai mảnh 
 
 **Độ dài của lịch sử.** Hàm đọc thẳng bảng `AuthSessions`, không có bảng lịch sử riêng. Tác vụ dọn phiên (`cleanup_expired_sessions()`, ngay bên dưới) xóa các phiên đã hết hạn hoặc bị thu hồi quá 30 ngày, nên lịch sử đăng nhập dài khoảng 30 ngày tính từ lúc phiên kết thúc.
 
-### Dòng 1452–1470 — `cleanup_expired_sessions()`: xóa hẳn các phiên đã chết từ lâu
+### Dòng 1479–1497 — `cleanup_expired_sessions()`: xóa hẳn các phiên đã chết từ lâu
 
 ```python
     def cleanup_expired_sessions(self, batch_size=1000, retention_days=30):    # ◄ dọn bảng AuthSessions; tác vụ lập lịch gọi hàm này
@@ -2246,7 +2294,407 @@ hạn tới tháng 1 không bị đụng tới.
 - Truyền sai kiểu hay sai khoảng (`batch_size='1000'`, `retention_days=0`) làm hàm NÉM `ValueError` trước khi chạm
   vào CSDL.
 
-### Dòng 1472–1482 — `_otp_digest()`: "dấu vân tay" có khóa của một mã OTP
+### Dòng 1499–1524 — Bảng lưu thông báo có thể chưa tồn tại: `_notifications_unavailable()`, `_note_notification_result()`
+
+```python
+    # ------------------------------------------------------------------
+    # Thông báo của chuông (bảng dbo.UserNotifications)
+    # ------------------------------------------------------------------
+    # Thời điểm (time.monotonic) sớm nhất được thử lại bảng dbo.UserNotifications sau một lần thất bại.
+    # 0.0 = chưa thất bại lần nào. Xem _NOTIFICATION_RETRY_SECONDS.
+    _notification_retry_at = 0.0    # ◄ khai báo ở LỚP làm giá trị ban đầu; lần gán `self._notification_retry_at = ...` đầu tiên tạo thuộc tính riêng của đối tượng
+
+    def _notifications_unavailable(self):    # ◄ mọi hàm về thông báo gọi hàm này trước khi chạm vào CSDL
+        """Lỗi "chưa có bảng lưu thông báo" nếu đang trong thời gian tạm nghỉ sau một lần thất bại, không thì None."""
+        if time.monotonic() < self._notification_retry_at:    # ◄ `monotonic()`: đồng hồ chỉ tăng, không nhảy khi người dùng chỉnh giờ máy
+            return _error('NOTIFICATIONS_UNAVAILABLE', 'CSDL chưa có bảng lưu thông báo.')    # ◄ trả dict lỗi ngay, không mở kết nối nào
+        return None    # ◄ None = không có gì cản, cứ chạy câu lệnh
+
+    def _note_notification_result(self, result):    # ◄ bọc quanh kết quả của mọi câu lệnh có dùng bảng này
+        """
+        Ghi nhớ kết quả của một câu lệnh có dùng bảng dbo.UserNotifications. Câu lệnh thất bại VÌ bảng chưa
+        dùng được (chưa tạo hoặc chưa cấp quyền) thì đổi kết quả thành lỗi mã NOTIFICATIONS_UNAVAILABLE và
+        tạm thôi thử trong _NOTIFICATION_RETRY_SECONDS giây.
+        """
+        # ◄ thành công, hoặc thất bại vì lý do KHÁC (mất mạng, hết thời gian chờ, bị khóa...)
+        if result['success'] or result['code'] not in _NOTIFICATION_UNAVAILABLE_CODES:
+            return result    # ◄ trả nguyên kết quả, không đụng tới mốc thử lại
+        if self._notification_retry_at == 0.0:    # ◄ lần thất bại đầu tiên kể từ khi mở phần mềm
+            # ◄ chỉ ghi nhật ký một lần cho mỗi lần chạy phần mềm; các lần thất bại sau im lặng
+            logger.warning('CSDL chưa dùng được bảng dbo.UserNotifications (chạy '
+                           'docs/database/08_table_user_notifications.sql): thông báo chỉ nằm trong bộ nhớ')
+        self._notification_retry_at = time.monotonic() + _NOTIFICATION_RETRY_SECONDS    # ◄ 10 phút nữa mới thử lại
+        return _error('NOTIFICATIONS_UNAVAILABLE', 'CSDL chưa có bảng lưu thông báo.')    # ◄ một mã lỗi chung: nơi gọi không phải phân biệt "chưa có bảng" với "chưa có quyền"
+```
+
+Hai hàm này làm cùng việc với `_activity_usable()` và `_note_activity_result()` (dòng 1299–1318), cho bảng `dbo.UserNotifications`. Mọi hàm bên dưới đi theo một khuôn:
+
+1. Gọi `_notifications_unavailable()`. Đang tạm nghỉ thì trả lỗi ngay, không mở kết nối.
+2. Chạy câu lệnh.
+3. Đưa kết quả qua `_note_notification_result()`. Lỗi 208 hoặc 229 thì bắt đầu tạm nghỉ 10 phút.
+
+| Tình huống | Kết quả trả về | Nhật ký |
+|---|---|---|
+| CSDL có bảng, câu lệnh chạy được | Dict thành công | Không |
+| CSDL chưa có bảng, lần gọi đầu | `NOTIFICATIONS_UNAVAILABLE` | Một dòng cảnh báo, nêu tên script cần chạy |
+| 10 phút kế tiếp | `NOTIFICATIONS_UNAVAILABLE`, không gửi gì tới CSDL | Không |
+| Sau 10 phút, vẫn chưa có bảng | Thử lại một lần, rồi tạm nghỉ tiếp | Không |
+| Quản trị viên đã chạy script | Lần thử kế tiếp thành công, tính năng tự bật | Không |
+| Mất mạng, hết thời gian chờ | Dict lỗi gốc (`CONNECTION_ERROR`, `TIMEOUT`...) | Theo `_failure()` |
+
+Dòng cuối là lý do hàm chỉ đổi mã lỗi khi gặp đúng hai mã `MISSING_SCHEMA` và `PERMISSION_DENIED`: lỗi tạm thời không được làm tính năng tắt 10 phút. `NotificationStore` (xem [12f_luu_thong_bao.md](12f_luu_thong_bao.md)) dựa vào mã `NOTIFICATIONS_UNAVAILABLE` để phân biệt "CSDL chưa hỗ trợ" với "thử lại sau vài chục giây".
+
+### Dòng 1526–1571 — `save_notification()`: ghi một thông báo, không tạo dòng trùng
+
+```python
+    # ◄ dấu `*`: `severity`, `kind`, `created_at`, `read` phải ghi rõ tên khi gọi
+    def save_notification(self, email, source, source_id, title, body='', *, severity='info', kind='',
+                          created_at=None, read=False):
+        """
+        Ghi một thông báo của tài khoản `email` vào dbo.UserNotifications (services/notification_store.py gọi
+        hàm này ở luồng nền mỗi khi chuông có thông báo mới hoặc thông báo đổi nội dung).
+        - source, source_id: nguồn ('local', 'server'...) và mã của thông báo trong nguồn đó. Đã có dòng cùng
+          (tài khoản, source, source_id) thì CẬP NHẬT nội dung và thời điểm của dòng đó, không thêm dòng mới.
+        - created_at: datetime; không kèm múi giờ thì hiểu là giờ của máy này. None = bây giờ (giờ máy chủ CSDL).
+        - read: True = ghi luôn là đã đọc. Thông báo đã đọc không bao giờ bị ghi ngược về chưa đọc.
+
+        Email không khớp tài khoản nào thì không ghi gì và vẫn trả success=True.
+        """
+        unavailable = self._notifications_unavailable()    # ◄ đang trong 10 phút tạm nghỉ?
+        if unavailable:
+            return unavailable    # ◄ trả lỗi `NOTIFICATIONS_UNAVAILABLE`, không mở kết nối
+        fields = _notification_fields(source, source_id, title, body, severity, kind)    # ◄ sáu giá trị đã chuẩn hóa; nguồn hoặc mã sai thì `ValueError` ngay tại đây
+        if created_at is not None:    # ◄ nơi gọi có truyền giờ tạo
+            if not isinstance(created_at, datetime):
+                raise ValueError('created_at phải là datetime')    # ◄ lỗi của người gọi nên ném ra, không trả dict
+            # Cột CreatedAt lưu giờ UTC, không kèm múi giờ
+            # ◄ giá trị không kèm múi giờ được `astimezone()` coi là giờ của máy này rồi đổi sang UTC; bỏ `tzinfo` vì cột là DATETIME2
+            created_at = created_at.astimezone(timezone.utc).replace(tzinfo=None)
+
+        # HOLDLOCK: hai máy cùng ghi một thông báo (cùng mã) không tạo ra hai dòng
+        result = self._execute_query(f"""    # ◄ f-string chỉ để chèn hằng `_NOTIFICATION_ROW`; không giá trị nào của người dùng nằm trong chuỗi
+            MERGE dbo.UserNotifications WITH (HOLDLOCK) AS t    -- ◄ MERGE: "có thì sửa, chưa có thì thêm" trong một câu lệnh
+            USING (
+                SELECT
+                    u.UserId, v.Source, v.SourceId, v.Title, v.Body, v.Severity, v.Kind,
+                    COALESCE(CAST(? AS DATETIME2(7)), SYSUTCDATETIME()) AS CreatedAt,    -- ◄ tham số 1: giờ tạo; NULL thì lấy giờ của máy chủ CSDL
+                    CAST(? AS BIT) AS IsRead    -- ◄ tham số 2: 1 = đã đọc
+                FROM dbo.Users u    -- ◄ bảng Users đổi email thành UserId
+                CROSS JOIN ({_NOTIFICATION_ROW}) AS v    -- ◄ ghép với "bảng một dòng" chứa nội dung thông báo (tham số 3–8)
+                WHERE u.Email = ?    -- ◄ tham số 9; email không khớp ai thì nguồn rỗng và MERGE không làm gì
+            ) AS s
+            ON t.UserId = s.UserId AND t.Source = s.Source AND t.SourceId = s.SourceId    -- ◄ đúng ba cột của ràng buộc `UQ_UserNotifications_Source`
+            WHEN MATCHED THEN    -- ◄ đã có dòng này
+                UPDATE SET
+                    Title = s.Title, Body = s.Body, Severity = s.Severity, Kind = s.Kind,    -- ◄ nội dung mới thay nội dung cũ
+                    CreatedAt = s.CreatedAt,    -- ◄ thời điểm cũng theo bản mới: thông báo được nhắc lại sẽ nổi lên đầu danh sách
+                    ReadAt = CASE WHEN s.IsRead = 1 THEN COALESCE(t.ReadAt, SYSUTCDATETIME()) ELSE t.ReadAt END    -- ◄ chỉ đi một chiều, từ chưa đọc sang đã đọc; đã có `ReadAt` thì giữ nguyên
+            WHEN NOT MATCHED THEN    -- ◄ chưa có: thêm dòng mới
+                INSERT (UserId, Source, SourceId, Title, Body, Severity, Kind, CreatedAt, ReadAt)
+                VALUES (s.UserId, s.Source, s.SourceId, s.Title, s.Body, s.Severity, s.Kind, s.CreatedAt,
+                        CASE WHEN s.IsRead = 1 THEN SYSUTCDATETIME() END);    -- ◄ `CASE` không có `ELSE` trả NULL, tức chưa đọc
+            """, (created_at, 1 if read else 0, *fields, _email(email)))    # ◄ thứ tự khớp với các dấu `?`: 2 giá trị đầu, 6 giá trị nội dung, email
+        return self._note_notification_result(result)    # ◄ thiếu bảng thì đổi thành `NOTIFICATIONS_UNAVAILABLE` và bắt đầu tạm nghỉ
+```
+
+**Ai gọi.** `NotificationStore._flush()` ở luồng nền, mỗi khi kho thông báo trong bộ nhớ có thông báo mới hoặc thông báo đổi nội dung. Hàm ghi cho CHÍNH tài khoản đang đăng nhập; gửi cho người khác là việc của `send_notification()`.
+
+**Vì sao dùng `MERGE ... WITH (HOLDLOCK)`.** Một tài khoản có thể đăng nhập trên hai máy, và cả hai máy cùng nhận một thông báo từ Notification Server (cùng `source`, cùng `source_id`). Viết "kiểm tra rồi mới thêm" thành hai câu lệnh thì hai máy có thể cùng thấy "chưa có" rồi cùng thêm. `MERGE` gộp việc kiểm tra và việc ghi vào một câu lệnh, còn `HOLDLOCK` giữ khóa trên khoảng khóa `(UserId, Source, SourceId)` cho tới khi giao dịch kết thúc: máy thứ hai phải chờ, rồi đi vào nhánh `WHEN MATCHED`. Ràng buộc `UQ_UserNotifications_Source` của bảng là lớp chặn cuối cùng.
+
+**Trạng thái đã đọc chỉ đi một chiều.** Ở cả hai nhánh, `ReadAt` chỉ được ĐẶT, không bao giờ bị xóa về NULL. Ví dụ: người dùng đọc thông báo ở máy A (dòng có `ReadAt`), rồi máy B (chưa biết việc đó) ghi lại cùng thông báo với `read=False`. Nhánh `WHEN MATCHED` giữ nguyên `t.ReadAt`, nên thông báo vẫn là đã đọc.
+
+**Email không khớp tài khoản nào.** Truy vấn con `s` rỗng, `MERGE` không ghi gì và hàm trả `success=True`. Hàm không coi đây là lỗi vì tài khoản có thể vừa bị xóa trong lúc phần mềm còn mở.
+
+**Giờ tạo.** Cột `CreatedAt` lưu giờ UTC. `datetime` không kèm múi giờ (kiểu mà kho thông báo dùng) được hiểu là giờ của máy đang chạy. Ví dụ máy ở múi giờ +7 truyền `datetime(2026, 12, 26, 9, 0)`: cột nhận `2026-12-26 02:00:00`.
+
+### Dòng 1573–1604 — `list_notifications()`: hai chế độ đọc
+
+```python
+    # ◄ sau dấu `*` là các tham số phải ghi rõ tên
+    def list_notifications(self, email, *, days=30, limit=200, after_id=None, read_since=None):
+        """
+        Thông báo đã lưu của tài khoản `email`, chỉ lấy thông báo tạo trong `days` ngày gần đây.
+        - after_id = None: nạp lịch sử (lúc đăng nhập) - `limit` thông báo mới nhất, mới nhất trước.
+        - after_id là số: chỉ lấy THAY ĐỔI kể từ lần hỏi trước - dòng có NotificationId lớn hơn `after_id`
+          (thông báo mới, kể cả do máy khác ghi) và dòng được đánh dấu đã đọc từ thời điểm `read_since`
+          trở đi (đọc ở máy khác). Sắp theo NotificationId tăng dần.
+
+        Mỗi dòng: NotificationId, Source, SourceId, Title, Body, Severity, Kind, CreatedAt, ReadAt, NowUtc.
+        NowUtc là giờ của máy chủ CSDL lúc trả lời: truyền lại làm `read_since` ở lần hỏi sau.
+        """
+        limit = _positive(limit, 'limit', 1000)    # ◄ số nguyên dương, trần 1000
+        days = _positive(days, 'days', 365)    # ◄ trần 365 ngày
+        # ◄ `type(...) is not int` (không dùng `isinstance`) để loại cả True/False, vì `bool` là lớp con của `int`
+        if after_id is not None and (type(after_id) is not int or after_id < 0):
+            raise ValueError('after_id phải là số nguyên không âm')    # ◄ lỗi của người gọi
+        if read_since is not None and not isinstance(read_since, datetime):
+            raise ValueError('read_since phải là datetime')    # ◄ cũng vậy
+        unavailable = self._notifications_unavailable()    # ◄ kiểm tra tham số xong mới xét bảng có dùng được không
+        if unavailable:
+            return unavailable
+
+        params = [limit, _email(email), days]    # ◄ ba tham số luôn có, theo thứ tự dấu `?`: TOP, email, số ngày
+        if after_id is None:    # ◄ chế độ nạp lịch sử
+            changes, order = '', 'n.CreatedAt DESC, n.NotificationId DESC'    # ◄ không thêm điều kiện; mới nhất đứng trước
+        else:    # ◄ chế độ "chỉ lấy thay đổi"
+            # Chỉ ghép hai đoạn SQL cố định; giá trị luôn đi qua tham số "?"
+            changes, order = 'AND (n.NotificationId > ?', 'n.NotificationId'    # ◄ mở ngoặc cho nhóm điều kiện; sắp theo mã tăng dần
+            params.append(after_id)    # ◄ tham số thứ tư
+            if read_since is not None:    # ◄ có mốc thời gian của lần hỏi trước
+                changes += ' OR n.ReadAt >= ?'    # ◄ thêm vế "vừa được đánh dấu đã đọc"
+                params.append(read_since.astimezone(timezone.utc).replace(tzinfo=None))    # ◄ đổi về UTC không kèm múi giờ, như cột `ReadAt`
+            changes += ')'    # ◄ đóng ngoặc
+```
+
+| | Nạp lịch sử (`after_id=None`) | Chỉ lấy thay đổi (`after_id` là số) |
+|---|---|---|
+| Khi nào | Lúc đăng nhập, và mỗi 10 phút một lần | Mỗi 30 giây khi phần mềm đang mở |
+| Điều kiện thêm | Không | `NotificationId > after_id`, hoặc `ReadAt >= read_since` |
+| Thứ tự | Mới nhất trước | Mã tăng dần |
+| Dùng để | Dựng lại danh sách của chuông | Thấy thông báo do máy khác ghi, và thông báo vừa được đọc ở máy khác |
+
+**Vì sao cần cả hai vế trong chế độ thay đổi.** `NotificationId` là số tự tăng, nên "mã lớn hơn mã đã thấy" bắt được mọi dòng MỚI. Nhưng đánh dấu đã đọc không tạo dòng mới, chỉ sửa cột `ReadAt` của dòng cũ. Vế `ReadAt >= read_since` bắt các dòng đó. `read_since` phải là giờ của máy chủ CSDL (cột `NowUtc` của lần hỏi trước), không phải giờ của máy người dùng: hai đồng hồ lệch nhau vài giây là đủ để bỏ sót.
+
+**Về việc ghép chuỗi SQL.** `changes` và `order` chỉ nhận các đoạn chữ cố định viết ngay trong hàm. Mọi giá trị (`after_id`, `read_since`) vẫn đi qua dấu `?`. Vì vậy cách viết này không trái với nguyên tắc 3 ở đầu tài liệu.
+
+### Dòng 1606–1630 — `list_notifications()`: câu lệnh và đổi giờ về UTC
+
+```python
+        result = self._note_notification_result(self._execute_query(f"""    # ◄ f-string chèn hai đoạn SQL cố định vừa dựng ở trên
+            SELECT TOP (?)    -- ◄ tham số 1: `limit`
+                n.NotificationId, n.Source, n.SourceId, n.Title, n.Body, n.Severity, n.Kind,
+                n.CreatedAt, n.ReadAt,
+                SYSUTCDATETIME() AS NowUtc    -- ◄ giờ của máy chủ CSDL lúc trả lời, lặp lại ở mọi dòng
+            FROM dbo.UserNotifications n
+            JOIN dbo.Users u    -- ◄ ghép với Users để lọc theo email
+            ON u.UserId = n.UserId
+            WHERE
+                u.Email = ?    -- ◄ tham số 2
+                AND n.CreatedAt >= DATEADD(DAY, -?, SYSUTCDATETIME())    -- ◄ tham số 3: chỉ lấy thông báo còn trong hạn giữ
+                {changes}    -- ◄ rỗng, hoặc `AND (n.NotificationId > ? [OR n.ReadAt >= ?])`
+            ORDER BY {order}    -- ◄ một trong hai cách sắp xếp ở trên
+            """, params, transactional=False))    # ◄ `transactional=False`: câu chỉ đọc, không cần mở giao dịch
+
+        if result['success']:    # ◄ chỉ sửa dữ liệu khi đọc được
+            for row in result['records']:
+                for column in ('CreatedAt', 'ReadAt', 'NowUtc'):    # ◄ ba cột thời gian
+                    if row[column] is not None:    # ◄ `ReadAt` là NULL khi chưa đọc
+                        row[column] = _utc(row[column])    # ◄ pyodbc trả `datetime` không kèm múi giờ; `_utc()` gắn múi giờ UTC vào
+            # Đồng bộ múi giờ trong cả records/data/result_sets
+            result['data'] = [tuple(r[c] for c in result['columns']) for r in result['records']]    # ◄ dựng lại `data` từ `records` đã sửa
+            if result['result_sets']:
+                result['result_sets'][0]['data'] = result['data']    # ◄ tập kết quả đầu tiên cũng trỏ vào dữ liệu đã sửa
+        return result    # ◄ thất bại thì trả nguyên dict lỗi
+```
+
+Phần sau câu lệnh giống hệt `list_login_sessions()`: pyodbc trả cột DATETIME2 thành `datetime` không kèm múi giờ, hàm gắn múi giờ UTC vào để nơi gọi không phải đoán. Vì `data` và `result_sets` giữ bản chép của cùng dữ liệu, hàm dựng lại hai phần đó sau khi sửa `records`.
+
+**`NowUtc` lặp lại ở mọi dòng.** Lần hỏi không có dòng nào trả về thì cũng không có `NowUtc`; `NotificationStore` khi đó giữ nguyên mốc cũ. Không mất gì: không có dòng nghĩa là từ mốc cũ tới giờ không có thay đổi.
+
+### Dòng 1632–1663 — `mark_notifications_read()`: đánh dấu đã đọc
+
+```python
+    def mark_notifications_read(self, email, keys=None):
+        """
+        Đánh dấu đã đọc thông báo của tài khoản `email`.
+        - keys: danh sách (source, source_id) cần đánh dấu; None = mọi thông báo chưa đọc của tài khoản.
+        """
+        email = _email(email)    # ◄ kiểm tra email trước tiên; sai thì `ValueError`
+        unavailable = self._notifications_unavailable()
+        if unavailable:
+            return unavailable
+        update = """    # ◄ phần chung của hai trường hợp bên dưới
+            UPDATE n
+            SET ReadAt = SYSUTCDATETIME()    -- ◄ giờ của máy chủ CSDL
+            FROM dbo.UserNotifications n
+            JOIN dbo.Users u
+            ON u.UserId = n.UserId
+            WHERE u.Email = ? AND n.ReadAt IS NULL    -- ◄ `ReadAt IS NULL`: không ghi đè thời điểm đã đọc cũ
+            """
+        if keys is None:    # ◄ đánh dấu tất cả
+            return self._note_notification_result(self._execute_query(update, (email,)))    # ◄ một câu lệnh cho mọi thông báo chưa đọc của tài khoản
+
+        # ◄ kiểm tra mọi cặp (nguồn, mã) trước khi chạy câu lệnh nào
+        pairs = [(_text(source, 'Nguồn thông báo', 32), _text(source_id, 'Mã thông báo', 128))
+                 for source, source_id in keys]
+        result = self._success()    # ◄ `keys` rỗng thì trả thành công mà không chạm vào CSDL
+        for start in range(0, len(pairs), _NOTIFICATION_READ_BATCH):    # ◄ mỗi lượt tối đa 40 cặp
+            batch = pairs[start:start + _NOTIFICATION_READ_BATCH]    # ◄ các cặp của lượt này
+            # Chỉ lặp lại một đoạn SQL cố định; giá trị luôn đi qua tham số "?"
+            conditions = ' OR '.join(['(n.Source = ? AND n.SourceId = ?)'] * len(batch))    # ◄ với 2 cặp: `(n.Source = ? AND n.SourceId = ?) OR (n.Source = ? AND n.SourceId = ?)`
+            result = self._note_notification_result(self._execute_query(
+                f'{update} AND ({conditions})', (email, *(value for pair in batch for value in pair))))    # ◄ tham số: email, rồi từng cặp trải phẳng ra
+            if not result['success']:    # ◄ lượt này lỗi
+                break    # ◄ dừng và trả lỗi đó; các lượt trước đã ghi xong, không hoàn lại
+        return result    # ◄ kết quả của lượt cuối cùng đã chạy
+```
+
+**Vì sao chia lô.** Mỗi cặp (nguồn, mã) thêm hai dấu `?` vào câu lệnh. Người dùng bấm "đánh dấu đã đọc tất cả" khi chuông có 200 thông báo của máy chủ thì thành 400 tham số trong một câu lệnh dài. Chia 40 cặp một lượt giữ câu lệnh ngắn và đều.
+
+**Mỗi lượt là một giao dịch riêng.** Lượt thứ ba lỗi thì hai lượt đầu đã ghi xong. Nơi gọi (`NotificationStore`) giữ lại toàn bộ danh sách và gửi lại ở lượt sau; đánh dấu lại một thông báo đã đọc không đổi gì vì có điều kiện `ReadAt IS NULL`.
+
+### Dòng 1665–1717 — `send_notification()`: gửi cho tài khoản khác
+
+```python
+    # ◄ sau dấu `*` phải ghi rõ tên: không thể truyền nhầm vị trí giữa `email` và `permission`
+    def send_notification(self, title, body='', *, email=None, permission=None, everyone=False,
+                          severity='info', kind='', source='local', source_id=None):
+        """
+        Gửi một thông báo cho tài khoản KHÁC (hoặc nhiều tài khoản): ghi thẳng vào dbo.UserNotifications. Phần
+        mềm đang mở của người nhận thấy thông báo ở chuông sau tối đa NOTIFICATION_DB_POLL_SECONDS giây; người
+        chưa mở phần mềm thấy ở lần đăng nhập sau (trong hạn giữ thông báo).
+        Chỉ định ĐÚNG MỘT nhóm người nhận:
+        - email: một tài khoản.
+        - permission: mọi tài khoản có quyền này ('Admin', 'User', 'Guest').
+        - everyone=True: mọi tài khoản.
+        Chỉ tài khoản đang được kích hoạt mới nhận.
+        - source_id: mã thông báo. Người nhận đã có thông báo cùng (source, source_id) thì KHÔNG gửi lại -
+          truyền một mã cố định cho mỗi sự việc để nhiều máy cùng báo một việc không sinh thông báo trùng.
+          Bỏ trống = tự sinh mã mới.
+
+        Kết quả: 'data' chứa NotificationId của các thông báo vừa ghi (mỗi người nhận một dòng).
+        Báo cho chính người đang đăng nhập thì dùng kho thông báo: context.notifications.add(...).
+        """
+        chosen = [value for value in (email, permission, everyone) if value]    # ◄ các nhóm người nhận được chỉ định; None, chuỗi rỗng, False bị loại
+        if len(chosen) != 1:    # ◄ không chỉ định ai, hoặc chỉ định hai nhóm
+            raise ValueError('Chỉ định đúng một nhóm người nhận: email, permission hoặc everyone=True')    # ◄ lỗi của người gọi
+        if email:
+            condition, recipients = 'u.Email = ?', (_email(email),)    # ◄ một tài khoản
+        elif permission:
+            if permission not in LIST_PERMISSION:    # ◄ `LIST_PERMISSION` trong `src/utils/constants.py`
+                raise ValueError('Quyền không hợp lệ')
+            condition, recipients = 'u.Privilege = ?', (permission,)    # ◄ so với cột `Privilege` của bảng Users
+        else:
+            if everyone is not True:    # ◄ chỉ nhận đúng `True`, không nhận giá trị "có vẻ đúng" như 1 hay "yes"
+                raise ValueError('everyone phải là True')
+            condition, recipients = '1 = 1', ()    # ◄ điều kiện luôn đúng, không cần tham số
+        # ◄ không truyền mã thì sinh `sent-<32 ký tự hex>`: mỗi lần gọi là một thông báo riêng
+        fields = _notification_fields(source, source_id or f'sent-{uuid.uuid4().hex}', title, body, severity, kind)
+        unavailable = self._notifications_unavailable()    # ◄ kiểm tra tham số xong mới xét bảng có dùng được không
+        if unavailable:
+            return unavailable
+
+        # Chỉ ghép các đoạn SQL cố định ở trên; giá trị luôn đi qua tham số "?"
+        # UPDLOCK + HOLDLOCK: hai máy cùng gửi một thông báo (cùng mã) thì chỉ một máy ghi được
+        return self._note_notification_result(self._execute_query(f"""    # ◄ `condition` chỉ là một trong ba chuỗi cố định ở trên
+            INSERT INTO dbo.UserNotifications (UserId, Source, SourceId, Title, Body, Severity, Kind)    -- ◄ không ghi `CreatedAt`, `ReadAt`: lấy mặc định (bây giờ, chưa đọc)
+            OUTPUT inserted.NotificationId    -- ◄ trả về mã của từng dòng vừa thêm
+            SELECT u.UserId, v.Source, v.SourceId, v.Title, v.Body, v.Severity, v.Kind    -- ◄ mỗi người nhận một dòng, cùng nội dung
+            FROM dbo.Users u
+            CROSS JOIN ({_NOTIFICATION_ROW}) AS v    -- ◄ nội dung thông báo dưới dạng bảng một dòng (6 tham số đầu)
+            WHERE
+                u.IsActivate = 1    -- ◄ tài khoản đang bị khóa hoặc chưa kích hoạt thì không nhận
+                AND {condition}    -- ◄ điều kiện chọn người nhận
+                AND NOT EXISTS (    -- ◄ người đã có thông báo cùng (nguồn, mã) thì bỏ qua
+                    SELECT 1
+                    FROM dbo.UserNotifications n WITH (UPDLOCK, HOLDLOCK)    -- ◄ khóa phạm vi: máy thứ hai chạy cùng câu lệnh phải chờ, rồi thấy dòng đã có
+                    WHERE n.UserId = u.UserId AND n.Source = v.Source AND n.SourceId = v.SourceId
+                )
+            """, (*fields, *recipients)))    # ◄ 6 giá trị nội dung, rồi 0 hoặc 1 giá trị của điều kiện
+```
+
+**Khác `save_notification()` ở đâu.**
+
+| | `save_notification()` | `send_notification()` |
+|---|---|---|
+| Người nhận | Chính tài khoản đang đăng nhập | Một tài khoản, một nhóm quyền, hoặc mọi tài khoản |
+| Đã có dòng cùng mã | Cập nhật nội dung | Bỏ qua, không gửi lại |
+| Ai gọi | `NotificationStore` (tự động) | Mã nghiệp vụ, qua `Notice.send()` trong `src/services/app_notices.py` hoặc gọi thẳng |
+
+**Mã cố định để không báo trùng.** Ví dụ một người tự đăng ký tài khoản: máy của họ gọi `send_notification(..., permission="Admin", source_id="account.pending.<mã tài khoản>")`. Nếu vì lý do nào đó lời gọi lặp lại (bấm hai lần, hai máy cùng xử lý), điều kiện `NOT EXISTS` làm lần sau không thêm dòng nào. `UPDLOCK, HOLDLOCK` trong truy vấn con giữ cho việc "kiểm tra rồi thêm" không bị máy khác chen vào giữa.
+
+**Người nhận thấy thông báo khi nào.** Phần mềm đang mở hỏi bảng mỗi `NOTIFICATION_DB_POLL_SECONDS` (30 giây), nên thông báo hiện ở chuông sau tối đa chừng đó. Người chưa mở phần mềm thấy ở lần đăng nhập sau, miễn là còn trong hạn giữ 30 ngày.
+
+**Quyền gọi.** Hàm không kiểm tra người gọi là ai: ai mở được phần mềm (tức có kết nối CSDL) đều ghi được vào bảng. Phần mềm chỉ gọi hàm này ở các chỗ đã chọn trong `app_notices.py`. Nếu thêm nơi gọi mới, đừng lấy tiêu đề hay nội dung nguyên văn từ thứ người dùng gõ mà không giới hạn, vì nó hiện trên chuông của người khác.
+
+### Dòng 1719–1753 — `resolve_notifications()` và `purge_notifications()`
+
+```python
+    def resolve_notifications(self, source_id, source='local'):
+        """
+        Đánh dấu đã đọc một thông báo cho MỌI người nhận, khi sự việc đã được giải quyết (ví dụ tài khoản chờ
+        kích hoạt đã được một quản trị viên kích hoạt: các quản trị viên khác không cần xem nữa).
+        - source_id, source: mã và nguồn đã dùng lúc send_notification().
+        """
+        source = _text(source, 'Nguồn thông báo', 32)    # ◄ kiểm tra như lúc gửi
+        source_id = _text(source_id, 'Mã thông báo', 128)    # ◄ mã phải đúng từng ký tự với mã đã dùng ở `send_notification()`
+        unavailable = self._notifications_unavailable()
+        if unavailable:
+            return unavailable
+        # Không có chỉ mục riêng cho (Source, SourceId): bảng nhỏ (chỉ giữ thông báo trong hạn giữ) nên quét cả bảng
+        return self._note_notification_result(self._execute_query("""    # ◄ câu lệnh cố định, hai tham số
+            UPDATE dbo.UserNotifications
+            SET ReadAt = SYSUTCDATETIME()
+            WHERE Source = ? AND SourceId = ? AND ReadAt IS NULL    -- ◄ của MỌI tài khoản; dòng đã đọc thì không đụng tới
+            """, (source, source_id)))
+
+    def purge_notifications(self, days=30, batch_size=1000):
+        """
+        Xóa thông báo (của mọi tài khoản) đã tạo quá `days` ngày, tối đa `batch_size` dòng mỗi lần gọi.
+        services/notification_store.py gọi hàm này lúc đăng nhập và mỗi ngày một lần.
+        Kết quả: 'data' chứa NotificationId của các dòng vừa xóa.
+        """
+        batch_size = _positive(batch_size, 'batch_size', 10000)    # ◄ trần 10.000 dòng mỗi lần gọi
+        days = _positive(days, 'days', 365)    # ◄ trần 365 ngày
+        unavailable = self._notifications_unavailable()
+        if unavailable:
+            return unavailable
+        return self._note_notification_result(self._execute_query("""
+            DELETE TOP (?)    -- ◄ xóa theo lô: giao dịch ngắn, không giữ khóa trên bảng lâu
+            FROM dbo.UserNotifications
+            OUTPUT deleted.NotificationId    -- ◄ trả mã các dòng vừa xóa; nơi gọi đếm để biết còn phải xóa tiếp hay không
+            WHERE CreatedAt < DATEADD(DAY, -?, SYSUTCDATETIME())    -- ◄ tìm theo chỉ mục `IX_UserNotifications_CreatedAt`
+            """, (batch_size, days)))    # ◄ hai dấu `?`: TOP và số ngày
+```
+
+**`resolve_notifications()`.** Một thông báo gửi cho nhiều người (ví dụ "tài khoản mới chờ kích hoạt" gửi cho mọi quản trị viên) chỉ cần một người xử lý. Khi việc đã xong, hàm đánh dấu đã đọc cho tất cả, để những người còn lại không phải mở một thông báo đã hết ý nghĩa. Thông báo vẫn nằm trong lịch sử của chuông, chỉ không còn tính vào số chưa đọc.
+
+Bảng không có chỉ mục riêng cho `(Source, SourceId)`: chỉ mục của ràng buộc duy nhất bắt đầu bằng `UserId` nên không dùng được cho điều kiện này. Câu lệnh quét cả bảng. Điều đó chấp nhận được vì bảng chỉ giữ thông báo trong 30 ngày và hàm chỉ chạy khi một quản trị viên kích hoạt tài khoản.
+
+**`purge_notifications()`.** Đây là nơi thực hiện yêu cầu "thông báo chỉ lưu tối đa 30 ngày" ở phía CSDL. Hàm xóa của MỌI tài khoản, không riêng tài khoản đang đăng nhập, nên một máy bất kỳ mở phần mềm là đủ để dọn cho cả hệ thống. `NotificationStore` gọi lúc đăng nhập và mỗi ngày một lần, mỗi lần tối đa 5 lô.
+
+Không có tác vụ lập lịch nào cho việc này. Nếu suốt một thời gian không ai mở phần mềm thì không ai xóa, nhưng cũng không ai đọc: `list_notifications()` tự lọc theo `days`, nên dòng quá hạn chưa bị xóa không bao giờ hiện ra.
+
+### Dòng 1755–1782 — `list_own_login_devices()`: lịch sử đăng nhập của chính mình
+
+```python
+    def list_own_login_devices(self, session_token, limit=300):
+        """
+        Các lần đăng nhập gần đây của CHÍNH tài khoản đang giữ phiên này (kể cả phiên đã kết thúc), mới nhất
+        trước. Dùng để báo "đăng nhập trên thiết bị mới" (services/app_notices.py). Người dùng chỉ đọc được
+        lịch sử của mình vì phải có token của một phiên thuộc tài khoản đó.
+        Mỗi dòng: DeviceInfo, CreatedAt, IsCurrent (1 = chính phiên này).
+        """
+        limit = _positive(limit, 'limit', 1000)    # ◄ trần 1000 dòng
+        token_hash = _token_hash(session_token)    # ◄ CSDL chỉ lưu mã băm SHA-256 của token, nên phải băm trước khi so
+        result = self._execute_query("""
+            SELECT TOP (?)
+                o.DeviceInfo,
+                o.CreatedAt,
+                CASE WHEN o.TokenHash = ? THEN 1 ELSE 0 END AS IsCurrent    -- ◄ đánh dấu dòng của chính phiên đang dùng
+            FROM dbo.AuthSessions s    -- ◄ `s`: phiên đang giữ token này
+            JOIN dbo.AuthSessions o    -- ◄ `o`: mọi phiên của cùng tài khoản (bảng tự ghép với chính nó)
+            ON o.UserId = s.UserId
+            WHERE s.TokenHash = ?    -- ◄ token sai thì không có dòng `s` nào, kết quả rỗng
+            ORDER BY o.SessionId DESC    -- ◄ `SessionId` tăng theo thời gian tạo: mới nhất đứng trước
+            """, (limit, token_hash, token_hash), transactional=False)    # ◄ mã băm được truyền hai lần, theo thứ tự hai dấu `?` sau TOP
+        if result['success']:
+            for row in result['records']:
+                if row['CreatedAt'] is not None:    # ◄ phòng dòng thiếu giờ tạo
+                    row['CreatedAt'] = _utc(row['CreatedAt'])    # ◄ gắn múi giờ UTC, như `list_notifications()`
+            result['data'] = [tuple(r[c] for c in result['columns']) for r in result['records']]    # ◄ dựng lại `data` từ `records` đã sửa
+            if result['result_sets']:
+                result['result_sets'][0]['data'] = result['data']
+        return result
+```
+
+**Dùng để làm gì.** Sau khi đăng nhập bằng mật khẩu, `src/main.py` gọi hàm này ở luồng nền rồi đưa kết quả cho `new_device_notice()` (`src/services/app_notices.py`). Nếu tên máy của phiên hiện tại chưa từng xuất hiện trong các lần đăng nhập trước, người dùng nhận thông báo "Đăng nhập trên thiết bị mới".
+
+**Vì sao không dùng `list_login_sessions()`.** Hàm đó dành cho quản trị viên và nhận email làm tham số: ai gọi cũng đọc được lịch sử của tài khoản bất kỳ. Hàm này chỉ nhận token của phiên. Muốn đọc lịch sử của một tài khoản thì phải đang giữ token của một phiên thuộc chính tài khoản đó, nên người dùng thường chỉ đọc được lịch sử của mình.
+
+**Độ dài của lịch sử.** Hàm đọc bảng `AuthSessions`, gồm cả phiên đã hết hạn và đã bị thu hồi. Tác vụ dọn phiên (`cleanup_expired_sessions()`) xóa phiên đã chết quá 30 ngày. Vì vậy một máy không đăng nhập hơn một tháng có thể bị coi là "thiết bị mới" ở lần đăng nhập kế tiếp. Thông báo khi đó thừa nhưng không sai: nó chỉ nhắc người dùng xem lại.
+
+### Dòng 1784–1794 — `_otp_digest()`: "dấu vân tay" có khóa của một mã OTP
 
 ```python
     def _otp_digest(self, user_id, purpose, challenge_id, otp):    # ◄ đổi một mã OTP thành 32 byte để lưu và để so; mã gốc không bao giờ được lưu
@@ -2266,7 +2714,7 @@ hạn tới tháng 1 không bị đụng tới.
 quả khác, và không có khóa thì không tính lại được. Mã OTP ngắn, số khả năng ít hơn rất nhiều so với token phiên. Nếu
 chỉ băm SHA-256 trần, người đọc được bảng `UserOTP` có thể băm thử lần lượt từng mã cho tới khi trùng. Với HMAC, họ còn
 phải có `OTP_HMAC_KEY`, thứ nằm ở kho khóa bí mật phía máy trạm (`.env`, kho của máy, hoặc nhúng trong exe) chứ không nằm trong CSDL. Lớp bảo vệ này
-chỉ có thật khi `OTP_HMAC_KEY` đã được đặt; xem lưu ý về khóa mặc định ở phần `_otp_hmac_key()` (dòng 252–269).
+chỉ có thật khi `OTP_HMAC_KEY` đã được đặt; xem lưu ý về khóa mặc định ở phần `_otp_hmac_key()` (dòng 279–296).
 
 **Vì sao trộn thêm ba trường.** Cùng một mã OTP nhưng khác người dùng, khác mục đích hoặc khác lần phát hành sẽ cho ba
 giá trị băm khác hẳn nhau. Chép dòng `UserOTP` của người này sang người khác, hay đem mã "quên mật khẩu" dùng cho một
@@ -2277,7 +2725,7 @@ trị khác nhau (như `('ab', 'c')` và `('a', 'bc')`) không thể ghép ra c�
 Khóa được đọc lại ở MỖI lần gọi. Đổi `OTP_HMAC_KEY` giữa lúc phát mã và lúc kiểm tra thì mã đang chờ không còn khớp
 (người dùng phải xin mã mới).
 
-### Dòng 1484–1505 — `update_otp_and_time_expired()`: kiểm tra đầu vào, đổi hạn dùng thành thời lượng
+### Dòng 1796–1817 — `update_otp_and_time_expired()`: kiểm tra đầu vào, đổi hạn dùng thành thời lượng
 
 ```python
     # ◄ lưu một mã OTP mới cho tài khoản (chỉ lưu dạng HMAC); sinh mã và gửi email là việc của nơi gọi
@@ -2306,7 +2754,7 @@ Khóa được đọc lại ở MỖI lần gọi. Đổi `OTP_HMAC_KEY` giữa 
         challenge_id = uuid.uuid4().hex                     # ◄ 32 ký tự hex ngẫu nhiên, vừa cột ChallengeId VARCHAR(32); mỗi lần phát mã có một giá trị mới
 ```
 
-Các phép kiểm tra ở đây nằm NGOÀI khối `try` (bắt đầu ở dòng 1506), nên email sai dạng, mã rỗng hay hạn dùng thiếu múi
+Các phép kiểm tra ở đây nằm NGOÀI khối `try` (bắt đầu ở dòng 1818), nên email sai dạng, mã rỗng hay hạn dùng thiếu múi
 giờ làm hàm NÉM `ValueError` thẳng ra nơi gọi.
 
 **Vì sao đòi datetime có múi giờ.** Một `datetime` không múi giờ không nói được nó là giờ Việt Nam hay giờ UTC, và Python
@@ -2322,7 +2770,7 @@ gửi thẳng mốc giờ: máy nhanh hơn máy chủ trên 5 phút, hoặc ch�
 **Vì sao chặn hai đầu.** Hạn cách xa nhiều năm đổi ra giây có thể vượt kiểu `INT` của SQL Server và thành lỗi tràn số khó
 hiểu. Sau khi chặn, hạn đã qua thành `-1`, hạn quá xa thành `86400`; cả hai đều nhận đúng lỗi 51300.
 
-### Dòng 1506–1538 — `update_otp_and_time_expired()`: thay mã cũ bằng mã mới trong một giao dịch
+### Dòng 1818–1850 — `update_otp_and_time_expired()`: thay mã cũ bằng mã mới trong một giao dịch
 
 ```python
         try:
@@ -2391,7 +2839,7 @@ Với phần mềm hiện tại (luôn xin 10 phút), lỗi 51300 không còn l�
   đưa ngoại lệ đó ra ngoài. Đây là chỗ hàm này khác `change_role_user()` hay `create_session_by_email()` (hai hàm đó
   đổi mọi lỗi thành dict). Màn hình quên mật khẩu tránh trường hợp này bằng cách gọi `get_username()` trước.
 
-### Dòng 1540–1545 — `get_otp_and_expired_time()`: tên hàm cũ, cố ý luôn báo lỗi
+### Dòng 1852–1857 — `get_otp_and_expired_time()`: tên hàm cũ, cố ý luôn báo lỗi
 
 ```python
     def get_otp_and_expired_time(self, email, purpose='reset_password'):    # ◄ giữ lại tên của cách làm cũ CHỈ để báo lỗi cho rõ
@@ -2408,7 +2856,7 @@ HMAC nên việc so phải diễn ra trong `verify_and_consume_otp()`. Hàm khô
 gọi tên này, nó sẽ dừng ngay với một câu chỉ đường, thay vì nhận về một cấu trúc dữ liệu khác rồi so sánh sai mà không
 ai hay. Hiện không nơi nào trong `src/` gọi hàm này.
 
-### Dòng 1547–1574 — `verify_and_consume_otp()`: khóa tài khoản, tìm mã còn dùng được
+### Dòng 1859–1886 — `verify_and_consume_otp()`: khóa tài khoản, tìm mã còn dùng được
 
 ```python
     def verify_and_consume_otp(self, email, otp, purpose='reset_password'):    # ◄ "mã người dùng gõ có đúng không?"; đúng thì đánh dấu đã dùng luôn
@@ -2446,7 +2894,7 @@ docstring là lời dặn cho người mở rộng: khi có thêm mục đích k
 quyết định `purpose` theo chức năng đang chạy, không lấy nó từ dữ liệu người dùng gửi lên. Nếu không, mã cấp cho việc
 này có thể bị đem dùng cho việc khác.
 
-### Dòng 1576–1604 — `verify_and_consume_otp()`: so mã, đếm lần thử, đánh dấu đã dùng
+### Dòng 1888–1916 — `verify_and_consume_otp()`: so mã, đếm lần thử, đánh dấu đã dùng
 
 ```python
                 # Đọc kết quả từ con trỏ và kiểm tra xem có bản ghi nào hay không. Nếu không có bản ghi hoặc AuthVersion không khớp, trả về lỗi INVALID_OTP.
@@ -2483,7 +2931,7 @@ này có thể bị đem dùng cho việc khác.
                 self._read_sets(cursor)    # ◄ đọc hết phản hồi để lỗi (nếu có) bật ra TRƯỚC khi giao dịch được chốt
 ```
 
-### Dòng 1606–1618 — `verify_and_consume_otp()`: báo kết quả sau khi giao dịch đã chốt
+### Dòng 1918–1930 — `verify_and_consume_otp()`: báo kết quả sau khi giao dịch đã chốt
 
 ```python
             # Mã sai: giao dịch ở trên đã ghi nhận một lượt thử; trả lỗi chung (không nói rõ sai hay hết hạn).
@@ -2523,7 +2971,7 @@ Hai dòng chú thích 1389–1390 trong mã nói đúng điều này.
    khẩu, khóa tài khoản, đổi quyền, đổi email hay "thu hồi mọi phiên" đều làm mã đang chờ mất hiệu lực.
 
 **Vì sao câu trả lời "mã sai" nằm ngoài khối `with`.** Lần thử sai phải được GHI LẠI thì giới hạn 5 lần mới có nghĩa.
-Dòng 1607–1608 chỉ chạy sau khi khối `with` kết thúc bình thường, tức phép `Attempts+1` đã được COMMIT. Nếu thay bằng
+Dòng 1919–1920 chỉ chạy sau khi khối `with` kết thúc bình thường, tức phép `Attempts+1` đã được COMMIT. Nếu thay bằng
 `raise` bên trong khối `with`, giao dịch sẽ ROLLBACK, số lần thử quay về như cũ, và ai cũng đoán được vô hạn lần. Toàn
 bộ việc đọc, so, ghi diễn ra dưới khóa của `_lock_user()` và khóa dòng `UPDLOCK, HOLDLOCK`, nên gửi nhiều lần đoán song
 song cũng không lách được phép đếm, và hai yêu cầu cùng gõ đúng một mã thì chỉ một yêu cầu thành công.
@@ -2551,7 +2999,7 @@ trước khi gửi yêu cầu.
 - Email sai dạng, mã rỗng hoặc dài quá 50 ký tự làm hàm NÉM `ValueError` (ba phép kiểm tra đầu nằm ngoài `try`).
 - Khi không có dòng OTP nào dùng được, hàm không ghi gì cả: không có gì để đếm lần thử.
 
-### Dòng 1620–1626 — Khối chạy thử khi mở thẳng tệp
+### Dòng 1932–1938 — Khối chạy thử khi mở thẳng tệp
 
 ```python
 if __name__ == '__main__':    # ◄ chỉ đúng khi chạy thẳng tệp này; khi tệp được import (cách phần mềm vẫn dùng) thì khối này bị bỏ qua
@@ -2566,7 +3014,7 @@ if __name__ == '__main__':    # ◄ chỉ đúng khi chạy thẳng tệp này; 
 Muốn chạy thẳng tệp (`python src/services/database_service.py`) thì phải bỏ dấu chú thích ở ba dòng 16–18 để Python tìm
 thấy các gói `core`, `services`, `utils`. `DatabaseSettings.load()` ném lỗi nếu máy chưa có cấu hình kết nối hợp lệ. Khối
 này gọi vào CSDL thật đang được cấu hình, và vì không có lệnh `print` nào nên chạy xong không thấy gì; cần xem kết quả
-thì thêm `print(login_result)`. Email và mật khẩu ở dòng 1626 là giá trị mẫu, không phải tài khoản thật.
+thì thêm `print(login_result)`. Email và mật khẩu ở dòng 1938 là giá trị mẫu, không phải tài khoản thật.
 
 **Tóm tắt luồng chạy**
 

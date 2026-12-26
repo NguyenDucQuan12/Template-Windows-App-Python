@@ -234,6 +234,19 @@ _ACTIVITY_UNAVAILABLE_CODES = ('MISSING_SCHEMA', 'PERMISSION_DENIED')
 # Sau khi biết bảng trên chưa dùng được: bấy nhiêu giây sau mới thử lại (để không ghi lỗi vào log liên tục,
 # mà quản trị viên chạy script xong thì tính năng tự bật, không phải mở lại phần mềm)
 _ACTIVITY_RETRY_SECONDS = 600
+# Bảng dbo.UserNotifications (lưu thông báo của chuông) cũng là bảng tùy chọn, tạo bằng
+# docs/database/08_table_user_notifications.sql: gặp các mã lỗi dưới thì thông báo chỉ nằm trong bộ nhớ như
+# trước, và sau _NOTIFICATION_RETRY_SECONDS giây mới thử lại.
+_NOTIFICATION_UNAVAILABLE_CODES = ('MISSING_SCHEMA', 'PERMISSION_DENIED')
+_NOTIFICATION_RETRY_SECONDS = 600
+_NOTIFICATION_SEVERITIES = ('info', 'success', 'warning', 'error', 'critical')
+# Nội dung một thông báo dưới dạng bảng một dòng. Kiểu cột khai báo rõ bằng CAST vì trình điều khiển ODBC
+# không tự suy ra được kiểu của tham số nằm trong danh sách SELECT.
+_NOTIFICATION_ROW = ("SELECT CAST(? AS NVARCHAR(32)) AS Source, CAST(? AS NVARCHAR(128)) AS SourceId, "
+                     "CAST(? AS NVARCHAR(200)) AS Title, CAST(? AS NVARCHAR(2000)) AS Body, "
+                     "CAST(? AS NVARCHAR(16)) AS Severity, CAST(? AS NVARCHAR(64)) AS Kind")
+# Số thông báo đánh dấu "đã đọc" trong một câu lệnh (mỗi thông báo dùng hai tham số)
+_NOTIFICATION_READ_BATCH = 40
 
 
 def _error(code, message):
@@ -242,6 +255,20 @@ def _error(code, message):
     """
     return {'success': False, 'code': code, 'message': message, 'data': [],
             'columns': [], 'records': [], 'result_sets': []}
+
+
+def _notification_fields(source, source_id, title, body, severity, kind):
+    """
+    Chuẩn hóa nội dung một thông báo cho vừa các cột của dbo.UserNotifications.
+    Nguồn và mã thông báo là khóa chống trùng nên không được cắt bớt: rỗng hoặc quá dài thì raise ValueError.
+    Tiêu đề, nội dung, nhãn quá dài thì cắt cho vừa cột; mức độ lạ được coi là 'info'.
+    """
+    source = _text(source, 'Nguồn thông báo', 32)
+    source_id = _text(source_id, 'Mã thông báo', 128)
+    title = str(title or '').replace('\x00', '').strip()[:200] or '(không có tiêu đề)'
+    body = str(body or '').replace('\x00', '').strip()[:2000]
+    kind = str(kind or '').replace('\x00', '').strip()[:64]
+    return source, source_id, title, body, severity if severity in _NOTIFICATION_SEVERITIES else 'info', kind
 
 
 # Khóa mặc định cũ của mẫu: ai đọc mã nguồn cũng biết, chỉ còn giữ để bản cài đặt cũ không hỏng OTP đang chờ
@@ -1468,6 +1495,291 @@ class MyDatabase(DatabaseConcurrencyMixin):
                 OR
                 RevokedAt<DATEADD(DAY,-?,SYSUTCDATETIME())
             """, (batch_size, retention_days, retention_days))
+
+    # ------------------------------------------------------------------
+    # Thông báo của chuông (bảng dbo.UserNotifications)
+    # ------------------------------------------------------------------
+    # Thời điểm (time.monotonic) sớm nhất được thử lại bảng dbo.UserNotifications sau một lần thất bại.
+    # 0.0 = chưa thất bại lần nào. Xem _NOTIFICATION_RETRY_SECONDS.
+    _notification_retry_at = 0.0
+
+    def _notifications_unavailable(self):
+        """Lỗi "chưa có bảng lưu thông báo" nếu đang trong thời gian tạm nghỉ sau một lần thất bại, không thì None."""
+        if time.monotonic() < self._notification_retry_at:
+            return _error('NOTIFICATIONS_UNAVAILABLE', 'CSDL chưa có bảng lưu thông báo.')
+        return None
+
+    def _note_notification_result(self, result):
+        """
+        Ghi nhớ kết quả của một câu lệnh có dùng bảng dbo.UserNotifications. Câu lệnh thất bại VÌ bảng chưa
+        dùng được (chưa tạo hoặc chưa cấp quyền) thì đổi kết quả thành lỗi mã NOTIFICATIONS_UNAVAILABLE và
+        tạm thôi thử trong _NOTIFICATION_RETRY_SECONDS giây.
+        """
+        if result['success'] or result['code'] not in _NOTIFICATION_UNAVAILABLE_CODES:
+            return result
+        if self._notification_retry_at == 0.0:
+            logger.warning('CSDL chưa dùng được bảng dbo.UserNotifications (chạy '
+                           'docs/database/08_table_user_notifications.sql): thông báo chỉ nằm trong bộ nhớ')
+        self._notification_retry_at = time.monotonic() + _NOTIFICATION_RETRY_SECONDS
+        return _error('NOTIFICATIONS_UNAVAILABLE', 'CSDL chưa có bảng lưu thông báo.')
+
+    def save_notification(self, email, source, source_id, title, body='', *, severity='info', kind='',
+                          created_at=None, read=False):
+        """
+        Ghi một thông báo của tài khoản `email` vào dbo.UserNotifications (services/notification_store.py gọi
+        hàm này ở luồng nền mỗi khi chuông có thông báo mới hoặc thông báo đổi nội dung).
+        - source, source_id: nguồn ('local', 'server'...) và mã của thông báo trong nguồn đó. Đã có dòng cùng
+          (tài khoản, source, source_id) thì CẬP NHẬT nội dung và thời điểm của dòng đó, không thêm dòng mới.
+        - created_at: datetime; không kèm múi giờ thì hiểu là giờ của máy này. None = bây giờ (giờ máy chủ CSDL).
+        - read: True = ghi luôn là đã đọc. Thông báo đã đọc không bao giờ bị ghi ngược về chưa đọc.
+
+        Email không khớp tài khoản nào thì không ghi gì và vẫn trả success=True.
+        """
+        unavailable = self._notifications_unavailable()
+        if unavailable:
+            return unavailable
+        fields = _notification_fields(source, source_id, title, body, severity, kind)
+        if created_at is not None:
+            if not isinstance(created_at, datetime):
+                raise ValueError('created_at phải là datetime')
+            # Cột CreatedAt lưu giờ UTC, không kèm múi giờ
+            created_at = created_at.astimezone(timezone.utc).replace(tzinfo=None)
+
+        # HOLDLOCK: hai máy cùng ghi một thông báo (cùng mã) không tạo ra hai dòng
+        result = self._execute_query(f"""
+            MERGE dbo.UserNotifications WITH (HOLDLOCK) AS t
+            USING (
+                SELECT
+                    u.UserId, v.Source, v.SourceId, v.Title, v.Body, v.Severity, v.Kind,
+                    COALESCE(CAST(? AS DATETIME2(7)), SYSUTCDATETIME()) AS CreatedAt,
+                    CAST(? AS BIT) AS IsRead
+                FROM dbo.Users u
+                CROSS JOIN ({_NOTIFICATION_ROW}) AS v
+                WHERE u.Email = ?
+            ) AS s
+            ON t.UserId = s.UserId AND t.Source = s.Source AND t.SourceId = s.SourceId
+            WHEN MATCHED THEN
+                UPDATE SET
+                    Title = s.Title, Body = s.Body, Severity = s.Severity, Kind = s.Kind,
+                    CreatedAt = s.CreatedAt,
+                    ReadAt = CASE WHEN s.IsRead = 1 THEN COALESCE(t.ReadAt, SYSUTCDATETIME()) ELSE t.ReadAt END
+            WHEN NOT MATCHED THEN
+                INSERT (UserId, Source, SourceId, Title, Body, Severity, Kind, CreatedAt, ReadAt)
+                VALUES (s.UserId, s.Source, s.SourceId, s.Title, s.Body, s.Severity, s.Kind, s.CreatedAt,
+                        CASE WHEN s.IsRead = 1 THEN SYSUTCDATETIME() END);
+            """, (created_at, 1 if read else 0, *fields, _email(email)))
+        return self._note_notification_result(result)
+
+    def list_notifications(self, email, *, days=30, limit=200, after_id=None, read_since=None):
+        """
+        Thông báo đã lưu của tài khoản `email`, chỉ lấy thông báo tạo trong `days` ngày gần đây.
+        - after_id = None: nạp lịch sử (lúc đăng nhập) - `limit` thông báo mới nhất, mới nhất trước.
+        - after_id là số: chỉ lấy THAY ĐỔI kể từ lần hỏi trước - dòng có NotificationId lớn hơn `after_id`
+          (thông báo mới, kể cả do máy khác ghi) và dòng được đánh dấu đã đọc từ thời điểm `read_since`
+          trở đi (đọc ở máy khác). Sắp theo NotificationId tăng dần.
+
+        Mỗi dòng: NotificationId, Source, SourceId, Title, Body, Severity, Kind, CreatedAt, ReadAt, NowUtc.
+        NowUtc là giờ của máy chủ CSDL lúc trả lời: truyền lại làm `read_since` ở lần hỏi sau.
+        """
+        limit = _positive(limit, 'limit', 1000)
+        days = _positive(days, 'days', 365)
+        if after_id is not None and (type(after_id) is not int or after_id < 0):
+            raise ValueError('after_id phải là số nguyên không âm')
+        if read_since is not None and not isinstance(read_since, datetime):
+            raise ValueError('read_since phải là datetime')
+        unavailable = self._notifications_unavailable()
+        if unavailable:
+            return unavailable
+
+        params = [limit, _email(email), days]
+        if after_id is None:
+            changes, order = '', 'n.CreatedAt DESC, n.NotificationId DESC'
+        else:
+            # Chỉ ghép hai đoạn SQL cố định; giá trị luôn đi qua tham số "?"
+            changes, order = 'AND (n.NotificationId > ?', 'n.NotificationId'
+            params.append(after_id)
+            if read_since is not None:
+                changes += ' OR n.ReadAt >= ?'
+                params.append(read_since.astimezone(timezone.utc).replace(tzinfo=None))
+            changes += ')'
+
+        result = self._note_notification_result(self._execute_query(f"""
+            SELECT TOP (?)
+                n.NotificationId, n.Source, n.SourceId, n.Title, n.Body, n.Severity, n.Kind,
+                n.CreatedAt, n.ReadAt,
+                SYSUTCDATETIME() AS NowUtc
+            FROM dbo.UserNotifications n
+            JOIN dbo.Users u
+            ON u.UserId = n.UserId
+            WHERE
+                u.Email = ?
+                AND n.CreatedAt >= DATEADD(DAY, -?, SYSUTCDATETIME())
+                {changes}
+            ORDER BY {order}
+            """, params, transactional=False))
+
+        if result['success']:
+            for row in result['records']:
+                for column in ('CreatedAt', 'ReadAt', 'NowUtc'):
+                    if row[column] is not None:
+                        row[column] = _utc(row[column])
+            # Đồng bộ múi giờ trong cả records/data/result_sets
+            result['data'] = [tuple(r[c] for c in result['columns']) for r in result['records']]
+            if result['result_sets']:
+                result['result_sets'][0]['data'] = result['data']
+        return result
+
+    def mark_notifications_read(self, email, keys=None):
+        """
+        Đánh dấu đã đọc thông báo của tài khoản `email`.
+        - keys: danh sách (source, source_id) cần đánh dấu; None = mọi thông báo chưa đọc của tài khoản.
+        """
+        email = _email(email)
+        unavailable = self._notifications_unavailable()
+        if unavailable:
+            return unavailable
+        update = """
+            UPDATE n
+            SET ReadAt = SYSUTCDATETIME()
+            FROM dbo.UserNotifications n
+            JOIN dbo.Users u
+            ON u.UserId = n.UserId
+            WHERE u.Email = ? AND n.ReadAt IS NULL
+            """
+        if keys is None:
+            return self._note_notification_result(self._execute_query(update, (email,)))
+
+        pairs = [(_text(source, 'Nguồn thông báo', 32), _text(source_id, 'Mã thông báo', 128))
+                 for source, source_id in keys]
+        result = self._success()
+        for start in range(0, len(pairs), _NOTIFICATION_READ_BATCH):
+            batch = pairs[start:start + _NOTIFICATION_READ_BATCH]
+            # Chỉ lặp lại một đoạn SQL cố định; giá trị luôn đi qua tham số "?"
+            conditions = ' OR '.join(['(n.Source = ? AND n.SourceId = ?)'] * len(batch))
+            result = self._note_notification_result(self._execute_query(
+                f'{update} AND ({conditions})', (email, *(value for pair in batch for value in pair))))
+            if not result['success']:
+                break
+        return result
+
+    def send_notification(self, title, body='', *, email=None, permission=None, everyone=False,
+                          severity='info', kind='', source='local', source_id=None):
+        """
+        Gửi một thông báo cho tài khoản KHÁC (hoặc nhiều tài khoản): ghi thẳng vào dbo.UserNotifications. Phần
+        mềm đang mở của người nhận thấy thông báo ở chuông sau tối đa NOTIFICATION_DB_POLL_SECONDS giây; người
+        chưa mở phần mềm thấy ở lần đăng nhập sau (trong hạn giữ thông báo).
+        Chỉ định ĐÚNG MỘT nhóm người nhận:
+        - email: một tài khoản.
+        - permission: mọi tài khoản có quyền này ('Admin', 'User', 'Guest').
+        - everyone=True: mọi tài khoản.
+        Chỉ tài khoản đang được kích hoạt mới nhận.
+        - source_id: mã thông báo. Người nhận đã có thông báo cùng (source, source_id) thì KHÔNG gửi lại -
+          truyền một mã cố định cho mỗi sự việc để nhiều máy cùng báo một việc không sinh thông báo trùng.
+          Bỏ trống = tự sinh mã mới.
+
+        Kết quả: 'data' chứa NotificationId của các thông báo vừa ghi (mỗi người nhận một dòng).
+        Báo cho chính người đang đăng nhập thì dùng kho thông báo: context.notifications.add(...).
+        """
+        chosen = [value for value in (email, permission, everyone) if value]
+        if len(chosen) != 1:
+            raise ValueError('Chỉ định đúng một nhóm người nhận: email, permission hoặc everyone=True')
+        if email:
+            condition, recipients = 'u.Email = ?', (_email(email),)
+        elif permission:
+            if permission not in LIST_PERMISSION:
+                raise ValueError('Quyền không hợp lệ')
+            condition, recipients = 'u.Privilege = ?', (permission,)
+        else:
+            if everyone is not True:
+                raise ValueError('everyone phải là True')
+            condition, recipients = '1 = 1', ()
+        fields = _notification_fields(source, source_id or f'sent-{uuid.uuid4().hex}', title, body, severity, kind)
+        unavailable = self._notifications_unavailable()
+        if unavailable:
+            return unavailable
+
+        # Chỉ ghép các đoạn SQL cố định ở trên; giá trị luôn đi qua tham số "?"
+        # UPDLOCK + HOLDLOCK: hai máy cùng gửi một thông báo (cùng mã) thì chỉ một máy ghi được
+        return self._note_notification_result(self._execute_query(f"""
+            INSERT INTO dbo.UserNotifications (UserId, Source, SourceId, Title, Body, Severity, Kind)
+            OUTPUT inserted.NotificationId
+            SELECT u.UserId, v.Source, v.SourceId, v.Title, v.Body, v.Severity, v.Kind
+            FROM dbo.Users u
+            CROSS JOIN ({_NOTIFICATION_ROW}) AS v
+            WHERE
+                u.IsActivate = 1
+                AND {condition}
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM dbo.UserNotifications n WITH (UPDLOCK, HOLDLOCK)
+                    WHERE n.UserId = u.UserId AND n.Source = v.Source AND n.SourceId = v.SourceId
+                )
+            """, (*fields, *recipients)))
+
+    def resolve_notifications(self, source_id, source='local'):
+        """
+        Đánh dấu đã đọc một thông báo cho MỌI người nhận, khi sự việc đã được giải quyết (ví dụ tài khoản chờ
+        kích hoạt đã được một quản trị viên kích hoạt: các quản trị viên khác không cần xem nữa).
+        - source_id, source: mã và nguồn đã dùng lúc send_notification().
+        """
+        source = _text(source, 'Nguồn thông báo', 32)
+        source_id = _text(source_id, 'Mã thông báo', 128)
+        unavailable = self._notifications_unavailable()
+        if unavailable:
+            return unavailable
+        # Không có chỉ mục riêng cho (Source, SourceId): bảng nhỏ (chỉ giữ thông báo trong hạn giữ) nên quét cả bảng
+        return self._note_notification_result(self._execute_query("""
+            UPDATE dbo.UserNotifications
+            SET ReadAt = SYSUTCDATETIME()
+            WHERE Source = ? AND SourceId = ? AND ReadAt IS NULL
+            """, (source, source_id)))
+
+    def purge_notifications(self, days=30, batch_size=1000):
+        """
+        Xóa thông báo (của mọi tài khoản) đã tạo quá `days` ngày, tối đa `batch_size` dòng mỗi lần gọi.
+        services/notification_store.py gọi hàm này lúc đăng nhập và mỗi ngày một lần.
+        Kết quả: 'data' chứa NotificationId của các dòng vừa xóa.
+        """
+        batch_size = _positive(batch_size, 'batch_size', 10000)
+        days = _positive(days, 'days', 365)
+        unavailable = self._notifications_unavailable()
+        if unavailable:
+            return unavailable
+        return self._note_notification_result(self._execute_query("""
+            DELETE TOP (?)
+            FROM dbo.UserNotifications
+            OUTPUT deleted.NotificationId
+            WHERE CreatedAt < DATEADD(DAY, -?, SYSUTCDATETIME())
+            """, (batch_size, days)))
+
+    def list_own_login_devices(self, session_token, limit=300):
+        """
+        Các lần đăng nhập gần đây của CHÍNH tài khoản đang giữ phiên này (kể cả phiên đã kết thúc), mới nhất
+        trước. Dùng để báo "đăng nhập trên thiết bị mới" (services/app_notices.py). Người dùng chỉ đọc được
+        lịch sử của mình vì phải có token của một phiên thuộc tài khoản đó.
+        Mỗi dòng: DeviceInfo, CreatedAt, IsCurrent (1 = chính phiên này).
+        """
+        limit = _positive(limit, 'limit', 1000)
+        token_hash = _token_hash(session_token)
+        result = self._execute_query("""
+            SELECT TOP (?)
+                o.DeviceInfo,
+                o.CreatedAt,
+                CASE WHEN o.TokenHash = ? THEN 1 ELSE 0 END AS IsCurrent
+            FROM dbo.AuthSessions s
+            JOIN dbo.AuthSessions o
+            ON o.UserId = s.UserId
+            WHERE s.TokenHash = ?
+            ORDER BY o.SessionId DESC
+            """, (limit, token_hash, token_hash), transactional=False)
+        if result['success']:
+            for row in result['records']:
+                if row['CreatedAt'] is not None:
+                    row['CreatedAt'] = _utc(row['CreatedAt'])
+            result['data'] = [tuple(r[c] for c in result['columns']) for r in result['records']]
+            if result['result_sets']:
+                result['result_sets'][0]['data'] = result['data']
+        return result
 
     def _otp_digest(self, user_id, purpose, challenge_id, otp):
         """

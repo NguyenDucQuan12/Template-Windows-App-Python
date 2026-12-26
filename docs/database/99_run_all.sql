@@ -49,13 +49,14 @@ PRINT N'===== 00 Tạo CSDL =====';
 USE [$(DatabaseName)];
 GO
 
-PRINT N'===== 01-05, 07 Tạo bảng =====';
+PRINT N'===== 01-05, 07-08 Tạo bảng =====';
 :r "$(ScriptDir)\01_table_users.sql"
 :r "$(ScriptDir)\02_table_user_profiles.sql"
 :r "$(ScriptDir)\03_table_auth_sessions.sql"
 :r "$(ScriptDir)\04_table_user_otp.sql"
 :r "$(ScriptDir)\05_table_user_external_login.sql"
 :r "$(ScriptDir)\07_table_auth_session_activity.sql"
+:r "$(ScriptDir)\08_table_user_notifications.sql"
 
 PRINT N'===== 06 Tài khoản Admin ban đầu (tùy chọn) =====';
 :r "$(ScriptDir)\06_seed_admin_user.sql"

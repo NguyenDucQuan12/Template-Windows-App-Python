@@ -131,15 +131,16 @@ python -m pytest -q tests/test_updater.py::test_zip_slip_is_blocked
 
 ## Bản đồ bộ kiểm thử
 
-Tổng cộng 651 ca, chưa kể tệp kiểm thử dịch vụ gửi email. "Số ca" đếm hàm `test_...`: một hàm có nhiều bộ dữ liệu
+Tổng cộng 743 ca, chưa kể tệp kiểm thử dịch vụ gửi email. "Số ca" đếm hàm `test_...`: một hàm có nhiều bộ dữ liệu
 (`subTest`, `parametrize`) vẫn tính là một.
 
 | Tệp | Số dòng | Số ca | Loại | Phần mềm được kiểm |
 |---|---|---|---|---|
-| [`tests/test_app_smoke.py`](../../tests/test_app_smoke.py) | 55 | 7 | full | [`src/main.py`](../../src/main.py) |
-| [`tests/app_smoke_harness.py`](../../tests/app_smoke_harness.py) | 820 | 0 | (do tệp trên gọi) | [`src/main.py`](../../src/main.py) |
+| [`tests/test_app_notices.py`](../../tests/test_app_notices.py) | 328 | 36 | quick | [`src/services/app_notices.py`](../../src/services/app_notices.py) |
+| [`tests/test_app_smoke.py`](../../tests/test_app_smoke.py) | 59 | 8 | full | [`src/main.py`](../../src/main.py) |
+| [`tests/app_smoke_harness.py`](../../tests/app_smoke_harness.py) | 1052 | 0 | (do tệp trên gọi) | [`src/main.py`](../../src/main.py) |
 | [`tests/test_appearance.py`](../../tests/test_appearance.py) | 119 | 12 | quick | [`src/gui/appearance.py`](../../src/gui/appearance.py) |
-| [`tests/test_auth_adapter.py`](../../tests/test_auth_adapter.py) | 132 | 8 | quick | [`src/services/auth_adapter.py`](../../src/services/auth_adapter.py) |
+| [`tests/test_auth_adapter.py`](../../tests/test_auth_adapter.py) | 149 | 10 | quick | [`src/services/auth_adapter.py`](../../src/services/auth_adapter.py) |
 | [`tests/test_chatbot_client.py`](../../tests/test_chatbot_client.py) | 409 | 34 | quick | [`src/services/chatbot_client.py`](../../src/services/chatbot_client.py), [`src/services/auth_adapter.py`](../../src/services/auth_adapter.py) |
 | [`tests/test_core.py`](../../tests/test_core.py) | 703 | 42 | quick | [`src/core/paths.py`](../../src/core/paths.py), [`src/core/env.py`](../../src/core/env.py), [`src/utils/secret_box.py`](../../src/utils/secret_box.py), [`src/utils/app_config.py`](../../src/utils/app_config.py), [`src/utils/secure_session_store.py`](../../src/utils/secure_session_store.py), [`src/services/db_config.py`](../../src/services/db_config.py), [`src/services/sql_server_session.py`](../../src/services/sql_server_session.py), [`src/gui/backup_page/schedule_frame.py`](../../src/gui/backup_page/schedule_frame.py), [`src/schedule_work/tasks.py`](../../src/schedule_work/tasks.py), [`src/schedule_work/builtin_tasks.py`](../../src/schedule_work/builtin_tasks.py) |
 | [`tests/test_db_embedded_config.py`](../../tests/test_db_embedded_config.py) | 118 | 7 | quick | [`src/services/db_embedded_config.py`](../../src/services/db_embedded_config.py) |
@@ -148,15 +149,16 @@ Tổng cộng 651 ca, chưa kể tệp kiểm thử dịch vụ gửi email. "S�
 | [`tests/test_gui_app_toplevel.py`](../../tests/test_gui_app_toplevel.py) | 217 | 12 | full | [`src/gui/app_toplevel.py`](../../src/gui/app_toplevel.py) |
 | [`tests/test_gui_chat.py`](../../tests/test_gui_chat.py) | 609 | 26 | full | [`src/gui/chat_window.py`](../../src/gui/chat_window.py), [`src/gui/chat_widgets.py`](../../src/gui/chat_widgets.py) |
 | [`tests/test_gui_doc_examples.py`](../../tests/test_gui_doc_examples.py) | 56 | 1 (và 3 ca của ví dụ) | full | [`docs/vi_du/them_trang/report_window.py`](../vi_du/them_trang/report_window.py) |
-| [`tests/test_gui_home.py`](../../tests/test_gui_home.py) | 522 | 24 | full | [`src/gui/home_window.py`](../../src/gui/home_window.py) |
+| [`tests/test_gui_home.py`](../../tests/test_gui_home.py) | 561 | 27 | full | [`src/gui/home_window.py`](../../src/gui/home_window.py) |
 | [`tests/test_gui_home_sessions.py`](../../tests/test_gui_home_sessions.py) | 558 | 29 | full | [`src/gui/home_sessions.py`](../../src/gui/home_sessions.py), [`src/gui/home_window.py`](../../src/gui/home_window.py) |
-| [`tests/test_gui_login_flows.py`](../../tests/test_gui_login_flows.py) | 242 | 6 | full | [`src/gui/login_gui.py`](../../src/gui/login_gui.py) |
-| [`tests/test_gui_notifications.py`](../../tests/test_gui_notifications.py) | 231 | 11 | full | [`src/gui/notification_bell.py`](../../src/gui/notification_bell.py), [`src/gui/top_bar.py`](../../src/gui/top_bar.py) |
+| [`tests/test_gui_login_flows.py`](../../tests/test_gui_login_flows.py) | 253 | 6 | full | [`src/gui/login_gui.py`](../../src/gui/login_gui.py) |
+| [`tests/test_gui_notifications.py`](../../tests/test_gui_notifications.py) | 232 | 11 | full | [`src/gui/notification_bell.py`](../../src/gui/notification_bell.py), [`src/gui/top_bar.py`](../../src/gui/top_bar.py) |
 | [`tests/test_gui_smoke.py`](../../tests/test_gui_smoke.py) | 1062 | 22 | full | [`src/gui/home_window.py`](../../src/gui/home_window.py), [`src/gui/database_window.py`](../../src/gui/database_window.py), [`src/gui/schedule_window.py`](../../src/gui/schedule_window.py), [`src/gui/login_gui.py`](../../src/gui/login_gui.py), [`src/gui/markdown_view.py`](../../src/gui/markdown_view.py), [`src/gui/dpi.py`](../../src/gui/dpi.py), [`src/core/tk_finalizers.py`](../../src/core/tk_finalizers.py), [`src/gui/backup_page/monitor_frame.py`](../../src/gui/backup_page/monitor_frame.py), [`src/gui/db_setup_dialog.py`](../../src/gui/db_setup_dialog.py) |
 | [`tests/test_home_helpers.py`](../../tests/test_home_helpers.py) | 163 | 15 | quick | [`src/gui/home_window.py`](../../src/gui/home_window.py) (hàm thuần) |
 | [`tests/test_login_sessions.py`](../../tests/test_login_sessions.py) | 638 | 50 | quick | [`src/utils/device_info.py`](../../src/utils/device_info.py), [`src/services/database_service.py`](../../src/services/database_service.py) (phiên đăng nhập), [`src/services/session_watcher.py`](../../src/services/session_watcher.py), [`src/gui/home_sessions.py`](../../src/gui/home_sessions.py) (hàm thuần) |
 | [`tests/test_markdown_view.py`](../../tests/test_markdown_view.py) | 57 | 5 | quick | [`src/gui/markdown_view.py`](../../src/gui/markdown_view.py) (hàm thuần) |
-| [`tests/test_notification_service.py`](../../tests/test_notification_service.py) | 934 | 59 | quick | [`src/services/notification_service.py`](../../src/services/notification_service.py), [`src/gui/notification_bell.py`](../../src/gui/notification_bell.py) (hàm thuần) |
+| [`tests/test_notification_service.py`](../../tests/test_notification_service.py) | 1019 | 68 | quick | [`src/services/notification_service.py`](../../src/services/notification_service.py), [`src/gui/notification_bell.py`](../../src/gui/notification_bell.py) (hàm thuần) |
+| [`tests/test_notification_store.py`](../../tests/test_notification_store.py) | 609 | 41 | quick | [`src/services/notification_store.py`](../../src/services/notification_store.py), [`src/services/database_service.py`](../../src/services/database_service.py) (thông báo, lịch sử đăng nhập của chính mình) |
 | [`tests/test_safety_guards.py`](../../tests/test_safety_guards.py) | 283 | 22 | quick | [`src/gui/backup_page/database_admin_frame.py`](../../src/gui/backup_page/database_admin_frame.py), [`src/gui/backup_page/schedule_frame.py`](../../src/gui/backup_page/schedule_frame.py), [`src/services/database_service.py`](../../src/services/database_service.py), [`src/utils/check_running.py`](../../src/utils/check_running.py), [`src/utils/secure_session_store.py`](../../src/utils/secure_session_store.py) |
 | [`tests/test_scheduler.py`](../../tests/test_scheduler.py) | 424 | 23 | quick | [`src/schedule_work/scheduler.py`](../../src/schedule_work/scheduler.py), [`src/schedule_work/schedule_work.py`](../../src/schedule_work/schedule_work.py) |
 | [`tests/test_secret_store.py`](../../tests/test_secret_store.py) | 589 | 46 | quick | [`src/services/secret_store.py`](../../src/services/secret_store.py), [`src/services/secret_cli.py`](../../src/services/secret_cli.py) |
@@ -314,9 +316,14 @@ thật. Hàm `check()` chỉ ghi lại lỗi, không dừng, nên một lần ch
 | `locked-config` | `run_startup_failure()` | Cấu hình CSDL bị khóa mà không dùng được |
 | `broken-start` | `run_startup_failure()` | Dựng cửa sổ chính bị lỗi giữa chừng |
 | `remote-logout` | `run_remote_logout()` | Phiên bị thu hồi từ máy khác trong lúc phần mềm đang mở |
+| `notifications` | `run_saved_notifications()` | Thông báo được lưu vào CSDL và nạp lại; thông báo "đã cập nhật", "thiết bị mới" chỉ báo một lần |
 
 Kịch bản `remote-logout` có hai lớp riêng: `WatchedDatabase` (CSDL giả có `check_session()` trả trạng thái do kịch bản
 đặt, hoặc báo mất kết nối) và `FastWatcher` (bộ theo dõi phiên thật, chỉ rút chu kỳ xuống vài phần trăm giây).
+
+Kịch bản `notifications` cũng có hai lớp riêng: `SavingDatabase` (CSDL giả có thêm bảng thông báo trong bộ nhớ và lịch sử
+đăng nhập của tài khoản) và `FastStore` (`NotificationStore` thật, chỉ rút chu kỳ). Trước khi tạo `main.App`, kịch bản
+ghi sẵn tệp `update_journal.json` với một phiên bản cũ hơn bản đang chạy, để phần mềm tin rằng mình vừa được cập nhật.
 
 **Kịch bản `run()` không viết cứng tên trang.** Nó đọc `app.nav_items`, tức những gì `build_nav_items()` trong
 `src/gui/navigation.py` khai báo, qua ba hàm phụ:
@@ -400,7 +407,7 @@ sẵn một máy chủ bản Standard có Agent; `tests/test_gui_smoke.py` dùng
 ```
 
 `wait_until(điều_kiện, timeout)` có trong `tests/test_scheduler.py`, `tests/test_core.py` và
-`tests/test_notification_service.py`. Nó giống `pump` nhưng không có giao diện: chờ luồng nền làm xong, tối đa vài giây.
+`tests/test_notification_service.py` (tệp `tests/test_notification_store.py` nhập lại bản này). Nó giống `pump` nhưng không có giao diện: chờ luồng nền làm xong, tối đa vài giây.
 
 ### `keypair`, `env` và lớp `Env` — máy cài đặt giả (`update_app/tests/conftest.py`)
 
@@ -549,6 +556,8 @@ Chỉ có một lớp, `OAuthLoginTests`:
 - Dòng của liên kết khác, kết quả rỗng hoặc thiếu cột đều bị từ chối.
 - Mỗi trạng thái CSDL trả về ra đúng một loại lỗi (`test_states_decided_by_the_database`).
 - Dữ liệu sai của nhà cung cấp bị chặn **trước khi** gọi CSDL: ca kiểm `database.calls == []`.
+- Tài khoản vừa được tạo và phải chờ duyệt (`CREATED_PENDING`): mọi quản trị viên được gửi đúng một thông báo, mã
+  `account.pending.<UserId>`. Mọi kết quả đăng nhập khác không gửi thông báo nào.
 
 **Khi nào phải sửa.** Đổi số cột hoặc thứ tự cột của procedure thì sửa `link_row()` cùng lúc.
 
@@ -612,15 +621,64 @@ luồng nền đồng bộ. Đây là tệp nhiều ca nhất. Mã được gi�
 
 | Lớp | Hành vi được chốt |
 |---|---|
-| `NotificationCenterTests` | Thứ tự mới nhất trước; đếm chưa đọc; đồng bộ theo nguồn không dội thông báo cũ và báo tối đa ba cái mới; trạng thái đã đọc không bị kết quả cũ ghi đè (`test_read_state_survives_a_stale_sync`); giới hạn số lượng; nhiều luồng cùng thêm |
+| `NotificationCenterTests` | Thứ tự mới nhất trước; đếm chưa đọc; đồng bộ theo nguồn không dội thông báo cũ và báo tối đa ba cái mới; trạng thái đã đọc không bị kết quả cũ ghi đè (`test_read_state_survives_a_stale_sync`); giới hạn số lượng; nhiều luồng cùng thêm; mã tự sinh không trùng nhau; thông báo quá 30 ngày không hiện và không được đếm, kể cả khi quá hạn trong lúc phần mềm đang mở; `restore()` nạp lại mà không dội bong bóng và giữ trạng thái đã đọc trước lượt đồng bộ của máy chủ; `keep_missing=True` giữ thông báo máy chủ không còn trả về |
 | `ConversionTests` | Đổi giờ, dòng `/feed` và sự kiện WebSocket; ngày trước 1970 không làm hỏng cả lượt tải; dòng thiếu mã bị bỏ |
 | `BellTextTests` | Chữ trên huy hiệu ("99+") và chữ thời gian ("5 phút trước") |
 | `SettingsTests` | Đọc cấu hình qua kho khóa; mật khẩu giữ nguyên khoảng trắng; số quá nhỏ bị nâng lên mức tối thiểu; nêu tên khóa còn thiếu |
 | `ClientTests` | Đăng nhập bằng form; dùng lại token và gia hạn một lần khi hết hạn; sai tài khoản khác với lỗi máy chủ; học giờ máy chủ từ tiêu đề `Date` |
 | `SourceTests` | Hỏi định kỳ, nhận tức thời, WebSocket hỏng thì lùi về hỏi định kỳ, sai tài khoản thì không thử dồn dập, dừng rồi thì bỏ kết quả về muộn, thao tác "đã đọc" không bị mất |
 
+Các ca của kho dùng ngày tương đối (`RECENT`, cách hôm nay hai ngày), không dùng ngày cố định: thông báo mang ngày cố
+định sẽ rơi ra ngoài hạn giữ 30 ngày sau một thời gian và ca kiểm thử tự trượt.
+
 **Khi nào phải sửa.** Đổi tên trường của máy chủ: `ConversionTests` và `FakeNotificationApi`. Đổi thời gian chờ nối lại:
 `test_retry_delay_follows_the_close_code` có các khoảng số cụ thể.
+
+### `tests/test_notification_store.py`
+
+**Bảo vệ điều gì.** Việc lưu thông báo vào CSDL, không cần Tk và không cần SQL Server: các hàm thông báo của `MyDatabase`
+và luồng nền `NotificationStore`. Mã được giải thích ở [12a_database_service.md](12a_database_service.md) (dòng 1499–1782)
+và [12f_luu_thong_bao.md](12f_luu_thong_bao.md).
+
+**Cách dựng.** Hai tầng:
+
+- Ba lớp đầu dùng `make_database()`, `ok()`, `failed()` của `tests/test_login_sessions.py`: `MyDatabase` không mở kết nối,
+  `_execute_query` ghi lại câu lệnh và tham số. Ca kiểm thử soi chữ của câu lệnh và thứ tự tham số.
+- `FakeNotificationDatabase` là một bảng `UserNotifications` trong bộ nhớ, có đủ bốn hàm mà `NotificationStore` gọi và
+  một đồng hồ tự nhích một giây mỗi lần hỏi. `FastStore` là `NotificationStore` thật với các chu kỳ rút xuống vài phần
+  trăm giây. Luồng nền chạy thật; ca kiểm thử chờ bằng `wait_until`.
+
+| Lớp | Hành vi được chốt |
+|---|---|
+| `SaveNotificationTests` | Câu `MERGE` có `HOLDLOCK` và đúng thứ tự tham số; tiêu đề, nội dung dài bị cắt, mức độ lạ thành `info`; nhánh cập nhật không bao giờ ghi `ReadAt` về NULL; đầu vào sai bị chặn trước khi chạy câu lệnh; thiếu bảng thì ghi một cảnh báo và không hỏi lại trong 10 phút; lỗi khác trả nguyên |
+| `ListNotificationsTests` | Chế độ lịch sử và chế độ thay đổi dựng đúng điều kiện; giá trị không bao giờ nằm trong chữ của câu lệnh; đầu vào sai bị từ chối |
+| `MarkAndSendTests` | Đánh dấu tất cả, đánh dấu theo lô, danh sách rỗng không gửi gì, dừng ở lô lỗi đầu tiên; gửi theo quyền, theo email, cho mọi người; phải chỉ định đúng một nhóm người nhận; `resolve_notifications()`, `purge_notifications()`, `list_own_login_devices()` |
+| `NotificationStoreTests` | Đăng nhập nạp lịch sử mà không dội bong bóng; thông báo mới, nội dung mới, trạng thái đã đọc được ghi; `persist=False` không được ghi; thông báo của máy khác tới và được báo; đọc ở máy khác được áp vào đây; thứ mình vừa ghi không bị báo lại; lượt đọc toàn bộ bù phần lượt hỏi nhanh bỏ sót; `stop()` ghi nốt rồi không ghi gì thêm; thiếu bảng thì chuông vẫn chạy và tự bật khi có bảng; mất mạng thì thử lại, không mất gì; lỗi bất ngờ không làm chết luồng; dòng quá hạn bị xóa lúc đăng nhập, và thông báo báo lại sau hạn giữ thành dòng mới |
+
+**Khi nào phải sửa.** Thêm cột vào bảng: sửa `_NOTIFICATION_ROW`, `test_merge_statement_and_parameters` và
+`FakeNotificationDatabase` cùng lúc. Đổi chu kỳ mặc định thì không phải sửa gì, vì `FastStore` ghi đè mọi chu kỳ.
+
+### `tests/test_app_notices.py`
+
+**Bảo vệ điều gì.** Năm thông báo do phần mềm tự tạo: nội dung, người nhận, và trên hết là việc **không báo lặp**. Mã được
+giải thích ở [12f_luu_thong_bao.md](12f_luu_thong_bao.md).
+
+**Cách dựng.** Các hàm `*_notice()` là hàm thuần nên ca kiểm thử gọi thẳng và soi `Notice` trả về. `UpdateJournalTests`
+ghi tệp nhật ký vào thư mục tạm và truyền đồng hồ giả qua tham số `now`. Dịch vụ CSDL là `mock.Mock` hoặc một lớp vài
+dòng.
+
+| Lớp | Hành vi được chốt |
+|---|---|
+| `UpdateJournalTests` | Lần chạy đầu, chạy lại cùng bản, quay về bản cũ đều không báo; lên bản mới thì báo kèm ghi chú đã giữ; ghi chú của bản khác không bị dùng nhầm; mỗi tài khoản được báo một lần, và việc đó còn nguyên sau khi mở lại phần mềm; quá 7 ngày thì thôi báo; 1.0.10 lớn hơn 1.0.9; tệp hỏng, trường hỏng, thư mục không ghi được đều không ném lỗi |
+| `UpdateNoticeTests` | Nội dung và mã của hai thông báo về cập nhật; thông báo "đang chờ cài" không được lưu; thêm hai lần vào kho vẫn là một dòng |
+| `AccountNoticeTests` | Nội dung nêu tên, email và việc cần làm; không có `UserId` thì mã dựng từ email; gửi cho quyền Admin; lỗi khi gửi không bao giờ ném ra; kích hoạt xong thì dọn đúng mã |
+| `NewDeviceNoticeTests` | Máy chưa từng thấy thì báo; máy đã biết, lần đăng nhập đầu tiên, lịch sử không có tên máy đều không báo; dòng thiếu hoặc hỏng không ném lỗi |
+| `SchedulerNoticeTests` | Lỗi và lỡ giờ ra hai thông báo khác mức độ; chạy tốt và bỏ qua thì không báo; tác vụ lỗi cả ngày chỉ có một mã mỗi ngày; mã tác vụ rất dài vẫn vừa cột 128 ký tự |
+| `NoticeSendTests` | `send()` chuyển đúng mã cố định xuống `send_notification()` |
+
+**Khi nào phải sửa.** Thêm một hàm `*_notice()` mới: thêm ca kiểm cho nội dung, cho trường hợp KHÔNG báo, và cho mã
+(hai sự việc khác nhau ra hai mã, một sự việc lặp lại ra một mã). Đổi câu chữ của thông báo: sửa chuỗi mong đợi ở đây
+và ở `tests/test_auth_adapter.py`, `tests/test_gui_login_flows.py`.
 
 ### `tests/test_sql_agent_jobs.py`
 
@@ -832,7 +890,7 @@ phụ `load()`, `select()`, `emails()` giúp ca kiểm thử ngắn.
 |---|---|
 | `SearchFilterSortTests` | Mở lần đầu tự nạp đúng một lần; ô số liệu lọc bảng; tìm không dấu; lọc kết hợp; sắp xếp ba trạng thái; dòng trống luôn nằm cuối |
 | `ExportTests` | CSV có BOM, chặn công thức Excel, chỉ xuất dòng đang hiện; không có gì để xuất thì cảnh báo |
-| `SelfProtectionTests` | Bốn thao tác lên chính mình bị chặn và **không gọi CSDL**; đổi mật khẩu hoặc đặt lại quyền của chính mình thì hộp xác nhận báo trước việc phải đăng nhập lại; tài khoản khác vẫn quản lý được; nút không kẹt khi lượt nạp lại lỗi; liên kết Google xong thì báo phiên đã cấp hết hiệu lực, lời báo khác nhau cho chính mình và cho người khác (`test_linking_google_says_that_saved_sessions_stop_working`) |
+| `SelfProtectionTests` | Bốn thao tác lên chính mình bị chặn và **không gọi CSDL**; đổi mật khẩu hoặc đặt lại quyền của chính mình thì hộp xác nhận báo trước việc phải đăng nhập lại; tài khoản khác vẫn quản lý được; nút không kẹt khi lượt nạp lại lỗi; liên kết Google xong thì báo phiên đã cấp hết hiệu lực, lời báo khác nhau cho chính mình và cho người khác (`test_linking_google_says_that_saved_sessions_stop_working`); kích hoạt thành công thì thông báo "Tài khoản mới chờ kích hoạt" của mọi quản trị viên được đánh dấu đã xử lý, còn khóa tài khoản hoặc kích hoạt thất bại thì không đụng tới thông báo; dọn thông báo thất bại không làm việc kích hoạt bị báo lỗi |
 | `CreateAccountTests` | Tạo → kích hoạt → cấp quyền đúng thứ tự; lỗi một phần thành cảnh báo; kết quả về muộn không đóng nhầm hộp thoại mới; hộp thoại kiểm biểu mẫu |
 
 **Khi nào phải sửa.** Thêm cột vào bảng tài khoản: sửa tiêu đề trong
@@ -878,7 +936,7 @@ Mã được giải thích ở [06a_gui_dang_nhap.md](06a_gui_dang_nhap.md).
 
 | Lớp | Hành vi được chốt |
 |---|---|
-| `RegistrationTests` | Tài khoản chưa kích hoạt thì nhắc chờ, không mời "Hãy đăng nhập"; mật khẩu quá dài bị chặn ngay trên biểu mẫu |
+| `RegistrationTests` | Tài khoản chưa kích hoạt thì nhắc chờ, không mời "Hãy đăng nhập", và quản trị viên được gửi đúng một thông báo "chờ kích hoạt"; mật khẩu quá dài bị chặn ngay trên biểu mẫu |
 | `PasswordResetTests` | Mật khẩu quá dài bị chặn **trước** khi mã OTP bị tiêu; email chưa đăng ký được giải thích; OTP gửi đúng người |
 | `OAuthFailureTests` | Đăng nhập Google lỗi xong, lần đăng nhập bằng mật khẩu kế tiếp không bị hủy lặng lẽ |
 
@@ -1000,6 +1058,7 @@ chờ tối đa 120 giây, rồi đòi mã thoát 0 và chữ `APP_SMOKE_OK`.
 | `test_urgent_update_is_announced_even_on_the_login_screen` | `restart-notice` | Báo trước khi tự khởi động lại; không giao được cho Updater thì hẹn lại |
 | `test_locked_but_broken_database_config_exits_cleanly` | `locked-config` | Báo rồi thoát mã 1, không `TclError` |
 | `test_failure_while_building_the_main_window_is_shown` | `broken-start` | Có hộp thoại lỗi, không tắt im lặng |
+| `test_notifications_are_saved_and_come_back_at_the_next_login` | `notifications` | Đăng nhập nạp lại thông báo đã lưu; "đã cập nhật" và "thiết bị mới" hiện một lần; đã đọc và thông báo mới được ghi xuống CSDL; thông báo máy khác ghi thì hiện lên; đăng xuất rồi đăng nhập lại vẫn còn nguyên, không báo lặp |
 | `test_session_revoked_elsewhere_returns_to_the_login_screen` | `remote-logout` | Mất kết nối CSDL không đăng xuất; đang mở hộp thoại thì chờ; phiên bị thu hồi thì về màn hình đăng nhập kèm đúng một câu báo; tự đăng xuất thì không có câu báo; tài khoản bị khóa và kho phiên lỗi vẫn đăng xuất được |
 
 **Khi nào phải sửa.** Thêm hay bỏ trang trong `build_nav_items()` thì không phải sửa danh sách trang. Trang mới gọi CSDL ngay

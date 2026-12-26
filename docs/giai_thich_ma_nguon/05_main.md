@@ -4,7 +4,7 @@ Tệp này là nơi phần mềm bắt đầu chạy và là nơi ghép mọi th
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/main.py`](../../src/main.py) | 1284 | Cửa sổ chính `App`, hàm khởi động `run_app()` và các lệnh dòng lệnh của exe |
+| [`src/main.py`](../../src/main.py) | 1377 | Cửa sổ chính `App`, hàm khởi động `run_app()` và các lệnh dòng lệnh của exe |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-26. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
@@ -21,6 +21,8 @@ Tệp này là nơi phần mềm bắt đầu chạy và là nơi ghép mọi th
 | `DatabaseSetupDialog` | [07a_gui_cau_hinh_csdl_lap_lich.md](07a_gui_cau_hinh_csdl_lap_lich.md) |
 | `MyDatabase` | [12a_database_service.md](12a_database_service.md) |
 | `DatabaseAuthAdapter`, `AuthSession`, `SessionWatcher` | [12b_xac_thuc.md](12b_xac_thuc.md) |
+| `NotificationCenter`, `NotificationServerSource` | [12c_dich_vu_thong_bao.md](12c_dich_vu_thong_bao.md) |
+| `NotificationStore`, `app_notices` (các thông báo phần mềm tự tạo), `UpdateJournal` | [12f_luu_thong_bao.md](12f_luu_thong_bao.md) |
 | `DatabaseSettings`, lệnh `--provision-db` | [14a_cau_hinh_csdl.md](14a_cau_hinh_csdl.md) |
 | `UpdateService` | [14b_update_service.md](14b_update_service.md) |
 | `JobScheduler`, `ScheduledTaskManager` | [15a_lap_lich.md](15a_lap_lich.md) |
@@ -36,25 +38,25 @@ Tệp này là nơi phần mềm bắt đầu chạy và là nơi ghép mọi th
 
 | Thành phần | Dòng | Nhiệm vụ |
 |---|---|---|
-| Docstring, import | 1–79 | Mô tả tác giả; nạp hạ tầng, giao diện, dịch vụ, hằng số |
-| Cấu hình cấp module | 81–102 | Logger gốc, giảm nhật ký của thư viện, tên kênh đánh thức cửa sổ |
-| `_load_update_service()` | 105–112 | Tạo `UpdateService`, chịu được tệp cấu hình hỏng |
-| `App.__init__()` | 114–273 | Tạo cửa sổ và ghép mọi thành phần |
-| Icon, bắt lỗi callback, điều hướng, sáng/tối | 275–321 | Các hàm phục vụ khởi tạo |
-| Thông báo | 323–395 | Bật/tắt nguồn máy chủ, bong bóng khay, báo lỗi tác vụ cho người quản lý lịch (`_can_manage_schedule()`) |
-| Theo dõi phiên đăng nhập | 397–462 | Bật/tắt `SessionWatcher`; phiên bị thu hồi từ máy khác thì tự về màn hình đăng nhập (`_on_session_invalid()`) |
-| `_register_scheduled_jobs()` | 464–476 | Đăng ký tác vụ tự động dựng sẵn |
-| Đăng xuất | 478–580 | Xóa phiên, hủy trang, quay về màn hình đăng nhập; `confirm=False` khi bị buộc đăng xuất |
-| Cập nhật phần mềm | 582–684 | Tải ngầm, khởi động lại khẩn, tìm cửa sổ đang hiện để báo (`_visible_window()`), cài khi thoát |
-| Điều hướng | 686–766 | Kiểm tra quyền, tạo trang theo nhu cầu, chuyển trang |
-| Đóng ứng dụng | 768–835 | Thuộc tính `closing`, hỏi xác nhận, dọn tài nguyên một lần, thu hồi phiên ngắn |
-| Cấu hình CSDL | 837–933 | Mở hộp thoại, áp thông số mới |
-| Đăng nhập | 935–1054 | Mở cửa sổ đăng nhập, nhận kết quả, mở trang đầu tiên |
-| Ẩn/hiện và khay | 1056–1134 | Nút X, thu xuống khay, khôi phục cửa sổ |
-| Bắt lỗi toàn cục, báo lỗi khởi động | 1137–1161 | `_install_exception_hooks()`, `_show_fatal_error()` |
-| `_discard_broken_window()` | 1164–1180 | Hủy cửa sổ dở dang khi `App.__init__()` lỗi |
-| `run_app()` | 1183–1254 | Trình tự khởi động có giao diện |
-| Khối `__main__` | 1256–1284 | Chọn lệnh dòng lệnh hay giao diện |
+| Docstring, import | 1–83 | Mô tả tác giả; nạp hạ tầng, giao diện, dịch vụ, hằng số |
+| Cấu hình cấp module | 85–106 | Logger gốc, giảm nhật ký của thư viện, tên kênh đánh thức cửa sổ |
+| `_load_update_service()` | 109–116 | Tạo `UpdateService`, chịu được tệp cấu hình hỏng |
+| `App.__init__()` | 118–285 | Tạo cửa sổ và ghép mọi thành phần |
+| Icon, bắt lỗi callback, điều hướng, sáng/tối | 287–333 | Các hàm phục vụ khởi tạo |
+| Thông báo | 335–465 | Bật/tắt việc lưu thông báo và nguồn máy chủ, bong bóng khay, báo lỗi tác vụ cho người quản lý lịch (`_can_manage_schedule()`), thông báo sau khi đăng nhập (`_add_login_notices()`) |
+| Theo dõi phiên đăng nhập | 466–531 | Bật/tắt `SessionWatcher`; phiên bị thu hồi từ máy khác thì tự về màn hình đăng nhập (`_on_session_invalid()`) |
+| `_register_scheduled_jobs()` | 533–545 | Đăng ký tác vụ tự động dựng sẵn |
+| Đăng xuất | 547–649 | Xóa phiên, hủy trang, quay về màn hình đăng nhập; `confirm=False` khi bị buộc đăng xuất |
+| Cập nhật phần mềm | 651–775 | Tải ngầm, giữ ghi chú phát hành, nhắc bản chờ cài quá lâu, khởi động lại khẩn, tìm cửa sổ đang hiện để báo (`_visible_window()`), cài khi thoát |
+| Điều hướng | 777–857 | Kiểm tra quyền, tạo trang theo nhu cầu, chuyển trang |
+| Đóng ứng dụng | 859–927 | Thuộc tính `closing`, hỏi xác nhận, dọn tài nguyên một lần, thu hồi phiên ngắn |
+| Cấu hình CSDL | 929–1025 | Mở hộp thoại, áp thông số mới |
+| Đăng nhập | 1027–1147 | Mở cửa sổ đăng nhập, nhận kết quả, mở trang đầu tiên |
+| Ẩn/hiện và khay | 1149–1227 | Nút X, thu xuống khay, khôi phục cửa sổ |
+| Bắt lỗi toàn cục, báo lỗi khởi động | 1230–1254 | `_install_exception_hooks()`, `_show_fatal_error()` |
+| `_discard_broken_window()` | 1257–1273 | Hủy cửa sổ dở dang khi `App.__init__()` lỗi |
+| `run_app()` | 1276–1347 | Trình tự khởi động có giao diện |
+| Khối `__main__` | 1349–1377 | Chọn lệnh dòng lệnh hay giao diện |
 
 ### Dòng 1–14 — Docstring: thông tin tác giả
 
@@ -78,7 +80,7 @@ Mọi hành vi sao chép, sử dụng lại code này mà không ghi rõ nguồn
 
 `Version: 0.0.1` ở đây chỉ là chữ. Số phiên bản mà cơ chế cập nhật so sánh nằm trong `data/update_information.json`, trường `current_version`.
 
-### Dòng 15–40 — Import: thư viện, hạ tầng, giao diện
+### Dòng 15–41 — Import: thư viện, hạ tầng, giao diện
 
 ```python
 from typing import Dict, Optional            # ◄ kiểu dùng để chú thích: từ điển, "có thể là None"
@@ -88,6 +90,7 @@ import multiprocessing                       # ◄ chỉ để gọi freeze_supp
 import random                                # ◄ tạo khoảng lệch giờ khi kiểm tra cập nhật
 import sys                                   # ◄ tham số dòng lệnh, mã thoát, hook bắt lỗi
 import threading                             # ◄ luồng thu hồi phiên khi thoát, hook lỗi của luồng nền
+import time                                  # ◄ đồng hồ `monotonic()`: tính bản cập nhật đã chờ cài bao lâu
 import tkinter                               # ◄ tạo cửa sổ tạm để báo lỗi khi chưa có App
 from tkinter import TclError                 # ◄ lỗi Tk ném ra khi widget đã bị hủy hoặc lệnh sai
 from tkinter import messagebox               # ◄ hộp thoại hỏi/báo có sẵn của Windows
@@ -112,7 +115,7 @@ from gui.tray_icon import TrayIcon           # ◄ biểu tượng cạnh đồn
 
 Các import viết `core...`, `gui...` chứ không phải `src.core...`. Khi chạy `python src/main.py`, Python tự đưa thư mục `src` vào danh sách tìm module, nên tên ngắn dùng được.
 
-### Dòng 42–79 — Import: dịch vụ, hằng số, tiện ích
+### Dòng 43–83 — Import: dịch vụ, hằng số, tiện ích
 
 ```python
 # Import các module dịch vụ, cơ sở dữ liệu, xác thực, và tiện ích
@@ -125,15 +128,18 @@ from services.database_service import MyDatabase                     # ◄ tần
 # ◄ thông số kết nối, hai loại lỗi cấu hình, và hàm hỏi "quản trị viên có khóa cấu hình không"
 from services.db_config import (DatabaseConfigError, DatabaseNotConfiguredError, DatabaseSettings,
                                 configuration_locked)
-from services import db_machine_config, secret_cli                   # ◄ hai nhóm lệnh quản trị của exe
+# ◄ `app_notices`: các thông báo do phần mềm tự tạo; hai mô-đun còn lại là hai nhóm lệnh quản trị của exe
+from services import app_notices, db_machine_config, secret_cli
 # ◄ kho thông báo trong bộ nhớ và nguồn lấy thông báo từ Notification Server
 from services.notification_service import (Notification, NotificationCenter, NotificationServerSettings,
                                            NotificationServerSource)
+from services.notification_store import NotificationStore            # ◄ luồng nền lưu thông báo vào CSDL và nạp lại lúc đăng nhập
 # ◄ luồng tự kiểm tra phiên đăng nhập của phần mềm đang mở, và câu báo lý do khi phiên kết thúc
 from services.session_watcher import SessionWatcher, session_end_message
 # ◄ phía phần mềm chính của cập nhật tự động
 from services.update_service import (SELF_TEST_FLAG, UpdateService, apply_on_startup,
                                      load_update_config, pop_skip_update_flag, run_self_test)
+from utils.device_info import machine_name                           # ◄ tên máy này, ghi vào thông báo "đã cập nhật"
 from utils.secure_session_store import SessionStore, StoreError      # ◄ kho "ghi nhớ đăng nhập" trên đĩa
 from utils.constants import (
     ALLOW_DATABASE_SETUP_FROM_LOGIN,    # ◄ có hiện liên kết cấu hình CSDL ở màn hình đăng nhập không
@@ -153,6 +159,7 @@ from utils.constants import (
     UPDATE_CHECK_JITTER_MS,             # ◄ độ lệch ngẫu nhiên tối đa: 4 phút
     UPDATE_FIRST_CHECK_MS,              # ◄ chờ trước lần kiểm tra đầu: 1 phút
     UPDATE_FORCE_RESTART_DELAY_MS,      # ◄ thời gian báo trước khi khởi động lại khẩn: 2 phút
+    UPDATE_PENDING_NOTICE_HOURS,        # ◄ bản đã tải chờ quá 24 giờ chưa cài thì nhắc người dùng thoát phần mềm
 )
 from utils.check_running import ActivationSignal, single_instance, AlreadyRunningError    # ◄ chặn mở hai lần
 from utils.resource import resource_path     # ◄ đường dẫn tuyệt đối của ảnh kèm chương trình
@@ -161,7 +168,7 @@ from logger.logger import setup_logging      # ◄ cấu hình nhật ký theo t
 
 Tên biến kết thúc bằng `_MS` có đơn vị mili giây, vì hàm `after()` của Tk nhận mili giây.
 
-### Dòng 81–102 — Logger gốc và các giá trị cấp module
+### Dòng 85–106 — Logger gốc và các giá trị cấp module
 
 ```python
 # pylint: disable=pointless-string-statement
@@ -191,7 +198,7 @@ ACTIVATION_SIGNAL_NAME = APP_MUTEX_NAME + ".Activate"    # ◄ tên event Window
 
 Đặt mức cho các logger thư viện ngay lúc import là an toàn, vì thao tác này không ghi gì ra tệp. Nó có hiệu lực kể cả khi sau này đổi `setup_logging(logging.INFO)` thành `DEBUG`.
 
-### Dòng 105–112 — `_load_update_service()`: tạo dịch vụ cập nhật
+### Dòng 109–116 — `_load_update_service()`: tạo dịch vụ cập nhật
 
 ```python
 def _load_update_service() -> UpdateService:    # ◄ luôn trả về một đối tượng dùng được, không ném lỗi cấu hình
@@ -206,7 +213,7 @@ def _load_update_service() -> UpdateService:    # ◄ luôn trả về một đ�
 
 Hàm được gọi hai lần trong một lần chạy: ở `run_app()` để cài gói đang chờ, rồi ở `App.__init__()` để dùng lâu dài. Khi chạy từ mã nguồn, `UpdateService.enabled` luôn là `False` nên mọi việc cập nhật tự bỏ qua.
 
-### Dòng 114–149 — `App.__init__()`: tạo cửa sổ và lưới bố cục
+### Dòng 118–153 — `App.__init__()`: tạo cửa sổ và lưới bố cục
 
 ```python
 class App(ctk.CTk):                    # ◄ kế thừa cửa sổ gốc của CustomTkinter
@@ -250,7 +257,7 @@ class App(ctk.CTk):                    # ◄ kế thừa cửa sổ gốc của 
 
 `grid` là cách xếp widget theo hàng và cột của Tk. `weight` cho biết khi cửa sổ to ra thì hàng/cột nào được chia phần thừa. Cột 0 không khai báo nên có weight mặc định bằng 0: thanh điều hướng giữ nguyên bề rộng.
 
-### Dòng 151–166 — `App.__init__()`: cờ vòng đời và bộ điều phối giao diện
+### Dòng 155–170 — `App.__init__()`: cờ vòng đời và bộ điều phối giao diện
 
 ```python
         # Trạng thái vòng đời
@@ -273,7 +280,7 @@ class App(ctk.CTk):                    # ◄ kế thừa cửa sổ gốc của 
 
 **Vì sao có `_login_generation`.** Kết quả đăng nhập đi qua hàng đợi nên có thể tới muộn, khi cửa sổ đăng nhập đó đã bị thay. Mỗi lượt giữ số riêng. Khi nhận kết quả, `App` so số đó với số hiện tại; khác nhau thì bỏ qua. Nhờ vậy một phiên cũ không thể mở giao diện sau khi người dùng đã đăng xuất.
 
-### Dòng 168–191 — `App.__init__()`: CSDL, xác thực, kho phiên, cập nhật
+### Dòng 172–200 — `App.__init__()`: CSDL, xác thực, kho phiên, cập nhật
 
 ```python
         # Khởi tạo Database để dùng chung cho các frame, tránh tạo nhiều connection không cần thiết.
@@ -293,6 +300,13 @@ class App(ctk.CTk):                    # ◄ kế thừa cửa sổ gốc của 
         except StoreError:
             self.session_store = None                         # ◄ không có kho vẫn đăng nhập được, chỉ không ghi nhớ
         self.update_service = _load_update_service()
+        # Nhật ký phiên bản: so bản đang chạy với lần mở trước, để sau khi đăng nhập báo "đã cập nhật lên
+        # phiên bản mới" (services/app_notices.py)
+        self._update_journal = app_notices.UpdateJournal(    # ◄ so phiên bản và ghi tệp ngay tại đây, trước khi có ai đăng nhập
+            # ◄ `for_write=True`: tệp nằm trong thư mục dữ liệu ghi được của người dùng Windows
+            data_path(FILE_PATH["UPDATE_JOURNAL"], for_write=True), self.update_service.current_version)
+        # ◄ chỉ nằm trong bộ nhớ: mở lại phần mềm là tính lại từ đầu
+        self._staged_seen: Dict[str, float] = {}    # phiên bản đã tải -> lúc thấy lần đầu (time.monotonic)
         # Tải ngầm bản mới: lần đầu sau khi mở một lúc, sau đó định kỳ (không cần đăng nhập).
         # Cộng thêm một khoảng ngẫu nhiên để các máy mở cùng giờ không cùng tải một lúc.
         self._force_restart_pending = False                   # ◄ đã hẹn giờ khởi động lại khẩn chưa
@@ -304,7 +318,9 @@ class App(ctk.CTk):                    # ◄ kế thừa cửa sổ gốc của 
 
 `run_app()` luôn truyền sẵn `database_service` hoặc `database_problem`, nên nhánh `load_draft()` ở đây chỉ chạy khi mã khác tạo `App()` không tham số. DPAPI là dịch vụ mã hóa của Windows gắn với tài khoản người dùng: chép tệp sang máy hoặc tài khoản khác thì không giải mã được.
 
-### Dòng 193–229 — `App.__init__()`: lập lịch, thông báo, `AppContext`
+**`UpdateJournal`.** Updater thay tệp xong thì xóa gói chờ cài, nên lần mở sau phần mềm không có gì để biết mình vừa được cập nhật. `UpdateJournal` tự ghi phiên bản đang chạy vào `update_journal.json`; lần mở sau thấy phiên bản lớn hơn bản đã ghi thì nhớ "vừa cập nhật từ bản A lên bản B". Lúc này chưa có thông báo nào: thông báo được tạo sau khi đăng nhập, trong `_add_login_notices()`. Lớp này không bao giờ ném lỗi ra ngoài (tệp hỏng, không ghi được thì chỉ ghi nhật ký), nên không cần `try` ở đây.
+
+### Dòng 202–241 — `App.__init__()`: lập lịch, thông báo, `AppContext`
 
 ```python
         # Bộ lập lịch công việc tự động dùng chung cho toàn ứng dụng (một luồng duy nhất)
@@ -321,6 +337,9 @@ class App(ctk.CTk):                    # ◄ kế thừa cửa sổ gốc của 
         # (xem _start_notifications); chưa cấu hình máy chủ thì chuông vẫn dùng được cho thông báo nội bộ.
         self.notifications = NotificationCenter()    # ◄ kho trong bộ nhớ, có khóa nên luồng nào ghi cũng được
         self._notification_source: Optional[NotificationServerSource] = None    # ◄ luồng lấy từ máy chủ; None = chưa chạy
+        # Lưu thông báo của tài khoản đang đăng nhập vào bảng dbo.UserNotifications và nạp lại ở lần đăng nhập
+        # sau; cũng chỉ chạy trong lúc có người đăng nhập (xem _start_notifications)
+        self._notification_store: Optional[NotificationStore] = None    # ◄ None = chưa ai đăng nhập, hoặc CSDL không hỗ trợ lưu thông báo
         # Bộ theo dõi phiên đăng nhập của chính phần mềm này: chỉ chạy trong lúc có người đăng nhập
         # (xem _start_session_watch). Phiên bị thu hồi từ máy khác -> tự về màn hình đăng nhập.
         self._session_watcher: Optional[SessionWatcher] = None    # ◄ None = chưa ai đăng nhập hoặc không có gì để theo dõi
@@ -348,7 +367,7 @@ class App(ctk.CTk):                    # ◄ kế thừa cửa sổ gốc của 
 
 `get_session` là hàm `lambda` chứ không phải giá trị, vì lúc này chưa ai đăng nhập. `self.current_auth` được tạo ở khối sau; `lambda` chỉ đọc nó khi được gọi nên không gây lỗi thứ tự.
 
-### Dòng 231–246 — `App.__init__()`: danh sách trang, thanh điều hướng, thanh trên cùng
+### Dòng 243–258 — `App.__init__()`: danh sách trang, thanh điều hướng, thanh trên cùng
 
 ```python
         # Danh sách các trang được khai báo trong gui/navigation.py (hàm build_nav_items)
@@ -371,7 +390,7 @@ class App(ctk.CTk):                    # ◄ kế thừa cửa sổ gốc của 
 
 `self.permission is None` là dấu hiệu "chưa đăng nhập" được dùng khắp tệp. Trong `src/`, `current_session_token` chỉ được gán ở `main.py`; các trang lấy token qua `app_context.session`.
 
-### Dòng 248–273 — `App.__init__()`: khay hệ thống, bộ lập lịch, màn hình đầu tiên
+### Dòng 260–285 — `App.__init__()`: khay hệ thống, bộ lập lịch, màn hình đầu tiên
 
 ```python
         # Biểu tượng khay hệ thống: thuộc về ứng dụng, không thuộc người dùng đang đăng nhập
@@ -406,7 +425,7 @@ class App(ctk.CTk):                    # ◄ kế thừa cửa sổ gốc của 
 
 Khi cấu hình CSDL bị khóa và đang hỏng, `open_database_setup()` báo lỗi rồi thoát ngay bên trong `__init__()`. Lúc đó `run_app()` vẫn nhận về một `App` nhưng cửa sổ đã bị hủy. Vì vậy `run_app()` xem thuộc tính `closing` ngay sau khi tạo `App`: đã đóng thì trả mã 1 và không gọi `mainloop()` (gọi trên cửa sổ đã hủy sẽ ném `TclError`).
 
-### Dòng 275–321 — Icon, bắt lỗi callback, thanh điều hướng, sáng/tối
+### Dòng 287–333 — Icon, bắt lỗi callback, thanh điều hướng, sáng/tối
 
 ```python
     # ------------------------------------------------------------------
@@ -464,7 +483,7 @@ Khi cấu hình CSDL bị khóa và đang hỏng, `open_database_setup()` báo l
 
 Việc ẩn nút theo quyền không diễn ra trong `create_navigation()`. Lúc tạo, mọi nút đều được đặt vào lưới; `login_success()` mới gọi `apply_permissions()`. Người dùng không thấy các nút thừa vì cửa sổ chính đang ẩn.
 
-### Dòng 323–355 — Bật và tắt nguồn thông báo từ máy chủ
+### Dòng 335–369 — `_start_notifications()`: bật việc lưu thông báo và nguồn từ máy chủ
 
 ```python
     # ------------------------------------------------------------------
@@ -472,11 +491,23 @@ Việc ẩn nút theo quyền không diễn ra trong `create_navigation()`. Lúc
     # ------------------------------------------------------------------
     def _start_notifications(self):
         """
-        Sau khi đăng nhập: bắt đầu lấy thông báo từ máy chủ Notification Server ở luồng nền.
-        Chưa khai báo NOTIFICATION_API_URL / tài khoản thì bỏ qua - chuông vẫn nhận thông báo nội bộ.
+        Sau khi đăng nhập:
+        1. Nạp thông báo đã lưu của tài khoản từ CSDL và bắt đầu lưu thông báo mới (NotificationStore).
+           CSDL chưa có bảng dbo.UserNotifications thì chuông vẫn chạy, thông báo chỉ nằm trong bộ nhớ.
+        2. Bắt đầu lấy thông báo từ máy chủ Notification Server ở luồng nền. Chưa khai báo
+           NOTIFICATION_API_URL / tài khoản thì bỏ qua - chuông vẫn nhận thông báo nội bộ.
         Thông số đọc qua services.secret_store nên người dùng cuối không cần biết (xem docs/HUONG_DAN_THONG_BAO.md).
         """
         self._stop_notifications()                  # ◄ chắc chắn không có hai nguồn cùng ghi vào kho
+        auth = self.current_auth                    # ◄ phiên vừa đăng nhập; cần email để biết lưu cho tài khoản nào
+        try:
+            # ◄ `supported()`: dịch vụ CSDL có đủ bốn hàm lưu thông báo không (dịch vụ giả lập trong kiểm thử có thể thiếu)
+            if auth is not None and NotificationStore.supported(self.database_service):
+                store = NotificationStore(self.notifications, self.database_service, auth.email)    # ◄ mỗi lần đăng nhập là một đối tượng mới
+                if store.start():                   # ◄ True là luồng nền đã chạy; nó tự nạp thông báo đã lưu
+                    self._notification_store = store    # ◄ giữ lại để dừng khi đăng xuất/thoát
+        except Exception: # pylint: disable=broad-except
+            logger.exception("Không khởi động được việc lưu thông báo vào CSDL")    # ◄ không `return`: phần nối máy chủ bên dưới vẫn chạy
         try:
             settings = NotificationServerSettings.load()    # ◄ địa chỉ, tài khoản từ .env hoặc kho khóa bí mật
             source = NotificationServerSource(self.notifications, settings)    # ◄ mỗi lần đăng nhập là một đối tượng mới
@@ -491,10 +522,37 @@ Việc ẩn nút theo quyền không diễn ra trong `create_navigation()`. Lúc
         else:
             logger.info("Thông báo: chưa nối máy chủ (%s); chỉ dùng thông báo trong phần mềm",
                         settings.problem())         # ◄ nêu tên các biến còn thiếu, không ghi giá trị
+```
 
-    def _stop_notifications(self):
-        """Dừng lấy thông báo từ máy chủ (khi đăng xuất/thoát). Không chờ luồng nền để giao diện không khựng."""
-        # ◄ lấy nguồn ra và đặt None trong cùng một câu lệnh: gọi lần hai sẽ không làm gì
+Hàm bật hai luồng nền độc lập, không luồng nào chờ luồng nào:
+
+| Luồng | Việc | Thiếu điều kiện thì |
+|---|---|---|
+| `NotificationStore` | Nạp thông báo đã lưu của tài khoản, ghi thông báo mới xuống CSDL, hỏi CSDL phần do máy khác ghi | CSDL chưa có bảng `dbo.UserNotifications`: thông báo chỉ nằm trong bộ nhớ, luồng tự thử lại sau 10 phút |
+| `NotificationServerSource` | Lấy thông báo từ Notification Server | Chưa khai báo `NOTIFICATION_API_URL` hoặc tài khoản: không chạy |
+
+Hai luồng có thể ghi vào kho theo thứ tự bất kỳ. `NotificationCenter.restore()` và `replace_source(..., keep_missing=True)` được viết để kết quả giống nhau trong cả hai trường hợp: thông báo của máy chủ đã đọc ở lần trước vẫn là đã đọc, và thông báo đã lưu mà máy chủ không còn trả về vẫn nằm trong lịch sử (xem [12c_dich_vu_thong_bao.md](12c_dich_vu_thong_bao.md)).
+
+Đối tượng `NotificationServerSource` đã `stop()` thì không `start()` lại được, và `NotificationStore` cũng vậy, nên mỗi lần đăng nhập phải tạo mới cả hai.
+
+### Dòng 371–389 — `_stop_notifications()`: dừng cả hai luồng
+
+```python
+    def _stop_notifications(self, flush_timeout: float = 0.0):    # ◄ `logout()` gọi không tham số; `destroy()` gọi với 1,5 giây
+        """
+        Dừng lưu thông báo và dừng lấy thông báo từ máy chủ (khi đăng xuất/thoát). Phải gọi TRƯỚC khi xóa kho:
+        NotificationStore chụp lại kho lúc dừng để ghi nốt phần chưa lưu ở luồng nền.
+        - flush_timeout: số giây chờ việc ghi nốt đó. Đăng xuất thì không chờ (giao diện không khựng); thoát
+          phần mềm thì chờ một chút vì luồng nền bị hủy cùng tiến trình.
+        """
+        # ◄ lấy đối tượng ra và đặt None trong cùng một câu lệnh: gọi lần hai sẽ không làm gì
+        store, self._notification_store = self._notification_store, None
+        if store is not None:
+            try:
+                store.stop(timeout=flush_timeout)   # ◄ chụp kho, ra hiệu dừng, chờ tối đa `flush_timeout` giây cho luồng nền ghi nốt
+            except Exception: # pylint: disable=broad-except
+                logger.exception("Lỗi khi dừng việc lưu thông báo")
+        # ◄ cùng cách làm với nguồn máy chủ
         source, self._notification_source = self._notification_source, None
         if source is not None:
             try:
@@ -503,9 +561,13 @@ Việc ẩn nút theo quyền không diễn ra trong `create_navigation()`. Lúc
                 logger.exception("Lỗi khi dừng nguồn thông báo")
 ```
 
-Đối tượng `NotificationServerSource` đã `stop()` thì không `start()` lại được, nên mỗi lần đăng nhập phải tạo mới. `stop(timeout=0)` vẫn an toàn: sau lời gọi này, nguồn cũ không ghi thêm được gì vào kho thông báo.
+**Vì sao phải dừng trước khi xóa kho.** `logout()` gọi `_stop_notifications()` rồi mới gọi `self.notifications.clear()`. Người dùng có thể vừa bấm "đã đọc" rồi đăng xuất ngay, khi luồng nền chưa kịp ghi. `NotificationStore.stop()` chụp lại nội dung kho tại thời điểm được gọi, và luồng nền ghi nốt từ ảnh chụp đó. Xóa kho trước thì ảnh chụp rỗng và thao tác vừa rồi bị mất.
 
-### Dòng 357–370 — `_on_new_notification()`: bong bóng khay
+**`flush_timeout`.** Khi đăng xuất, phần mềm vẫn chạy tiếp nên luồng nền cứ việc ghi nốt, giao diện không phải chờ. Khi thoát, luồng nền là luồng daemon và bị hủy cùng tiến trình, nên `destroy()` chờ tối đa 1,5 giây.
+
+`source.stop(timeout=0)` vẫn an toàn: sau lời gọi này, nguồn cũ không ghi thêm được gì vào kho thông báo.
+
+### Dòng 391–406 — `_on_new_notification()`: bong bóng khay
 
 ```python
     # ◄ TopBar chuyển hàm này cho chuông; chuông gọi khi kho có thông báo mới
@@ -517,6 +579,8 @@ Việc ẩn nút theo quyền không diễn ra trong `create_navigation()`. Lúc
         # ◄ không hiện khi đang thoát, khi tính năng bị tắt trong constants.py, hoặc khi chưa đăng nhập
         if self._closing or not NOTIFICATION_TOAST_WHEN_HIDDEN or self.permission is None:
             return
+        if notification.read:                   # ◄ `NotificationStore` vừa đưa vào kho một thông báo mà CSDL ghi là đã đọc
+            return      # Thông báo đã đọc ở máy khác, chỉ được nạp về cho đủ lịch sử
         try:
             hidden = self.state() in ("withdrawn", "iconic")    # ◄ withdrawn = ẩn hẳn, iconic = thu nhỏ
         except TclError:                        # ◄ cửa sổ vừa bị hủy
@@ -529,7 +593,7 @@ Việc ẩn nút theo quyền không diễn ra trong `create_navigation()`. Lúc
 
 Hàm này chạy trên luồng giao diện nên hỏi `self.state()` được. Cửa sổ đang mở thì không hiện bong bóng, vì số trên chuông đã đủ báo.
 
-### Dòng 371–396 — Báo lỗi tác vụ tự động cho đúng người
+### Dòng 407–419 — `_on_scheduler_event()`: báo lỗi tác vụ tự động cho đúng người
 
 ```python
     def _on_scheduler_event(self, event):       # ◄ JobScheduler gọi sau mỗi lượt chạy, lượt lỡ, lượt bỏ qua
@@ -541,14 +605,78 @@ Hàm này chạy trên luồng giao diện nên hỏi `self.state()` được. C
             # Người dùng thường (hoặc lúc chưa ai đăng nhập) không xử lý được tác vụ hệ thống, và nội dung
             # lỗi có thể chứa tên máy chủ, đường dẫn... Lỗi vẫn nằm trong tệp log và ở trang Lập lịch.
             return
-        if event.kind == "error":               # ◄ công việc ném ngoại lệ
-            self.notifications.add(f"Tác vụ tự động lỗi: {event.name}", str(event.error or "")[:300],
-                                   severity="error", kind="scheduler")
-        elif event.kind == "missed":            # ◄ lỡ giờ và không được chạy bù
-            self.notifications.add(f"Tác vụ tự động bị lỡ giờ chạy: {event.name}",
-                                   "Phần mềm không chạy vào giờ đã hẹn. Xem trang Lập lịch.",
-                                   severity="warning", kind="scheduler")
+        # Mỗi tác vụ nhiều nhất một thông báo lỗi và một thông báo lỡ giờ mỗi ngày (xem scheduler_notice)
+        notice = app_notices.scheduler_notice(event)    # ◄ None với sự kiện `executed`, `skipped`: chạy tốt thì không báo
+        if notice is not None:                  # ◄ chỉ còn hai loại: `error` và `missed`
+            notice.add_to(self.notifications)   # ◄ mã thông báo gồm tên tác vụ và ngày: lỗi lặp lại chỉ cập nhật dòng đã có
+```
 
+**Vì sao phải hỏi quyền.** Bộ lập lịch chạy từ lúc mở phần mềm, không phụ thuộc ai đang đăng nhập. Nếu đưa mọi lỗi vào chuông, một người dùng thường, hoặc người đăng nhập sau trên cùng máy, sẽ đọc được lỗi của tác vụ hệ thống (ví dụ sao lưu CSDL hỏng, kèm tên máy chủ) mà không xử lý được. Khi không có người quản lý lịch đang đăng nhập, sự kiện bị bỏ qua chứ không được giữ lại; quản trị viên xem lỗi ở trang Lập lịch hoặc trong tệp log.
+
+`_on_scheduler_event()` không được chạm vào widget nào vì nó chạy ở luồng của bộ lập lịch. `NotificationCenter.add()` có khóa nên gọi từ luồng nào cũng được.
+
+**Không báo lặp.** Nội dung và mã của thông báo do `scheduler_notice()` dựng (`src/services/app_notices.py`). Mã có dạng `scheduler.error.<ngày>.<mã tác vụ>`. Một tác vụ chạy mỗi giờ mà lỗi cả ngày vẫn chỉ có một dòng trên chuông: các lần sau trùng mã nên chỉ cập nhật nội dung, và nếu người dùng đã đọc thì dòng đó vẫn là đã đọc. Sang ngày khác thì là thông báo mới.
+
+### Dòng 421–455 — Thông báo gắn với lần đăng nhập: bản vừa cập nhật, thiết bị mới
+
+```python
+    def _add_login_notices(self, auth: AuthSession):    # ◄ `login_success()` gọi ngay sau `_start_notifications()`
+        """
+        Các thông báo gắn với lần đăng nhập này (danh sách đầy đủ: services/app_notices.py):
+        - Máy vừa được cập nhật lên phiên bản mới: mỗi tài khoản được báo một lần.
+        - Đăng nhập trên thiết bị mới: hỏi lịch sử đăng nhập ở luồng nền rồi mới báo.
+        Lỗi ở đây không được chặn việc đăng nhập.
+        """
+        try:
+            # ◄ None: máy không vừa cập nhật, đã cập nhật quá 7 ngày, hoặc tài khoản này đã được báo
+            applied = self._update_journal.applied_update(auth.email)
+            if applied is not None:
+                # ◄ tên máy nằm trong mã thông báo: một tài khoản dùng hai máy vừa cập nhật thì mỗi máy một dòng
+                app_notices.updated_notice(applied, machine_name()).add_to(self.notifications)
+                self._update_journal.mark_told(auth.email)    # ◄ ghi vào tệp nhật ký: lần đăng nhập sau không báo lại
+        except Exception: # pylint: disable=broad-except
+            logger.exception("Không tạo được thông báo về bản cập nhật vừa cài")
+
+        database = self.database_service
+        # newly_issued: phiên vừa được tạo (đăng nhập thật), không phải tự đăng nhập lại bằng phiên đã ghi nhớ
+        if auth.token and auth.newly_issued and callable(getattr(database, "list_own_login_devices", None)):
+            generation = self._login_generation    # ◄ số thứ tự của lần đăng nhập này, để nhận ra kết quả về muộn
+            self.ui.tasks.submit(                   # ◄ truy vấn chạy ở luồng nền; kết quả được đưa về luồng giao diện
+                database.list_own_login_devices, auth.token,    # ◄ hàm cần chạy và tham số của nó
+                on_success=lambda result: self._on_login_devices(generation, result),    # ◄ `generation` là giá trị lúc gửi việc
+                on_error=lambda _error: None,       # Không hỏi được thì thôi: đây chỉ là một lời nhắc
+                name="LoginDevices",                # ◄ tên việc, để nhận ra trong nhật ký
+            )
+
+    def _on_login_devices(self, generation, result):
+        """Đã có lịch sử đăng nhập của tài khoản (trên luồng giao diện): máy này là máy mới thì báo."""
+        # ◄ đang thoát, đã đăng xuất, hoặc người khác đã đăng nhập trong lúc chờ: bỏ kết quả
+        if self._closing or generation != self._login_generation or self.permission is None:
+            return
+        if not isinstance(result, dict) or not result.get("success"):    # ◄ truy vấn lỗi: không báo gì
+            return
+        # ◄ None khi máy này đã từng đăng nhập, hoặc đây là lần đăng nhập đầu tiên của tài khoản
+        notice = app_notices.new_device_notice(result.get("records") or [])
+        if notice is not None:
+            notice.add_to(self.notifications)   # ◄ mã cố định theo tên máy: mỗi thiết bị chỉ báo một lần
+```
+
+Hai thông báo ở đây đều do `src/services/app_notices.py` dựng nội dung (xem [12f_luu_thong_bao.md](12f_luu_thong_bao.md)); `main.py` chỉ quyết định LÚC NÀO hỏi.
+
+| Thông báo | Điều kiện | Báo lại khi nào |
+|---|---|---|
+| "Phần mềm đã cập nhật lên phiên bản X" | Máy này vừa chạy bản mới hơn lần mở trước, trong vòng 7 ngày (`UPDATE_NOTICE_DAYS`) | Mỗi tài khoản một lần cho mỗi bản trên mỗi máy |
+| "Đăng nhập trên thiết bị mới" | Đăng nhập thật (`auth.newly_issued`), và tên máy chưa có trong lịch sử đăng nhập của tài khoản | Mỗi thiết bị một lần |
+
+**Vì sao chỉ hỏi khi `newly_issued`.** Mở phần mềm bằng phiên đã ghi nhớ không tạo phiên mới: máy đó chắc chắn đã từng đăng nhập, không có gì để báo, nên không cần gửi truy vấn.
+
+**Vì sao cần `generation`.** Truy vấn chạy ở luồng nền và có thể mất vài giây. Trong lúc đó người dùng có thể đăng xuất và người khác đăng nhập. `_login_generation` tăng mỗi khi đăng xuất và mỗi khi màn hình đăng nhập được mở lại; kết quả mang số cũ bị bỏ, nên thông báo của tài khoản trước không lọt vào chuông của tài khoản sau.
+
+**Lỗi không chặn đăng nhập.** Phần thứ nhất nằm trong `try`. Phần thứ hai chỉ gửi việc đi; `on_error` là hàm rỗng vì đây chỉ là một lời nhắc, không hỏi được thì bỏ qua.
+
+### Dòng 457–465 — `_can_manage_schedule()`: ai được xem lỗi của tác vụ tự động
+
+```python
     def _can_manage_schedule(self) -> bool:     # ◄ chỉ đọc thuộc tính, không đụng widget nên luồng nền gọi được
         """
         Người đang đăng nhập có quản lý tác vụ tự động không: là người mở được trang "Lập lịch"
@@ -561,11 +689,9 @@ Hàm này chạy trên luồng giao diện nên hỏi `self.state()` được. C
 
 ```
 
-**Vì sao phải hỏi quyền.** Bộ lập lịch chạy từ lúc mở phần mềm, không phụ thuộc ai đang đăng nhập. Nếu đưa mọi lỗi vào chuông, một người dùng thường, hoặc người đăng nhập sau trên cùng máy, sẽ đọc được lỗi của tác vụ hệ thống (ví dụ sao lưu CSDL hỏng, kèm tên máy chủ) mà không xử lý được. Khi không có người quản lý lịch đang đăng nhập, sự kiện bị bỏ qua chứ không được giữ lại; quản trị viên xem lỗi ở trang Lập lịch hoặc trong tệp log.
+Hàm lấy danh sách quyền từ chính mục "Lập lịch" của thanh điều hướng, nên đổi quyền của trang đó trong `src/gui/navigation.py` thì người nhận thông báo lỗi tác vụ đổi theo, không phải sửa ở đây.
 
-`_on_scheduler_event()` không được chạm vào widget nào vì nó chạy ở luồng của bộ lập lịch. `NotificationCenter.add()` có khóa nên gọi từ luồng nào cũng được. Bộ lập lịch còn phát hai loại sự kiện khác là `executed` và `skipped`; hàm này bỏ qua cả hai.
-
-### Dòng 397–435 — Theo dõi phiên đăng nhập: bật, tắt, nhận biết hộp thoại đang mở
+### Dòng 466–504 — Theo dõi phiên đăng nhập: bật, tắt, nhận biết hộp thoại đang mở
 
 ```python
     # ------------------------------------------------------------------
@@ -621,7 +747,7 @@ Hàm này chạy trên luồng giao diện nên hỏi `self.state()` được. C
 
 Hộp thông báo của Windows không dùng grab của Tk, nên phải hỏi thẳng Windows. `winfo_id()` trả về cửa sổ con chứa nội dung; `GetParent` lấy khung ngoài cùng, là cửa sổ mà Windows vô hiệu hóa trong lúc hộp thông báo mở.
 
-### Dòng 437–462 — `_on_session_invalid()`: bị đăng xuất từ xa thì về màn hình đăng nhập
+### Dòng 506–531 — `_on_session_invalid()`: bị đăng xuất từ xa thì về màn hình đăng nhập
 
 ```python
     def _on_session_invalid(self, generation, state):    # ◄ state: REVOKED, LOCKED, CHANGED, EXPIRED hoặc MISSING
@@ -662,7 +788,7 @@ Trình tự khi quản trị viên thu hồi phiên ở một máy khác:
 
 Câu báo lấy theo `state`: bị đăng xuất từ xa, tài khoản bị khóa, mật khẩu hoặc quyền vừa đổi, phiên hết hạn, phiên không còn tồn tại. Mất kết nối CSDL không bao giờ dẫn tới đây, vì `SessionWatcher` chỉ báo khi CSDL trả lời rõ ràng rằng phiên hết hiệu lực.
 
-### Dòng 464–476 — `_register_scheduled_jobs()`: đăng ký tác vụ
+### Dòng 533–545 — `_register_scheduled_jobs()`: đăng ký tác vụ
 
 ```python
     # ------------------------------------------------------------------
@@ -682,7 +808,7 @@ Câu báo lấy theo `state`: bị đăng xuất từ xa, tài khoản bị khó
 
 Khi viết công việc mới, nhớ rằng mặc định nó chạy ở luồng nền. Muốn động tới giao diện thì đặt `run_on_ui=True` hoặc gọi `self.ui.post(...)`.
 
-### Dòng 478–524 — `logout()`: hỏi, xóa phiên trên máy, xóa trạng thái
+### Dòng 547–593 — `logout()`: hỏi, xóa phiên trên máy, xóa trạng thái
 
 ```python
     # ------------------------------------------------------------------
@@ -736,7 +862,7 @@ Khi viết công việc mới, nhớ rằng mặc định nó chạy ở luồng
             self.top_bar.set_title("")
 ```
 
-### Dòng 526–553 — `logout()`: quay lại màn hình đăng nhập, thu hồi token
+### Dòng 595–622 — `logout()`: quay lại màn hình đăng nhập, thu hồi token
 
 ```python
             # Ẩn cửa sổ chính, xóa các frame và ẩn các nút nav
@@ -782,7 +908,7 @@ Thu hồi trên máy chủ là lời gọi mạng, có thể chậm vài giây k
 
 Ở cột bên phải, phiên đã hết hiệu lực trên CSDL từ trước. Tệp ghi nhớ còn sót trên máy không tự đăng nhập được nữa, và việc thu hồi thêm một lần không đổi được gì, nên hai lời báo đó chỉ gây rối.
 
-### Dòng 555–580 — `_clear_session_frames()`: hủy mọi trang đã tạo
+### Dòng 624–649 — `_clear_session_frames()`: hủy mọi trang đã tạo
 
 ```python
     def _clear_session_frames(self):            # ◄ dùng khi đăng xuất và khi thoát
@@ -813,7 +939,7 @@ Thu hồi trên máy chủ là lời gọi mạng, có thể chậm vài giây k
         self._update_nav_button_colors("")      # ◄ chuỗi rỗng không trùng tên nút nào
 ```
 
-### Dòng 582–612 — Tải ngầm bản mới theo chu kỳ
+### Dòng 651–681 — Tải ngầm bản mới theo chu kỳ
 
 ```python
     # ------------------------------------------------------------------
@@ -851,20 +977,60 @@ Thu hồi trên máy chủ là lời gọi mạng, có thể chậm vài giây k
 
 Hàm có hai nơi gọi: vòng hẹn giờ ở trên và tác vụ `check_for_update()` trong `src/schedule_work/builtin_tasks.py`. Việc kiểm tra `self._update_task.done` giúp hai nơi không cùng mở Updater.
 
-### Dòng 614–647 — Nhận bản đã tải và hẹn khởi động lại khẩn
+### Dòng 683–694 — `_on_update_staged()`: nhận bản đã tải
 
 ```python
     def _on_update_staged(self, staged):
         """Nhận kết quả tải ngầm (trên luồng giao diện)."""
         if self._closing or staged is None:     # ◄ None: không có bản mới đang chờ cài
             return
+        self._remember_update_notes(staged)     # ◄ giữ ghi chú phát hành trước, cho cả hai nhánh bên dưới
         if staged.force_restart:                # ◄ người phát hành đã đánh dấu bản vá khẩn
             # Bản vá khẩn: báo trước rồi mới khởi động lại để người dùng kịp lưu công việc.
             # Updater cài xong tự mở lại phần mềm.
             self._schedule_force_restart(staged)
         else:
             logger.info("Bản %s đã tải xong, sẽ cài khi phần mềm thoát", staged.version)
+            self._remind_pending_update(staged)    # ◄ bản này đã chờ quá 24 giờ thì nhắc trên chuông
+```
 
+Hàm chạy sau MỖI lượt kiểm tra cập nhật (chu kỳ 4 giờ) mà có bản đang chờ cài, không chỉ ở lượt vừa tải xong. Hai hàm phụ bên dưới vì vậy phải chịu được việc bị gọi lặp.
+
+### Dòng 696–712 — Giữ ghi chú phát hành và nhắc bản chờ cài quá lâu
+
+```python
+    def _remember_update_notes(self, staged):    # ◄ gọi lặp không sao: nội dung không đổi thì `remember_notes()` không ghi tệp
+        """
+        Giữ lại ghi chú phát hành của bản đang chờ cài: cài xong Updater xóa gói chờ, lúc đó không còn chỗ nào
+        để đọc. Lần mở phần mềm sau dùng ghi chú này cho thông báo "đã cập nhật lên phiên bản mới".
+        """
+        # ◄ `getattr(..., "")`: đối tượng không có `notes` thì coi như không có ghi chú; tính năng phụ không được làm hỏng việc cập nhật
+        self._update_journal.remember_notes(staged.version, getattr(staged, "notes", ""))
+
+    def _remind_pending_update(self, staged):
+        """
+        Bản mới chỉ được cài khi phần mềm thoát. Phần mềm nằm dưới khay hệ thống nhiều ngày thì bản mới cứ
+        chờ mãi: quá UPDATE_PENDING_NOTICE_HOURS giờ kể từ lúc tải xong thì nhắc người đang đăng nhập thoát
+        hẳn phần mềm. Hàm được gọi ở mỗi lượt kiểm tra cập nhật; thông báo có mã cố định nên chỉ hiện một dòng.
+        """
+        # ◄ `setdefault`: lần đầu thấy phiên bản này thì ghi giờ hiện tại, các lần sau trả lại giờ đã ghi
+        first_seen = self._staged_seen.setdefault(staged.version, time.monotonic())
+        # ◄ chưa ai đăng nhập thì không có chuông để báo; chưa đủ 24 giờ thì chưa nhắc
+        if self.permission is None or time.monotonic() - first_seen < UPDATE_PENDING_NOTICE_HOURS * 3600:
+            return
+        # ◄ thông báo `persist=False` (không ghi vào CSDL); lượt sau trùng mã nên chỉ cập nhật chính dòng đó
+        app_notices.pending_update_notice(staged.version).add_to(self.notifications)
+```
+
+**Vì sao phải giữ ghi chú phát hành.** Ghi chú ("bản này sửa gì") nằm trong gói đã tải. Updater cài xong thì xóa gói. Lần mở sau, phần mềm biết mình đã lên bản mới nhưng không còn chỗ nào để đọc ghi chú. `remember_notes()` chép ghi chú vào `update_journal.json` ngay khi thấy gói, và `_install_update_on_exit()` chép thêm một lần lúc thoát, phòng khi phần mềm thoát trước lúc `_on_update_staged()` kịp chạy.
+
+**Vì sao nhắc sau 24 giờ.** Bản mới chỉ được cài khi phần mềm thoát. Bấm nút X chỉ thu phần mềm xuống khay, nên có máy chạy nhiều tuần không thoát và bản mới cứ chờ. Thông báo này nói cho người dùng một việc họ làm được: thoát hẳn rồi mở lại. Đồng hồ tính từ lúc lần chạy này thấy gói lần đầu (`time.monotonic()`, không bị ảnh hưởng khi chỉnh giờ máy); mở lại phần mềm thì bản đó đã được cài nên không còn gì để nhắc.
+
+Thông báo dùng `persist=False` vì nó chỉ đúng với lần chạy này của máy này: lưu vào CSDL thì người dùng sẽ thấy nó ở máy khác, nơi bản mới có thể đã được cài.
+
+### Dòng 714–736 — `_schedule_force_restart()`: báo trước rồi khởi động lại khẩn
+
+```python
     def _schedule_force_restart(self, staged):
         """Báo người dùng (bong bóng khay hệ thống) và hẹn giờ khởi động lại để cài bản vá khẩn."""
         if self._force_restart_pending:
@@ -893,7 +1059,7 @@ Hàm có hai nơi gọi: vòng hẹn giờ ở trên và tác vụ `check_for_up
 
 **Tình huống ở màn hình đăng nhập.** Bản vá khẩn có thể tải xong khi chưa ai đăng nhập. Lúc đó icon khay chưa có và cửa sổ chính đang `withdrawn`, nên hộp thoại được gắn với cửa sổ đăng nhập hoặc hộp thoại cấu hình CSDL. Người dùng luôn biết trước vì sao phần mềm sắp tự đóng.
 
-### Dòng 649–684 — Tìm cửa sổ đang hiện, giao việc cho Updater, cài khi thoát
+### Dòng 738–775 — Tìm cửa sổ đang hiện, giao việc cho Updater, cài khi thoát
 
 ```python
     def _visible_window(self):                  # ◄ _schedule_force_restart() dùng để chọn cửa sổ cha cho hộp thoại
@@ -929,7 +1095,9 @@ Hàm có hai nơi gọi: vòng hẹn giờ ở trên và tác vụ `check_for_up
         if self._update_handed_off:
             return
         try:
-            if self.update_service.staged_update() is not None:
+            staged = self.update_service.staged_update()    # ◄ gói đang chờ cài, None nếu không có
+            if staged is not None:
+                self._remember_update_notes(staged)    # ◄ lần mở sau cần ghi chú này cho thông báo "đã cập nhật"
                 self._update_handed_off = self.update_service.spawn_apply(relaunch=False)    # ◄ cài xong không tự mở lại
         except Exception: # pylint: disable=broad-except
             logger.exception("Không giao được việc cài bản mới khi thoát")    # ◄ lỗi cập nhật không được chặn việc thoát
@@ -937,7 +1105,7 @@ Hàm có hai nơi gọi: vòng hẹn giờ ở trên và tác vụ `check_for_up
 
 **Khi Updater không nhận việc.** `spawn_apply()` trả `False` (ví dụ không mở được `Updater.exe`) thì phần mềm vẫn chạy tiếp và cờ `_force_restart_pending` được hạ xuống. Lượt kiểm tra cập nhật kế tiếp (chu kỳ 4 giờ) sẽ báo và hẹn khởi động lại lần nữa. Nếu người dùng thoát trước đó, `_install_update_on_exit()` thử giao gói chờ thêm một lần.
 
-### Dòng 686–721 — Quyền truy cập, tạo trang theo nhu cầu, gọi hook của trang
+### Dòng 777–812 — Quyền truy cập, tạo trang theo nhu cầu, gọi hook của trang
 
 ```python
     # ------------------------------------------------------------------
@@ -982,7 +1150,7 @@ Hàm có hai nơi gọi: vòng hẹn giờ ở trên và tác vụ `check_for_up
 
 Kiểm tra quyền ở đây chỉ quyết định trang nào mở được trên giao diện. Quyền thật sự với dữ liệu phải do stored procedure trên SQL Server kiểm tra.
 
-### Dòng 723–766 — `show_nav()` và `denied_function()`: chuyển trang
+### Dòng 814–857 — `show_nav()` và `denied_function()`: chuyển trang
 
 ```python
     def show_nav(self, nav_name: str):
@@ -1033,7 +1201,7 @@ Kiểm tra quyền ở đây chỉ quyết định trang nào mở được trê
 
 Trang tự khai báo `on_show()` và `on_hide()` nếu cần, ví dụ nạp lại dữ liệu khi hiện và ngừng hẹn giờ khi ẩn. Không khai báo thì `App` bỏ qua.
 
-### Dòng 768–786 — `closing` và `on_closing()`: hỏi rồi thoát
+### Dòng 859–877 — `closing` và `on_closing()`: hỏi rồi thoát
 
 ```python
     # ------------------------------------------------------------------
@@ -1059,7 +1227,7 @@ Trang tự khai báo `on_show()` và `on_hide()` nếu cần, ví dụ nạp l�
 
 `closing` cho mã bên ngoài lớp đọc trạng thái thoát mà không phải chạm vào biến nội bộ `_closing`.
 
-### Dòng 787–823 — `destroy()`: dọn dẹp một lần
+### Dòng 878–915 — `destroy()`: dọn dẹp một lần
 
 ```python
     def destroy(self):                          # ◄ ghi đè destroy() của Tk nên không thể thoát mà quên dọn dẹp
@@ -1077,9 +1245,10 @@ Trang tự khai báo `on_show()` và `on_hide()` nếu cần, ví dụ nạp l�
         self.current_auth = None
         self.current_session_token = None
 
-        # Dừng luồng theo dõi phiên và luồng lấy thông báo từ máy chủ trước khi hủy giao diện
+        # Dừng luồng theo dõi phiên và các luồng thông báo trước khi hủy giao diện. Chờ tối đa 1,5 giây để
+        # thông báo chưa kịp lưu (vừa tới, vừa bấm "đã đọc") được ghi nốt xuống CSDL.
         self._stop_session_watch()              # ◄ luồng daemon: bật cờ dừng là đủ, không chờ nó
-        self._stop_notifications()
+        self._stop_notifications(flush_timeout=1.5)    # ◄ chờ tối đa 1,5 giây cho luồng lưu thông báo ghi nốt
         self._clear_session_frames()            # ◄ cleanup() rồi hủy từng trang
         self._destroy_login_window()
         dialog, self._database_dialog = self._database_dialog, None    # ◄ hộp thoại cấu hình CSDL, nếu đang mở
@@ -1103,9 +1272,9 @@ Trang tự khai báo `on_show()` và `on_hide()` nếu cần, ví dụ nạp l�
 
 **Thứ tự dọn dẹp.** Thu hồi phiên phải làm trước khi xóa `current_auth`, vì cần token. Các trang phải `cleanup()` khi hàng đợi giao diện vẫn còn. `super().destroy()` đứng cuối vì sau đó mọi lệnh Tk đều lỗi.
 
-Các bước chờ cộng lại có thể mất vài giây: tối đa 3 giây thu hồi phiên, khoảng 2 giây cho bộ lập lịch và 2 giây cho khay. Trong lúc đó cửa sổ đứng yên. Công việc tự động chạy ở luồng nền quá 2 giây thì không được chờ tiếp.
+Các bước chờ cộng lại có thể mất vài giây: tối đa 3 giây thu hồi phiên, 1,5 giây ghi nốt thông báo, khoảng 2 giây cho bộ lập lịch và 2 giây cho khay. Trong lúc đó cửa sổ đứng yên. Công việc tự động chạy ở luồng nền quá 2 giây thì không được chờ tiếp.
 
-### Dòng 825–835 — `_revoke_unremembered_session()`: thu hồi phiên ngắn
+### Dòng 917–927 — `_revoke_unremembered_session()`: thu hồi phiên ngắn
 
 ```python
     def _revoke_unremembered_session(self, auth: Optional[AuthSession]) -> None:
@@ -1123,7 +1292,7 @@ Các bước chờ cộng lại có thể mất vài giây: tối đa 3 giây th
 
 Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, lời gọi CSDL có thể chờ lâu hơn nhiều. Luồng riêng cộng với `join(timeout=...)` đặt được giới hạn 3 giây.
 
-### Dòng 837–871 — `open_database_setup()`: điều kiện mở và trường hợp bị khóa
+### Dòng 929–963 — `open_database_setup()`: điều kiện mở và trường hợp bị khóa
 
 ```python
     # ------------------------------------------------------------------
@@ -1163,7 +1332,7 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
             return
 ```
 
-### Dòng 872–890 — `open_database_setup()`: chọn lời nhắc và mở hộp thoại
+### Dòng 964–982 — `open_database_setup()`: chọn lời nhắc và mở hộp thoại
 
 ```python
         if isinstance(problem, DatabaseNotConfiguredError):    # ◄ máy mới, chưa từng cấu hình: lời nhắc hướng dẫn
@@ -1189,7 +1358,7 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
 
 `DatabaseNotConfiguredError` là lớp con của `DatabaseConfigError`, nên phải xét trước. Đảo hai nhánh thì người dùng máy mới sẽ thấy lời báo lỗi thay cho lời hướng dẫn.
 
-### Dòng 892–933 — Áp thông số mới, hủy cấu hình, yêu cầu từ màn hình đăng nhập
+### Dòng 984–1025 — Áp thông số mới, hủy cấu hình, yêu cầu từ màn hình đăng nhập
 
 ```python
     def _on_database_configured(self, settings: DatabaseSettings):
@@ -1238,7 +1407,7 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
 
 `_apply_database()` không phải cập nhật trang nào. Hàm chỉ chạy khi chưa đăng nhập, lúc đó `self.frames` đang rỗng; các trang tạo sau sẽ nhận dịch vụ mới. Nếu bạn thêm một đối tượng sống lâu có giữ `database_service`, hãy cập nhật nó trong hàm này.
 
-### Dòng 935–968 — Đóng cửa sổ đăng nhập; mở lại cửa sổ đang có
+### Dòng 1027–1060 — Đóng cửa sổ đăng nhập; mở lại cửa sổ đang có
 
 ```python
     # ------------------------------------------------------------------
@@ -1277,7 +1446,7 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
             return
 ```
 
-### Dòng 970–1005 — Tạo `LoginWindow` và nhận kết quả
+### Dòng 1062–1097 — Tạo `LoginWindow` và nhận kết quả
 
 ```python
         self._login_generation += 1
@@ -1320,7 +1489,7 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
 
 `self.ui.post(hàm, tham số...)` chỉ xếp hàng. `LoginWindow` gọi callback xong rồi tự hủy; `login_success()` chạy ở nhịp kiểm tra hàng đợi sau đó. Nhờ vậy cửa sổ đăng nhập không bị hủy ngay giữa lúc hàm của nó còn đang chạy.
 
-### Dòng 1007–1054 — `login_success()` và `close_login_window()`
+### Dòng 1099–1147 — `login_success()` và `close_login_window()`
 
 ```python
     def login_success(self, auth):
@@ -1347,7 +1516,8 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
         self.permission = auth.permission       # ◄ chuyển phần mềm sang trạng thái "đã đăng nhập"
         # Thanh trên cùng: hiện tài khoản vừa đăng nhập; bắt đầu lấy thông báo từ máy chủ (nếu đã cấu hình)
         self.top_bar.set_user(auth.email, auth.permission)
-        self._start_notifications()
+        self._start_notifications()             # ◄ nạp thông báo đã lưu, bắt đầu lưu thông báo mới, nối máy chủ thông báo
+        self._add_login_notices(auth)           # ◄ "đã cập nhật lên phiên bản mới", "đăng nhập trên thiết bị mới"
         # Từ lúc này phần mềm tự kiểm tra phiên của mình: bị đăng xuất từ xa thì về màn hình đăng nhập ngay
         self._start_session_watch()             # ◄ không có token (chưa tạo được phiên) thì hàm tự bỏ qua
         self.deiconify()                        # ◄ hiện cửa sổ chính đã ẩn từ lúc khởi tạo
@@ -1377,7 +1547,7 @@ Dòng "Gọi kiểm tra cập nhật" trong docstring là mô tả cũ. Hiện v
 
 Ví dụ với danh sách trang hiện tại: Admin được đưa vào Trang chủ, còn User và Guest vào trang Trò chuyện, vì Trang chủ chỉ dành cho Admin.
 
-### Dòng 1056–1098 — Nút X và thu xuống khay
+### Dòng 1149–1191 — Nút X và thu xuống khay
 
 ```python
     # ------------------------------------------------------------------
@@ -1427,7 +1597,7 @@ Ví dụ với danh sách trang hiện tại: Admin được đưa vào Trang ch
 
 Menu khay hiện không đi qua `on_quit()`: `TrayIcon` được giao thẳng một `lambda` gọi `on_closing(force_close=True)` và tự đưa nó qua `ui.post`. `on_quit()` chỉ còn được `quit_app_from_tray_icon()` ở khối dưới gọi.
 
-### Dòng 1100–1134 — Khôi phục cửa sổ, tạo icon khay, khay bị lỗi
+### Dòng 1193–1227 — Khôi phục cửa sổ, tạo icon khay, khay bị lỗi
 
 ```python
     def restore_window(self):
@@ -1467,7 +1637,7 @@ Menu khay hiện không đi qua `on_quit()`: `TrayIcon` được giao thẳng m�
         messagebox.showwarning("Khay hệ thống", "Không thể chạy biểu tượng khay. Cửa sổ được giữ mở.", parent=self)
 ```
 
-### Dòng 1137–1161 — Bắt lỗi toàn cục và báo lỗi khi chưa có cửa sổ
+### Dòng 1230–1254 — Bắt lỗi toàn cục và báo lỗi khi chưa có cửa sổ
 
 ```python
 def _install_exception_hooks():
@@ -1499,7 +1669,7 @@ def _show_fatal_error(message: str):
 
 Có ba lưới bắt lỗi, mỗi lưới lo một nơi: `report_callback_exception()` cho hàm do Tk gọi, `sys.excepthook` cho luồng chính, `threading.excepthook` cho luồng nền. Hai hook ở đây chỉ ghi nhật ký; người dùng không thấy hộp thoại nào.
 
-### Dòng 1164–1180 — `_discard_broken_window()`: hủy cửa sổ dở dang
+### Dòng 1257–1273 — `_discard_broken_window()`: hủy cửa sổ dở dang
 
 ```python
 def _discard_broken_window():                   # ◄ run_app() gọi khi App(...) ném ngoại lệ
@@ -1525,7 +1695,7 @@ def _discard_broken_window():                   # ◄ run_app() gọi khi App(..
 
 Hủy cửa sổ cũ trước còn để `_show_fatal_error()` tạo được cửa sổ gốc tạm của riêng nó.
 
-### Dòng 1183–1202 — `run_app()`: chặn mở hai lần, cài bản mới đang chờ
+### Dòng 1276–1295 — `run_app()`: chặn mở hai lần, cài bản mới đang chờ
 
 ```python
 def run_app():
@@ -1552,7 +1722,7 @@ def run_app():
 
 Mutex là một đối tượng có tên do Windows quản lý, dùng ở đây như tấm biển "đang có người". Tên bắt đầu bằng `Local\` nên chỉ có tác dụng trong một phiên đăng nhập Windows: hai người dùng trên cùng máy vẫn mở được mỗi người một bản. Khi tiến trình chết đột ngột, Windows tự gỡ mutex nên không có chuyện kẹt lại.
 
-### Dòng 1204–1223 — `run_app()`: đọc cấu hình CSDL
+### Dòng 1297–1316 — `run_app()`: đọc cấu hình CSDL
 
 ```python
             # Thông số kết nối CSDL không nằm trong mã nguồn. Thứ tự nạp (services/db_config.py):
@@ -1581,7 +1751,7 @@ Chú thích gốc chỉ nêu ba nguồn cấu hình. `load_draft()` còn đọc 
 
 `main.py` không gọi thẳng hàm nạp `.env`. `load_env_files()` trong `src/core/env.py` được `load_draft()` gọi khi cấu hình không bị quản trị viên khóa, và cũng được gọi khi có mã đọc biến môi trường lần đầu qua `core.env`.
 
-### Dòng 1224–1254 — `run_app()`: tạo `App`, chạy vòng lặp giao diện
+### Dòng 1317–1347 — `run_app()`: tạo `App`, chạy vòng lặp giao diện
 
 ```python
             try:
@@ -1619,7 +1789,7 @@ Chú thích gốc chỉ nêu ba nguồn cấu hình. `load_draft()` còn đọc 
 
 Hai lối ra bằng mã 1 ở đây khác nhau ở chỗ ai báo cho người dùng. `App(...)` ném lỗi thì `run_app()` phải tự hiện hộp thoại. `app.closing` là `True` thì `open_database_setup()` đã báo rồi, nên chỉ cần thoát lặng lẽ.
 
-### Dòng 1256–1284 — Khối `__main__`: chọn việc theo tham số dòng lệnh
+### Dòng 1349–1377 — Khối `__main__`: chọn việc theo tham số dòng lệnh
 
 ```python
 # Ví dụ chạy thử:

@@ -47,6 +47,22 @@ Xem [HUONG_DAN_PHIEN_DANG_NHAP.md](docs/HUONG_DAN_PHIEN_DANG_NHAP.md).
 
 ![image](docs/images/phien_dang_nhap/phien_tat_ca_light.png)
 
+## 2.1 Chuông thông báo
+Góc phải thanh trên cùng có **chuông thông báo**. Trang nào cũng báo được cho người dùng bằng một dòng
+(`self.context.notifications.add("Tiêu đề", "Nội dung")`), và gửi được cho tài khoản khác qua CSDL. Thông báo được lưu
+theo từng tài khoản trong bảng `UserNotifications`, **tối đa 30 ngày**: thoát phần mềm không mất, đã đọc ở máy nào
+cũng tính. Phần mềm tự báo một số việc đáng biết:  
+
+| Thông báo | Ai nhận |
+| --- | --- |
+| Phần mềm đã cập nhật lên phiên bản mới (kèm nội dung thay đổi) | Người đăng nhập trên máy vừa cập nhật |
+| Có bản cập nhật đang chờ cài (đã tải quá 24 giờ mà phần mềm chưa thoát) | Người đang đăng nhập |
+| Tài khoản mới chờ kích hoạt | Mọi quản trị viên |
+| Đăng nhập trên thiết bị mới | Chủ tài khoản |
+| Tác vụ tự động lỗi hoặc lỡ giờ chạy | Người quản lý lịch |
+
+Chuông cũng nhận thông báo từ dự án Notification Server nếu đã cấu hình. Xem [HUONG_DAN_THONG_BAO.md](docs/HUONG_DAN_THONG_BAO.md).  
+
 # Lập trình phần mềm với Python  
 
 > Danh mục tài liệu: [docs/README.md](docs/README.md) — tạo CSDL bằng SSMS ([docs/database](docs/database/README.md)), đóng gói + phát hành + cập nhật tự động ([HUONG_DAN_CAP_NHAT_PHAN_MEM.md](docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md)), làm việc với Claude ([HUONG_DAN_CLAUDE.md](docs/HUONG_DAN_CLAUDE.md)).  
@@ -154,6 +170,11 @@ Bảng chứa thông tin mã OTP: [04_table_user_otp.sql](docs/database/04_table
 
 ## 2.5 Tạo bảng UserExternalLogin
 Bảng lưu trữ thông tin người dùng đăng nhập bằng nhà cung cấp thứ ba như `Google` hoặc `Facebook` (khóa chính `(Provider, ProviderUserId)`; tệp tự xóa chỉ mục thừa `UX_ExternalLogin_Provider_ProviderUserId` nếu CSDL cũ còn): [05_table_user_external_login.sql](docs/database/05_table_user_external_login.sql).  
+
+## 2.5.1 Tạo bảng UserNotifications
+Bảng lưu thông báo của chuông theo từng tài khoản (thông báo do phần mềm tạo và thông báo lấy từ Notification Server), giữ tối đa 30 ngày:
+[08_table_user_notifications.sql](docs/database/08_table_user_notifications.sql). CSDL đã cài từ trước chỉ cần chạy riêng tệp này một lần.
+Chưa chạy thì phần mềm vẫn hoạt động, thông báo chỉ nằm trong bộ nhớ.  
 
 ## 2.6 Tạo các procedure
 
@@ -562,6 +583,9 @@ src/
 │  ├─ sql_server_monitor.py Giám sát SQL Server: Agent, job sao lưu, nhật ký lỗi, sức khỏe CSDL (chỉ đọc)
 │  ├─ auth_adapter.py       Xác thực đăng nhập
 │  ├─ session_watcher.py    Phần mềm đang mở tự kiểm tra phiên: bị đăng xuất từ xa thì về màn hình đăng nhập
+│  ├─ notification_service.py Kho thông báo của chuông (NotificationCenter) và nguồn lấy từ Notification Server
+│  ├─ notification_store.py Lưu thông báo vào CSDL (bảng UserNotifications), nạp lại lúc đăng nhập, giữ tối đa 30 ngày
+│  ├─ app_notices.py        Các thông báo phần mềm tự tạo: đã cập nhật phiên bản mới, tài khoản chờ kích hoạt, thiết bị mới...
 │  ├─ chatbot_client.py     Gọi REST API của Chatbot (trang "Trò chuyện")
 │  ├─ email_service.py      Gửi email
 │  └─ update_service.py     Kiểm tra / chạy cập nhật phần mềm
@@ -576,7 +600,7 @@ Nơi lưu dữ liệu khi chương trình chạy:
 | Vị trí | Nội dung | Lên git? | Vào exe? |
 | --- | --- | --- | --- |
 | `data/` của dự án | Giá trị **mặc định** đi kèm phần mềm (ví dụ `update_information.json`). Chỉ đọc. | Có | Có |
-| `%APPDATA%\DucQuan\data\` | Mọi thứ chương trình **ghi** ra: `database.json`, `email.json`, `scheduled_tasks.json`, `backup\scheduler.json`. Riêng từng tài khoản Windows. | Không | Không |
+| `%APPDATA%\DucQuan\data\` | Mọi thứ chương trình **ghi** ra: `database.json`, `email.json`, `scheduled_tasks.json`, `backup\scheduler.json`, `update_journal.json`. Riêng từng tài khoản Windows. | Không | Không |
 | `%APPDATA%\DucQuan_logs\log\` | Nhật ký theo ngày. | Không | Không |
 | `.env` cạnh phần mềm | Giá trị thật theo máy (tùy chọn). | Không (`.gitignore`) | Không |
 

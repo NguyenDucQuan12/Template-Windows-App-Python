@@ -1,6 +1,6 @@
 # Script SQL (1): tạo CSDL, các bảng, tài khoản quản trị đầu tiên, chạy tất cả
 
-Nhóm script này dựng phần "khung chứa dữ liệu" của phần mềm: tạo cơ sở dữ liệu (CSDL) rỗng, tạo sáu bảng về tài khoản và đăng nhập, thêm sẵn một tài khoản Admin, và tạo bảng ghi nhận script bổ sung cho module Chatbot. Tệp cuối `99_run_all.sql` gọi lần lượt các tệp 00 đến 25 để cài một máy chủ mới bằng một lần nhấn F5. Phần mềm Python không tự chạy các tệp này; người quản trị mở chúng bằng SSMS (SQL Server Management Studio) hoặc chạy bằng `sqlcmd`.
+Nhóm script này dựng phần "khung chứa dữ liệu" của phần mềm: tạo cơ sở dữ liệu (CSDL) rỗng, tạo sáu bảng về tài khoản và đăng nhập cùng một bảng lưu thông báo của chuông, thêm sẵn một tài khoản Admin, và tạo bảng ghi nhận script bổ sung cho module Chatbot. Tệp cuối `99_run_all.sql` gọi lần lượt các tệp 00 đến 25 để cài một máy chủ mới bằng một lần nhấn F5. Phần mềm Python không tự chạy các tệp này; người quản trị mở chúng bằng SSMS (SQL Server Management Studio) hoặc chạy bằng `sqlcmd`.
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
@@ -12,8 +12,9 @@ Nhóm script này dựng phần "khung chứa dữ liệu" của phần mềm: t
 | [`docs/database/05_table_user_external_login.sql`](../database/05_table_user_external_login.sql) | 88 | Bảng `UserExternalLogin`: liên kết với Google/Facebook |
 | [`docs/database/06_seed_admin_user.sql`](../database/06_seed_admin_user.sql) | 107 | Thêm tài khoản Admin đầu tiên (tùy chọn) |
 | [`docs/database/07_table_auth_session_activity.sql`](../database/07_table_auth_session_activity.sql) | 64 | Bảng `AuthSessionActivity`: lần hoạt động gần nhất của từng phiên, để biết phiên nào đang mở phần mềm |
+| [`docs/database/08_table_user_notifications.sql`](../database/08_table_user_notifications.sql) | 95 | Bảng `UserNotifications`: thông báo của chuông theo từng tài khoản, giữ tối đa 30 ngày |
 | [`docs/database/40_table_app_schema_migrations.sql`](../database/40_table_app_schema_migrations.sql) | 49 | Bảng `AppSchemaMigrations`: script bổ sung nào đã chạy (module Chatbot) |
-| [`docs/database/99_run_all.sql`](../database/99_run_all.sql) | 92 | Chạy 00 → 25 theo đúng thứ tự trong SQLCMD Mode |
+| [`docs/database/99_run_all.sql`](../database/99_run_all.sql) | 93 | Chạy 00 → 25 theo đúng thứ tự trong SQLCMD Mode |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-26. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
@@ -30,6 +31,7 @@ Quy ước đọc: trong khối mã, phần sau dấu `-- ◄` là lời giải 
 | `AuthSessionActivity` | `SessionId` | không; trỏ tới `AuthSessions`, tối đa 1 dòng mỗi phiên | dòng nhịp tự xóa theo phiên |
 | `UserOTP` | `UserId` + `Purpose` | có, một mã cho mỗi mục đích | mọi mã tự xóa |
 | `UserExternalLogin` | `Provider` + `ProviderUserId` | có, có thể gồm cả Google lẫn Facebook | mọi liên kết tự xóa |
+| `UserNotifications` | `NotificationId` | có, nhiều thông báo mỗi tài khoản | mọi thông báo tự xóa |
 | `AppSchemaMigrations` | `MigrationId` | không | không ảnh hưởng |
 
 Sơ đồ đầy đủ và các luồng đăng nhập nằm ở [`docs/HUONG_DAN_CO_SO_DU_LIEU.md`](../HUONG_DAN_CO_SO_DU_LIEU.md).
@@ -1316,6 +1318,188 @@ GO
 
 ---
 
+## `docs/database/08_table_user_notifications.sql`
+
+**Vai trò.** Tạo bảng `dbo.UserNotifications`: nơi lưu thông báo hiện ở chuông của phần mềm, mỗi tài khoản một danh sách. Chạy sau tệp 01. Phần mềm ghi và đọc bảng này qua các hàm `save_notification()`, `list_notifications()`, `mark_notifications_read()`, `send_notification()`, `resolve_notifications()`, `purge_notifications()` của `MyDatabase` (xem [12a_database_service.md](12a_database_service.md)); luồng nền `NotificationStore` gọi chúng (xem [12f_luu_thong_bao.md](12f_luu_thong_bao.md)).
+
+Bảng này là tùy chọn. CSDL chưa có nó thì chuông vẫn chạy với thông báo trong bộ nhớ: thoát phần mềm là mất, và không gửi được thông báo cho tài khoản khác. CSDL đã cài từ trước chỉ cần chạy riêng tệp này một lần; phần mềm đang mở tự nhận ra bảng sau tối đa 10 phút.
+
+**Bản đồ tệp**
+
+| Thành phần | Dòng | Nhiệm vụ |
+|---|---|---|
+| Chú thích đầu tệp | 1–23 | Mục đích, hạn giữ 30 ngày, quyền cần có, hậu quả khi chưa chạy |
+| Mở đầu chung | 24–42 | Tham số, chốt an toàn |
+| Bảng `dbo.UserNotifications` | 44–79 | 10 cột, khóa chống trùng, khóa ngoại tới `Users` |
+| Chỉ mục `IX_UserNotifications_CreatedAt` | 81–91 | Phục vụ việc xóa thông báo quá hạn |
+| Tắt chốt | 93–95 | Mở khóa cửa sổ truy vấn |
+
+### Dòng 1–23 — Chú thích đầu tệp
+
+```sql
+/* =============================================================================
+   Tệp        : 08_table_user_notifications.sql
+   Đối tượng  : bảng dbo.UserNotifications, chỉ mục IX_UserNotifications_CreatedAt
+   Mục đích   : Lưu thông báo hiện ở chuông của phần mềm, mỗi tài khoản một danh sách riêng:
+                  - thông báo do chính phần mềm tạo (Source = 'local'): đã cập nhật phiên bản mới,
+                    tài khoản mới chờ kích hoạt, đăng nhập trên thiết bị mới, tác vụ tự động lỗi...
+                  - thông báo lấy từ Notification Server (Source = 'server').
+                Nhờ bảng này thông báo không mất khi thoát phần mềm, trạng thái "đã đọc" đi theo
+                tài khoản sang máy khác, và phần mềm ở máy này gửi được thông báo cho tài khoản
+                đang dùng máy khác.
+                Thông báo chỉ được giữ 30 ngày: phần mềm tự xóa dòng cũ hơn (hằng số
+                NOTIFICATION_KEEP_DAYS trong src/utils/constants.py). Xóa tài khoản ở Users thì
+                thông báo của tài khoản đó tự xóa theo (ON DELETE CASCADE).
+   Khi nào chạy: sau 01_table_users.sql. CSDL đang dùng: chạy riêng tệp này một lần.
+   Chạy lại được không: CÓ - bảng / chỉ mục đã có thì bỏ qua (không sửa bảng cũ).
+   Phụ thuộc  : 00_create_database.sql, 01_table_users.sql (FK tới dbo.Users).
+   Quyền      : cần CREATE TABLE (db_owner / DBA). Tài khoản của phần mềm cần SELECT, INSERT,
+                UPDATE, DELETE trên bảng này: có sẵn khi tài khoản thuộc db_datareader +
+                db_datawriter (mặc định của 30_create_login_and_user.sql).
+   Chưa chạy tệp này: phần mềm vẫn chạy bình thường; thông báo chỉ nằm trong bộ nhớ (thoát phần
+                mềm là mất) và không gửi được cho tài khoản khác.
+   Cách chạy  : SSMS > chọn CSDL ở ô "Available Databases" > sửa @DatabaseName nếu cần > F5.
+   ============================================================================= */
+```
+
+Chú thích nêu ba việc bảng này làm được mà kho trong bộ nhớ không làm được: thông báo còn đó sau khi thoát phần mềm, trạng thái "đã đọc" đi theo tài khoản sang máy khác, và máy này gửi được thông báo cho tài khoản đang dùng máy khác.
+
+Việc xóa dòng quá 30 ngày do phần mềm làm (`purge_notifications()`), không phải do SQL Server. Tệp này không tạo job hay trigger nào, nên chạy được trên SQL Server Express (không có SQL Server Agent).
+
+### Dòng 24–42 — Phần mở đầu chung
+
+```sql
+-- ◄ tùy chọn: bỏ dấu chú thích nếu muốn tệp tự chuyển vào CSDL
+-- USE [DucQuanApp];   -- (tùy chọn) USE không nhận biến; bỏ chú thích và sửa tên nếu muốn.
+-- GO
+SET NOCOUNT ON;  -- ◄ tắt thông báo "(n rows affected)"
+-- ===== THAM SỐ (sửa ở đây) ===========================================================
+-- ◄ tên CSDL mà tệp này được phép chạy vào; chạy riêng tệp thì sửa ở đây
+DECLARE @DatabaseName sysname = N'DucQuanApp';   -- Tên CSDL đích. Đổi nếu CSDL của bạn tên khác.
+-- =====================================================================================
+-- Khi chạy qua 99_run_all.sql, tên CSDL lấy từ biến SQLCMD (lưu trong SESSION_CONTEXT)
+-- nên không phải sửa từng tệp.
+IF SESSION_CONTEXT(N'TemplateApp.TargetDatabase') IS NOT NULL  -- ◄ đang chạy qua 99_run_all.sql: lấy tên CSDL do tệp đó truyền xuống
+    SET @DatabaseName = CONVERT(sysname, SESSION_CONTEXT(N'TemplateApp.TargetDatabase'));
+-- Chốt an toàn: USE không nhận biến, nên kiểm tra CSDL đang chọn. Sai CSDL -> báo lỗi và
+-- SET NOEXEC ON: các batch phía sau (sau GO) chỉ được biên dịch, KHÔNG thực thi.
+IF DB_NAME() <> @DatabaseName  -- ◄ chốt an toàn: CSDL đang chọn không phải CSDL đích
+BEGIN
+    DECLARE @CurrentDb sysname = DB_NAME();  -- ◄ RAISERROR chỉ nhận biến, không nhận lời gọi hàm
+    -- ◄ báo lỗi đỏ, nêu CSDL đang chọn và CSDL cần chọn
+    RAISERROR(N'Đang ở CSDL [%s], hãy chọn đúng CSDL [%s] rồi chạy lại.', 16, 1, @CurrentDb, @DatabaseName) WITH NOWAIT;
+    SET NOEXEC ON;  -- ◄ từ đây các lệnh chỉ được biên dịch, không chạy, kể cả sau GO
+END
+GO
+```
+
+Giải thích đầy đủ từng lệnh ở [`01_table_users.sql`, dòng 15–38](#mo-dau-chung). Giống tệp 07, tệp này không có hai lệnh `SET ANSI_NULLS ON` và `SET QUOTED_IDENTIFIER ON`: bảng không có chỉ mục có lọc hay cột tính toán, là những thứ bắt buộc hai thiết lập đó.
+
+### Dòng 44–79 — Tạo bảng `dbo.UserNotifications`
+
+```sql
+IF OBJECT_ID(N'dbo.Users', N'U') IS NULL  -- ◄ chưa có bảng cha thì dừng với thông báo rõ ràng
+    RAISERROR(N'Chưa có bảng dbo.Users - hãy chạy 01_table_users.sql trước.', 16, 1);
+ELSE IF OBJECT_ID(N'dbo.UserNotifications', N'U') IS NULL  -- ◄ đã có bảng thì nhảy xuống nhánh ELSE: không tạo lại, không sửa
+BEGIN
+    CREATE TABLE dbo.UserNotifications
+    (
+        -- ◄ số tự tăng: phần mềm hỏi "có dòng nào mang mã lớn hơn mã đã thấy không" để biết thông báo mới
+        NotificationId BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_UserNotifications PRIMARY KEY,
+        -- Người nhận: mỗi tài khoản có danh sách và trạng thái "đã đọc" riêng
+        UserId VARCHAR(16) NOT NULL,  -- ◄ cùng kiểu với Users.UserId
+        -- Nguồn: 'local' = phần mềm tạo, 'server' = Notification Server, hoặc tên nguồn tự viết
+        Source NVARCHAR(32) NOT NULL,  -- ◄ tối đa 32 ký tự
+        -- Mã của thông báo trong nguồn đó. Ghi lại cùng (UserId, Source, SourceId) là CẬP NHẬT dòng cũ
+        SourceId NVARCHAR(128) NOT NULL,  -- ◄ tối đa 128 ký tự; phần mềm từ chối mã dài hơn chứ không cắt
+        Title NVARCHAR(200) NOT NULL,  -- ◄ dài hơn 200 ký tự thì phần mềm cắt trước khi ghi
+        Body NVARCHAR(2000) NOT NULL CONSTRAINT DF_UserNotifications_Body DEFAULT N'',  -- ◄ mặc định là chuỗi rỗng, không dùng NULL
+        -- Mức độ (màu chấm tròn trên chuông)
+        -- ◄ mặc định 'info'; giá trị hợp lệ do ràng buộc CHECK ở cuối bảng quy định
+        Severity NVARCHAR(16) NOT NULL CONSTRAINT DF_UserNotifications_Severity DEFAULT N'info',
+        -- Nhãn phân loại tự đặt: 'update', 'account', 'security', 'scheduler'...
+        Kind NVARCHAR(64) NOT NULL CONSTRAINT DF_UserNotifications_Kind DEFAULT N'',  -- ◄ mặc định là chuỗi rỗng
+        -- Giờ UTC. Thông báo của Notification Server giữ giờ tạo của máy chủ đó
+        -- ◄ mặc định là giờ UTC của máy chủ lúc thêm dòng; send_notification() dựa vào mặc định này
+        CreatedAt DATETIME2(7) NOT NULL CONSTRAINT DF_UserNotifications_CreatedAt DEFAULT SYSUTCDATETIME(),
+        -- NULL = chưa đọc
+        ReadAt DATETIME2(7) NULL,  -- ◄ cột duy nhất cho phép NULL
+        -- Chống ghi trùng; chỉ mục của ràng buộc này cũng phục vụ việc đọc theo từng tài khoản
+        CONSTRAINT UQ_UserNotifications_Source UNIQUE (UserId, Source, SourceId),  -- ◄ ba cột này là điều kiện ON của MERGE trong save_notification()
+        -- Xóa tài khoản ở Users thì xóa luôn thông báo của tài khoản đó
+        CONSTRAINT FK_UserNotifications_Users FOREIGN KEY (UserId)
+            REFERENCES dbo.Users(UserId) ON DELETE CASCADE,  -- ◄ xóa tài khoản không bị chặn bởi thông báo còn lại
+        CONSTRAINT CK_UserNotifications_Severity
+            CHECK (Severity IN (N'info', N'success', N'warning', N'error', N'critical'))  -- ◄ cùng năm giá trị với SEVERITIES trong notification_service.py
+    );
+    PRINT N'Đã tạo bảng dbo.UserNotifications.';  -- ◄ chỉ in khi vừa tạo
+END
+ELSE
+    PRINT N'Bảng dbo.UserNotifications đã tồn tại - bỏ qua.';  -- ◄ chạy lại tệp: chỉ báo, không làm gì
+GO
+```
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `NotificationId` | `BIGINT IDENTITY` | Khóa chính, tự tăng |
+| `UserId` | `VARCHAR(16) NOT NULL` | Người nhận. Khóa ngoại tới `Users(UserId)` |
+| `Source` | `NVARCHAR(32) NOT NULL` | Nguồn: `local` (phần mềm tạo), `server` (Notification Server), hoặc tên nguồn tự viết |
+| `SourceId` | `NVARCHAR(128) NOT NULL` | Mã của thông báo trong nguồn đó |
+| `Title` | `NVARCHAR(200) NOT NULL` | Tiêu đề |
+| `Body` | `NVARCHAR(2000) NOT NULL`, mặc định rỗng | Nội dung |
+| `Severity` | `NVARCHAR(16) NOT NULL`, mặc định `info` | Mức độ: `info`, `success`, `warning`, `error`, `critical` |
+| `Kind` | `NVARCHAR(64) NOT NULL`, mặc định rỗng | Nhãn phân loại: `update`, `account`, `security`, `scheduler`... |
+| `CreatedAt` | `DATETIME2(7) NOT NULL`, mặc định giờ UTC hiện tại | Thời điểm tạo. Dòng cũ hơn 30 ngày bị phần mềm xóa |
+| `ReadAt` | `DATETIME2(7) NULL` | Thời điểm đánh dấu đã đọc; `NULL` = chưa đọc |
+
+**Mỗi người nhận một dòng.** Thông báo gửi cho 5 quản trị viên là 5 dòng, mỗi dòng có `ReadAt` riêng. Cách này tốn chỗ hơn so với "một bảng nội dung, một bảng người nhận", nhưng mọi câu lệnh chỉ đụng một bảng, và bảng tự nhỏ lại vì chỉ giữ 30 ngày. Ví dụ 50 tài khoản, mỗi tài khoản 20 thông báo một ngày: bảng ổn định quanh 30.000 dòng.
+
+**Ràng buộc `UQ_UserNotifications_Source` làm hai việc.** Nó chặn hai dòng trùng `(UserId, Source, SourceId)`, kể cả khi hai máy ghi cùng lúc. Chỉ mục mà SQL Server tạo cho nó bắt đầu bằng `UserId`, nên câu "lấy thông báo của tài khoản này" tìm theo chỉ mục đó, không phải quét cả bảng. Bảng vì vậy không cần chỉ mục riêng theo `UserId`.
+
+**`ReadAt` thay cho cột cờ `IsRead`.** Một cột vừa cho biết đã đọc hay chưa, vừa cho biết đọc lúc nào. Phần mềm cần thời điểm đó: lượt hỏi nhanh của `NotificationStore` lấy "các dòng được đọc từ lần hỏi trước" bằng điều kiện `ReadAt >= mốc`.
+
+**`ON DELETE CASCADE`.** Xóa một tài khoản ở `Users` thì thông báo của tài khoản đó tự xóa. Không có ràng buộc này, lệnh xóa tài khoản sẽ bị từ chối chừng nào tài khoản còn thông báo.
+
+### Dòng 81–91 — Chỉ mục theo thời điểm tạo
+
+```sql
+-- Chỉ mục phục vụ việc xóa thông báo quá hạn (DELETE ... WHERE CreatedAt < mốc)
+IF OBJECT_ID(N'dbo.UserNotifications', N'U') IS NOT NULL  -- ◄ bảng không tạo được ở trên (thiếu Users) thì bỏ qua
+   AND NOT EXISTS (SELECT 1 FROM sys.indexes  -- ◄ chưa có chỉ mục tên này
+                   WHERE object_id = OBJECT_ID(N'dbo.UserNotifications')
+                     AND name = N'IX_UserNotifications_CreatedAt')
+BEGIN
+    CREATE INDEX IX_UserNotifications_CreatedAt
+        ON dbo.UserNotifications (CreatedAt);  -- ◄ một cột: purge_notifications() tìm dòng cũ theo CreatedAt
+    PRINT N'Đã tạo chỉ mục IX_UserNotifications_CreatedAt.';  -- ◄ chỉ in khi vừa tạo
+END
+GO
+```
+
+Mỗi ngày phần mềm chạy `DELETE TOP (1000) ... WHERE CreatedAt < mốc`. Không có chỉ mục này, mỗi lô xóa phải quét cả bảng để tìm dòng cũ. Batch này tách khỏi batch tạo bảng để CSDL đã có bảng (do một bản script cũ hơn tạo) mà thiếu chỉ mục vẫn được bổ sung khi chạy lại tệp.
+
+### Dòng 93–95 — Tắt chốt an toàn
+
+```sql
+-- Tắt chốt an toàn (nếu đã bật ở đầu tệp) để cửa sổ truy vấn dùng tiếp bình thường.
+SET NOEXEC OFF;  -- ◄ mở khóa để cửa sổ truy vấn dùng tiếp bình thường
+GO
+```
+
+**Tóm tắt luồng chạy**
+- Kiểm tra đúng CSDL và đã có `Users`.
+- Chưa có bảng thì tạo; có rồi thì chỉ báo.
+- Chưa có chỉ mục `IX_UserNotifications_CreatedAt` thì tạo.
+
+**Lưu ý khi sửa tệp này**
+- Quyền của tài khoản phần mềm: `SELECT`, `INSERT`, `UPDATE`, `DELETE` trên bảng này (có sẵn qua `db_datareader` + `db_datawriter`). Thiếu quyền thì phần mềm coi như chưa có bảng và ghi một dòng cảnh báo vào nhật ký.
+- Không thêm cột `NOT NULL` không có `DEFAULT`: câu `INSERT` trong `send_notification()` và nhánh thêm của `MERGE` trong `save_notification()` chỉ ghi các cột hiện có.
+- Đổi độ dài cột thì sửa theo ở `_notification_fields()` và `_NOTIFICATION_ROW` trong `src/services/database_service.py`, và `_MAX_ID` trong `src/services/app_notices.py`.
+- Thêm một mức độ mới thì sửa cả ràng buộc `CK_UserNotifications_Severity`, `_NOTIFICATION_SEVERITIES` trong `database_service.py` và `SEVERITIES` trong `notification_service.py`. Bảng đã tạo không tự đổi theo tệp này: CSDL đang chạy cần một script bổ sung riêng.
+- Đổi tên bảng, chỉ mục hay ràng buộc thì cập nhật `BASELINE` và `BASELINE_CONSTRAINTS` trong `check_sql_conflicts.py` của skill.
+
+---
+
 ## `docs/database/40_table_app_schema_migrations.sql`
 
 **Vai trò.** Tạo bảng `dbo.AppSchemaMigrations`, cuốn sổ ghi script bổ sung nào đã chạy trên CSDL này. Hiện chỉ `41_proc_chatbot_resolve_session.sql` (module Chatbot, tùy chọn) dùng nó; phần mềm Python không đọc. Phải chạy trước tệp 41.
@@ -1433,10 +1617,10 @@ GO
 | Biến SQLCMD | 34–39 | Thư mục script, tên CSDL, dừng khi lỗi |
 | Truyền tên CSDL | 41–43 | Ghi vào `SESSION_CONTEXT` |
 | Tạo CSDL rồi chuyển vào | 45–50 | Tệp 00 và lệnh `USE` |
-| Bảng và Admin | 52–61 | Tệp 01–07 |
-| Procedure | 63–79 | Tệp 10–25 |
-| Phần tùy chọn | 81–86 | Tệp 30, 40, 41 đang tắt |
-| Dọn dẹp | 88–92 | Xóa `SESSION_CONTEXT`, báo hoàn tất |
+| Bảng và Admin | 52–62 | Tệp 01–07 |
+| Procedure | 64–80 | Tệp 10–25 |
+| Phần tùy chọn | 82–87 | Tệp 30, 40, 41 đang tắt |
+| Dọn dẹp | 89–93 | Xóa `SESSION_CONTEXT`, báo hoàn tất |
 
 ### Dòng 1–32 — Chú thích đầu tệp
 
@@ -1525,24 +1709,25 @@ GO                                            -- ◄ USE phải có hiệu lực
 
 Bước `USE` này bắt buộc: tệp 00 để phiên ở `master`, và mọi tệp từ 01 trở đi sẽ từ chối chạy nếu không ở đúng CSDL đích.
 
-### Dòng 52–61 — Tạo bảng và tài khoản Admin
+### Dòng 52–62 — Tạo bảng và tài khoản Admin
 
 ```sql
-PRINT N'===== 01-05, 07 Tạo bảng =====';
+PRINT N'===== 01-05, 07-08 Tạo bảng =====';
 :r "$(ScriptDir)\01_table_users.sql"          -- ◄ Users phải đứng đầu vì các bảng 02–05 có khóa ngoại trỏ tới nó
 :r "$(ScriptDir)\02_table_user_profiles.sql"  -- ◄ hồ sơ cá nhân
 :r "$(ScriptDir)\03_table_auth_sessions.sql"  -- ◄ phiên đăng nhập và 3 chỉ mục
 :r "$(ScriptDir)\04_table_user_otp.sql"       -- ◄ mã OTP
 :r "$(ScriptDir)\05_table_user_external_login.sql"  -- ◄ liên kết Google/Facebook
 :r "$(ScriptDir)\07_table_auth_session_activity.sql"  -- ◄ nhịp hoạt động của phiên; cần bảng AuthSessions của tệp 03
+:r "$(ScriptDir)\08_table_user_notifications.sql"  -- ◄ thông báo của chuông; cần bảng Users của tệp 01
 
 PRINT N'===== 06 Tài khoản Admin ban đầu (tùy chọn) =====';
 :r "$(ScriptDir)\06_seed_admin_user.sql"      -- ◄ còn chuỗi giữ chỗ thì chỉ in cảnh báo rồi đi tiếp
 ```
 
-Các tệp 02–05 không phụ thuộc lẫn nhau, đổi chỗ cũng được. Tệp 07 cần 03 nên đứng sau; nó mang số 07 nhưng được gọi trước 06 để mọi bảng nằm chung một nhóm. Tệp 06 cần 01 và 02. Lệnh `PRINT` đứng ngay trước `:r` không cần `GO`: nó nhập chung vào batch đầu tiên của tệp được chèn.
+Các tệp 02–05 không phụ thuộc lẫn nhau, đổi chỗ cũng được. Tệp 07 cần 03 nên đứng sau; tệp 08 chỉ cần 01. Hai tệp này mang số 07, 08 nhưng được gọi trước 06 để mọi bảng nằm chung một nhóm. Tệp 06 cần 01 và 02. Lệnh `PRINT` đứng ngay trước `:r` không cần `GO`: nó nhập chung vào batch đầu tiên của tệp được chèn.
 
-### Dòng 63–79 — Tạo các stored procedure
+### Dòng 64–80 — Tạo các stored procedure
 
 ```sql
 PRINT N'===== 10-25 Stored procedure =====';
@@ -1566,7 +1751,7 @@ PRINT N'===== 10-25 Stored procedure =====';
 
 *Stored procedure* là đoạn T-SQL đặt tên và lưu sẵn trong CSDL, phần mềm gọi bằng `EXEC`. Chúng chạy sau khi có bảng để SQL Server kiểm tra được tên cột ngay lúc tạo. Thứ tự giữa các tệp 10–25 không quan trọng, đánh số chỉ để dễ tìm.
 
-### Dòng 81–86 — Phần tùy chọn đang tắt
+### Dòng 82–87 — Phần tùy chọn đang tắt
 
 ```sql
 -- (Tùy chọn) tài khoản đăng nhập cho phần mềm - nhớ đổi @Password trong tệp trước:
@@ -1579,7 +1764,7 @@ PRINT N'===== 10-25 Stored procedure =====';
 
 Dòng bắt đầu bằng `--` là chú thích nên `:r` không chạy. Muốn bật thì xóa `-- ` ở đầu dòng, để dấu `:` đứng đầu dòng.
 
-### Dòng 88–92 — Dọn `SESSION_CONTEXT` và báo hoàn tất
+### Dòng 89–93 — Dọn `SESSION_CONTEXT` và báo hoàn tất
 
 ```sql
 -- Dọn SESSION_CONTEXT để các tệp chạy riêng sau đó trong cùng cửa sổ dùng lại @DatabaseName của chúng.
@@ -1590,7 +1775,7 @@ PRINT N'===== HOÀN TẤT =====';                -- ◄ thấy dòng này nghĩa
 GO
 ```
 
-Nếu script dừng vì lỗi, dòng 88 không được chạy và tên CSDL cũ còn lại trong phiên. Sau đó chạy riêng một tệp trong cùng cửa sổ, tệp sẽ dùng tên cũ này thay cho `@DatabaseName` bạn vừa sửa. Cách tránh: mở cửa sổ truy vấn mới (New Query) sau mỗi lần `99_run_all.sql` bị dừng.
+Nếu script dừng vì lỗi, dòng 89 không được chạy và tên CSDL cũ còn lại trong phiên. Sau đó chạy riêng một tệp trong cùng cửa sổ, tệp sẽ dùng tên cũ này thay cho `@DatabaseName` bạn vừa sửa. Cách tránh: mở cửa sổ truy vấn mới (New Query) sau mỗi lần `99_run_all.sql` bị dừng.
 
 **Tóm tắt luồng chạy**
 - Công cụ đọc `:setvar`, thay mọi `$(...)` và chèn nội dung các tệp `:r`.

@@ -10,7 +10,7 @@ Bản sao trên máy người dùng: `D:\Project\Window_App_Template` (máy khá
 Skill nằm trong repo mẫu tại `.claude/skills/python-windows-app-template/` (Claude Code tự nạp);
 bản `.zip` của cùng thư mục được tải lên Claude app. Hướng dẫn cho người: `docs/HUONG_DAN_CLAUDE.md`.
 
-**Skill này được tóm tắt từ commit: `28b21a415fe44edf9bf86ab97c59bdc58d00ce8b` (2026-12-26).**
+**Skill này được tóm tắt từ commit: `ef95f20ad4389db28e9d05d19bb1155ca6ac114f` (2026-12-26).**
 Dòng trên là mốc để biết mẫu đã thay đổi gì kể từ lần tóm tắt (xem mục "Cập nhật skill").
 
 Đường dẫn script: `${CLAUDE_SKILL_DIR}/scripts/...` (trong Claude Code, biến trỏ tới thư mục chứa SKILL.md;
@@ -99,6 +99,8 @@ src/
 │                     secret_store.py (get_secret: kho khóa bí mật 4 nguồn), secret_cli.py (--provision-secrets),
 │                     db_embedded_config.py / db_machine_config.py (cấu hình CSDL nhúng trong exe / của cả máy),
 │                     notification_service.py (NotificationCenter + nguồn Notification Server),
+│                     notification_store.py (NotificationStore: lưu/nạp thông báo với dbo.UserNotifications, do main.py chạy),
+│                     app_notices.py (các thông báo do phần mềm tự tạo: đã cập nhật, tài khoản chờ kích hoạt, thiết bị mới...),
 │                     session_watcher.py (SessionWatcher: phần mềm đang mở tự kiểm tra phiên, do main.py chạy) ...
 ├─ schedule_work/     scheduler.py, tasks.py (TaskDefinition...), builtin_tasks.py (thêm tác vụ ở đây)
 ├─ utils/             constants.py (tên, quyền, ảnh, đường dẫn, màu, chu kỳ SESSION_*), modal_loading, secret_box,
@@ -193,10 +195,21 @@ docs/images/, docs/vi_du/  Ảnh và mã ví dụ của tài liệu (docs/vi_du/
 **Thông báo (chuông trên thanh trên cùng)**
 - Trang/tác vụ muốn báo cho người dùng: `self.context.notifications.add("Tiêu đề", "Nội dung", severity="info")`
   (`severity`: info/success/warning/error/critical; gọi được từ mọi luồng; trùng `notification_id` thì cập nhật). Không tự
-  vẽ chuông, không tạo `NotificationCenter` thứ hai. Thông báo chỉ nằm trong bộ nhớ (`NOTIFICATION_MAX_ITEMS`), xóa khi đăng xuất.
+  vẽ chuông, không tạo `NotificationCenter` thứ hai.
+- Thông báo được LƯU theo tài khoản trong `dbo.UserNotifications` (script `08_`) tối đa `NOTIFICATION_KEEP_DAYS` = 30 ngày:
+  `main.py` chạy `NotificationStore` sau khi đăng nhập (nạp lại lịch sử, ghi thông báo mới + trạng thái đã đọc, nhận thông báo
+  máy khác ghi mỗi `NOTIFICATION_DB_POLL_SECONDS`, tự xóa dòng quá hạn). Trang KHÔNG gọi lớp này, cứ `notifications.add(...)`.
+  Tin chỉ có nghĩa trong lần chạy này: `add(..., persist=False)`. Bảng là tùy chọn: thiếu bảng thì chuông chạy trong bộ nhớ.
+- Sự việc có thể lặp lại (tác vụ lỗi, cảnh báo định kỳ) PHẢI truyền `notification_id` cố định (ví dụ `"kho.het_hang.<mã>.<ngày>"`)
+  để không sinh thông báo trùng; mã tự sinh thì mỗi lần gọi là một thông báo mới.
+- Báo cho tài khoản KHÁC (kể cả người chưa mở phần mềm): `self.db.send_notification("Tiêu đề", "Nội dung", email=... |
+  permission=PERMISSION["ADMIN"] | everyone=True, source_id="<mã cố định>")` trong `run_async`; việc đã xong thì
+  `self.db.resolve_notifications("<mã cố định>")` để đánh dấu đã đọc cho mọi người nhận.
+- Thông báo dựng sẵn nằm ở `services/app_notices.py` (mỗi loại một hàm `*_notice()` trả `Notice`). Chỉ thêm thông báo khi
+  người nhận sẽ làm gì đó khác đi sau khi đọc; không báo việc chạy thành công, không báo mỗi lần đăng nhập.
 - Nối Notification Server: đặt `NOTIFICATION_API_URL`, `NOTIFICATION_WS_URL`, `NOTIFICATION_USERNAME`, `NOTIFICATION_PASSWORD`
   (`.env` hoặc kho khóa bí mật); để trống = chuông chỉ hiện thông báo nội bộ. Nguồn khác: viết lớp giống
-  `NotificationServerSource` rồi `center.replace_source(...)` – xem `docs/HUONG_DAN_THONG_BAO.md` mục 7.
+  `NotificationServerSource` rồi `center.replace_source(..., keep_missing=True)` – xem `docs/HUONG_DAN_THONG_BAO.md`.
 - Quyền chỉ nhận giá trị trong `LIST_PERMISSION`; trang chủ chặn Admin tự khóa/xóa/hạ quyền chính mình – giữ các chốt này.
 
 **Phiên đăng nhập (đăng xuất từ xa có tác dụng ngay)**
@@ -226,7 +239,7 @@ chạy bằng SSMS: tham số (tên CSDL, login, mật khẩu, giá trị thử)
 
 Claude **tự thiết kế và tạo** bảng/procedure cho nghiệp vụ mới, không cần hỏi, với điều kiện:
 - **Không tạo trùng, không ALTER/DROP** đối tượng có sẵn: `dbo.Users`, `UserProfiles`, `AuthSessions`,
-  `AuthSessionActivity`, `UserOTP`, `UserExternalLogin`, `usp_User_*`, `usp_UpdateLastLoginAt`, `usp_BackupDatabase`, `usp_Chatbot_ResolveSession`.
+  `AuthSessionActivity`, `UserOTP`, `UserExternalLogin`, `UserNotifications`, `usp_User_*`, `usp_UpdateLastLoginAt`, `usp_BackupDatabase`, `usp_Chatbot_ResolveSession`.
   Cũng không `TRUNCATE`, không tạo/xóa chỉ mục trên các bảng đó, không `sp_rename`, không sửa dữ liệu của chúng trong
   migration. Cần thêm thông tin cho người dùng → bảng riêng của module có khóa ngoại tới `dbo.Users`.
 - Đặt tên theo module: bảng `dbo.<Module><Thực thể>`, procedure `dbo.usp_<Module>_<Hành động>`,

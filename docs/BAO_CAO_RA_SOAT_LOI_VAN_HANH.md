@@ -12,7 +12,9 @@ Ngày rà soát: 26/12/2026. Phạm vi: toàn bộ mã trong `src/`, `update_app
   giao (mục 2.6). 33 điểm đã xác nhận bằng cách đọc mã nhưng **chưa sửa**, kèm lý do và hướng xử lý (mục 3).
   76 dòng nghi vấn **chưa kiểm chứng**, phần lớn ở các trang sao lưu/giám sát SQL Server và ở script SQL (mục 4).
   Sau khi bàn giao, 1 lỗi giao diện do người dùng báo đã được sửa (mục 2.8), và việc đăng xuất từ xa được làm cho có
-  tác dụng ngay với phần mềm đang mở, kèm khung xem phiên đăng nhập ở trang chủ (mục 2.9).
+  tác dụng ngay với phần mềm đang mở, kèm khung xem phiên đăng nhập ở trang chủ (mục 2.9). Tiếp đó, thông báo của
+  chuông được lưu vào CSDL tối đa 30 ngày và phần mềm tự báo năm việc đáng biết, trong đó có "đã cập nhật lên phiên
+  bản mới" (mục 2.10).
 - **Việc bạn cần tự làm** vì tôi không làm thay được: mục 1.
 - **Trạng thái kiểm thử sau khi sửa:** xem mục 6.
 
@@ -98,6 +100,19 @@ Phần bổ sung ở mục 2.9 chạy được ngay với CSDL hiện tại. Hai
 
 Máy còn chạy bản phần mềm cũ không tự thoát khi bị đăng xuất từ xa; hãy phát hành bản mới để mọi máy cập nhật.
 Chi tiết: [HUONG_DAN_PHIEN_DANG_NHAP.md](HUONG_DAN_PHIEN_DANG_NHAP.md).
+
+### 1.8. Chạy script 08 để thông báo được lưu (Thấp)
+
+Phần bổ sung ở mục 2.10 chạy được ngay với CSDL hiện tại, nhưng khi đó thông báo chỉ nằm trong bộ nhớ như trước. Để
+thông báo được lưu, đi theo tài khoản sang máy khác và gửi được cho người khác:
+
+- Chạy [`docs/database/08_table_user_notifications.sql`](database/08_table_user_notifications.sql) bằng SSMS, trên CSDL
+  thử nghiệm trước rồi tới CSDL thật. Tệp chỉ tạo một bảng mới và một chỉ mục, không sửa bảng nào. Phần mềm đang mở tự
+  nhận ra bảng sau tối đa 10 phút.
+- Thử trên hai máy thật: đăng ký một tài khoản mới ở máy A; quản trị viên đang mở phần mềm ở máy B phải thấy thông báo
+  "Tài khoản mới chờ kích hoạt" trên chuông trong khoảng 30 giây. Tôi mới thử việc này với CSDL giả lập.
+
+Chi tiết: [HUONG_DAN_THONG_BAO.md](HUONG_DAN_THONG_BAO.md), mục 4 và 5.
 
 ---
 
@@ -249,6 +264,39 @@ nút "Đăng xuất thiết bị đã chọn") và bảng tùy chọn `dbo.AuthS
 Những gì **chưa** được thử: script [`07_table_auth_session_activity.sql`](database/07_table_auth_session_activity.sql)
 chưa chạy trên CSDL nào, và câu `MERGE` ghi nhịp mới được biên dịch và chạy thử trên một bảng tạm trong bộ nhớ. Hai máy
 thật đăng xuất lẫn nhau qua SQL Server thật cũng chưa được thử. Xem mục 1.7.
+
+### 2.10. Bổ sung sau khi bàn giao: thông báo được lưu, phần mềm tự báo các việc đáng biết
+
+Xuất phát từ yêu cầu của người dùng: cập nhật lên phiên bản mới thì phải có thông báo; các tác vụ khác cũng gửi được
+thông báo; thông báo từ phần mềm và từ Notification Server được lưu vào một bảng, tối đa 30 ngày.
+Hướng dẫn sử dụng: [HUONG_DAN_THONG_BAO.md](HUONG_DAN_THONG_BAO.md), mục 3.5, 4 và 5.
+
+| # | Mức | Vấn đề | Đã sửa thế nào | Kiểm thử |
+|---|---|---|---|---|
+| 54 | Vừa | Thông báo của chuông chỉ nằm trong bộ nhớ: thoát phần mềm là mất, kể cả thông báo chưa đọc; đăng nhập ở máy khác không thấy | Bảng tùy chọn `dbo.UserNotifications` (script `08_`) và luồng nền `NotificationStore`: nạp lại lúc đăng nhập, ghi phần thay đổi, hỏi CSDL 30 giây một lần, ghi nốt khi đăng xuất hoặc thoát | `tests/test_notification_store.py`, kịch bản `notifications` của `test_app_smoke` |
+| 55 | Vừa | Thông báo không có hạn: phần mềm mở nhiều tuần giữ mãi thông báo cũ | Kho chỉ giữ 30 ngày (`NOTIFICATION_KEEP_DAYS`), lọc cả lúc đọc; dòng quá hạn trong CSDL bị xóa lúc đăng nhập và mỗi ngày một lần | `NotificationCenterTests`, `NotificationStoreTests` |
+| 56 | Vừa | Mã tự sinh của thông báo nội bộ đếm lại từ 1 mỗi lần mở phần mềm; khi thông báo được lưu thì thông báo mới sẽ đè lên thông báo cũ cùng mã | Mã tự sinh là chuỗi ngẫu nhiên; thông báo cần chống lặp thì truyền mã cố định | `test_generated_ids_do_not_repeat_between_runs` |
+| 57 | Thấp | Phần mềm cập nhật ngầm xong không cho người dùng biết đã lên bản nào, có gì mới | Nhật ký phiên bản `update_journal.json` trên máy; sau khi đăng nhập, mỗi tài khoản được báo một lần trong 7 ngày, kèm ghi chú phát hành | `UpdateJournalTests`, `UpdateNoticeTests` |
+| 58 | Thấp | Bản mới đã tải nhưng phần mềm nằm dưới khay nhiều ngày không thoát nên không bao giờ được cài, người dùng không biết | Sau 24 giờ có một thông báo (không lưu vào CSDL) nhắc thoát hẳn phần mềm | `UpdateNoticeTests`, kịch bản `restart-notice` |
+| 59 | Thấp | Tài khoản tự đăng ký nằm chờ cho tới khi quản trị viên tình cờ mở Trang chủ | Mọi quản trị viên nhận thông báo "Tài khoản mới chờ kích hoạt"; một người kích hoạt xong thì thông báo của những người còn lại tự thành đã đọc | `AccountNoticeTests`, `test_auth_adapter`, `test_gui_login_flows`, `test_gui_home` |
+| 60 | Thấp | Tài khoản đăng nhập ở một máy lạ, chủ tài khoản không hay biết | Thông báo "Đăng nhập trên thiết bị mới" khi tên máy chưa có trong lịch sử đăng nhập của tài khoản | `NewDeviceNoticeTests`, `test_own_login_devices` |
+| 61 | Thấp | Tác vụ tự động chạy mỗi giờ mà lỗi suốt sinh một thông báo cho mỗi lần chạy | Mã thông báo gồm tên tác vụ và ngày: mỗi tác vụ tối đa một thông báo lỗi và một thông báo lỡ giờ mỗi ngày | `SchedulerNoticeTests` |
+
+Thông báo lấy từ Notification Server cũng được lưu vào cùng bảng (cột `Source` = `server`) và được giữ làm lịch sử khi
+máy chủ không còn trả về, tới khi quá 30 ngày.
+
+Đã thử trên SQL Server 2022 cục bộ mà không tạo hay sửa đối tượng nào: các câu lệnh mới của `MyDatabase` (`MERGE` lưu
+thông báo, `INSERT ... SELECT` gửi thông báo, các câu đọc, đánh dấu, xóa, và câu đọc lịch sử đăng nhập) được chạy đúng
+nguyên văn, với tham số do chính các hàm đó sinh ra, trên những biến bảng có cùng cột khai báo ngay trong lô lệnh. 16
+tình huống đều cho kết quả đúng. Script `08_` qua bước kiểm tra cú pháp (`SET PARSEONLY ON`, không chạy).
+
+Những gì **chưa** được thử:
+
+- Script [`08_table_user_notifications.sql`](database/08_table_user_notifications.sql) chưa chạy trên CSDL nào: bảng
+  thật, khóa ngoại và chỉ mục chưa được tạo lần nào.
+- Gợi ý khóa `HOLDLOCK` / `UPDLOCK` không dùng được trên biến bảng nên phải bỏ đi khi thử. Việc hai máy cùng ghi một
+  thông báo ở cùng một lúc mà không sinh dòng trùng vì vậy chưa được kiểm bằng phép thử.
+- Hai máy thật gửi thông báo cho nhau qua SQL Server thật. Xem mục 1.8.
 
 ---
 
@@ -459,22 +507,24 @@ pháp). Sửa chúng là sửa bảng và thủ tục có sẵn, nên phần nà
 
 | Tệp | Số kiểm thử | Nội dung |
 |---|---|---|
-| `tests/test_notification_service.py` | 59 | Kho thông báo, lời gọi API, luồng nền, WebSocket, đồng bộ "đã đọc" |
+| `tests/test_notification_service.py` | 68 | Kho thông báo, lời gọi API, luồng nền, WebSocket, đồng bộ "đã đọc"; hạn giữ 30 ngày, nạp lại thông báo đã lưu (mục 2.10) |
 | `tests/test_secret_store.py` | 46 | Kho khóa bí mật: bốn nguồn, DPAPI, tệp hỏng, chủ sở hữu kho của máy, lệnh cấp khóa |
-| `tests/test_gui_home.py` | 24 | Trang chủ: tự tải, tìm, lọc, xuất, chốt tự bảo vệ, tạo tài khoản, liên kết Google, báo trước khi thao tác làm mất phiên của chính mình |
+| `tests/test_gui_home.py` | 27 | Trang chủ: tự tải, tìm, lọc, xuất, chốt tự bảo vệ, tạo tài khoản, liên kết Google, báo trước khi thao tác làm mất phiên của chính mình; kích hoạt xong thì dọn thông báo "chờ kích hoạt" (mục 2.10) |
 | `tests/test_secret_tools.py` | 20 | Công cụ nhúng khóa và cấu hình CSDL |
 | `tests/test_safety_guards.py` | 22 | Các chốt an toàn ở mục 2.1 và 2.2, hạn dùng của mã OTP |
 | `tests/test_home_helpers.py` | 15 | Hàm tính toán của trang chủ |
 | `tests/test_appearance.py` | 12 | Nhớ giao diện sáng/tối |
 | `tests/test_gui_notifications.py` | 11 | Chuông, bảng thông báo, thanh trên cùng |
-| `tests/test_auth_adapter.py` | 8 | Đăng nhập ngoài với tài khoản liên kết nhiều nhà cung cấp |
+| `tests/test_auth_adapter.py` | 10 | Đăng nhập ngoài với tài khoản liên kết nhiều nhà cung cấp; tài khoản mới chờ duyệt thì báo quản trị viên (mục 2.10) |
 | `tests/test_gui_login_flows.py` | 6 | Đăng ký, quên mật khẩu, lỗi Google |
 | `tests/test_gui_doc_examples.py` | 4 | Ví dụ đi kèm tài liệu |
 | `tests/test_gui_app_toplevel.py` | 12 | Cửa sổ phụ hiện một lần, đúng chỗ, đúng icon, giữ con trỏ nhập liệu; hộp hỏi một dòng chữ (mục 2.8) |
 | `tests/test_gui_chat.py` | +1 | Hộp đổi tên được điền sẵn tiêu đề cũ (mục 2.8) |
 | `tests/test_login_sessions.py` | 50 | Mô tả thiết bị, ba hàm CSDL của phiên, luồng tự kiểm tra phiên, chữ hiển thị (mục 2.9) |
 | `tests/test_gui_home_sessions.py` | 29 | Khung "Phiên đăng nhập": liệt kê, lọc, tự nạp lại, đăng xuất từng thiết bị (mục 2.9) |
-| `tests/test_app_smoke.py` | +4 | Khởi động lỗi, cấu hình bị khóa, báo trước khi khởi động lại, phiên bị thu hồi từ máy khác (mục 2.9) |
+| `tests/test_app_smoke.py` | +5 | Khởi động lỗi, cấu hình bị khóa, báo trước khi khởi động lại, phiên bị thu hồi từ máy khác (mục 2.9), thông báo được lưu và nạp lại (mục 2.10) |
+| `tests/test_notification_store.py` | 41 | Các hàm CSDL của thông báo, luồng nền lưu và đồng bộ thông báo giữa các máy (mục 2.10) |
+| `tests/test_app_notices.py` | 36 | Năm thông báo phần mềm tự tạo và nhật ký phiên bản: nội dung, người nhận, không báo lặp (mục 2.10) |
 | `tests/test_update_server.py` | +4 | Máy chủ cập nhật chạy bằng thông số trong tệp |
 | `tests/test_db_machine_config.py` | +20 | Cấu hình của máy: lỗi đĩa, chủ sở hữu tệp và thư mục, thư mục lạ bị gạt sang bên, lệnh `icacls` thật trên thư mục tạm |
 | `update_app/tests/` | +30 | Công cụ chạy bằng thông số trong tệp (tệp mới `test_run_scripts.py`), hỏi lại trước khi phát hành, kiểm tra bản build |
@@ -491,17 +541,17 @@ python .claude\skills\python-windows-app-template\scripts\run_checks.py
 python docs\giai_thich_ma_nguon\kiem_tra_tai_lieu.py
 ```
 
-Kết quả lần chạy cuối (26/12/2026, Windows 11, Python 3.12; sau phần bổ sung ở mục 2.9):
+Kết quả lần chạy cuối (26/12/2026, Windows 11, Python 3.12; sau phần bổ sung ở mục 2.10, trên một bản tải mới từ GitHub):
 
 | Bước | Kết quả |
 |---|---|
 | Biên dịch `src`, `tests`, `tools` | Đạt |
 | Quét mật khẩu viết cứng và tệp cấu hình theo máy nằm trong git | Đạt |
-| `unittest` mức full (28 module) | 592 kiểm thử, đạt hết |
-| `pytest` của `update_app` | 96 đạt, 1 bỏ qua |
-| Đối chiếu tài liệu giải thích mã nguồn với mã | 40 tài liệu, khớp hết |
+| `unittest` mức full (30 module) | 684 kiểm thử, đạt hết |
+| `pytest` của `update_app` | 97 đạt |
+| Đối chiếu tài liệu giải thích mã nguồn với mã | 41 tài liệu, khớp hết |
 
-Ngoài ra, trước các bản sửa ở mục 2.8 và 2.9, đã thử tạo một app mới bằng `new_app.py` từ bản mã lúc đó (ẩn hai trang demo) rồi chạy
+Ngoài ra, trước các bản sửa ở mục 2.8, 2.9 và 2.10, đã thử tạo một app mới bằng `new_app.py` từ bản mã lúc đó (ẩn hai trang demo) rồi chạy
 `run_checks.py --level full` trong app đó: đạt, 497 kiểm thử. Phần kiểm thử của `update_app` không chạy trong lần thử
 này vì app thử chưa có môi trường ảo riêng của `update_app`.
 
@@ -515,6 +565,7 @@ Những gì kiểm thử tự động **không** bao phủ, cần thử tay khi 
 - Các lệnh cài dịch vụ, mở tường lửa, Task Scheduler trong hướng dẫn máy chủ cập nhật.
 - Câu lệnh tạo mã OTP mới (mục 2.2) và các script SQL trong `docs/database/` (mục 4.7) với một CSDL thật.
 - Đăng xuất từ xa giữa hai máy thật qua SQL Server thật, và script `07_` (mục 1.7).
+- Lưu và gửi thông báo giữa hai máy thật qua SQL Server thật, và script `08_` (mục 1.8).
 - Các phần chưa có kiểm thử nào nhắc tới theo tên: đăng nhập Google/Facebook (`google_auth.py`, `facebook_auth.py`),
   biểu tượng khay (`tray_icon.py`), màn hình chờ (`modal_loading.py`), `db_concurrency.py`, và các khung
   `connection_frame`, `logs_frame`, `restore_frame`, `databases_frame`, `dashboard_frame` của trang Cơ sở dữ liệu.

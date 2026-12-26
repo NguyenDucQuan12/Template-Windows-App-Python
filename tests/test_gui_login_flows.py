@@ -39,6 +39,10 @@ class FlowDatabase(FakeAuthDatabase):
         result["records"] = [{"UserId": "U900", "Email": email, "IsActivate": self.new_account_is_active}]
         return result
 
+    def send_notification(self, title, body="", **options):
+        self.calls.append(("send_notification", title, body, options))
+        return self._ok([(1,)])
+
     def update_otp_and_time_expired(self, otp, time_expired, email):
         self.calls.append(("update_otp", email))
         return self._ok([(1,)])
@@ -142,6 +146,11 @@ class RegistrationTests(LoginFlowTestCase):
         self.assertIn("moi@example.com", message)
         self.assertIn("kích hoạt", message)
         self.assertNotIn("Hãy đăng nhập", message)
+        # Quản trị viên được báo ở chuông thông báo rằng có tài khoản đang chờ họ kích hoạt
+        sent = [call for call in self.database.calls if call[0] == "send_notification"]
+        self.assertEqual(len(sent), 1)
+        self.assertIn("Người mới (moi@example.com)", sent[0][2])
+        self.assertEqual((sent[0][3]["permission"], sent[0][3]["source_id"]), ("Admin", "account.pending.U900"))
         self.idle()
 
         # App nào sửa procedure để tài khoản mới dùng được ngay thì lời nhắn tự đổi theo
@@ -149,6 +158,8 @@ class RegistrationTests(LoginFlowTestCase):
         self.register()
         self.assertTrue(self.pump(lambda: len(self.infos) == 2))
         self.assertIn("Hãy đăng nhập", self.infos[1][1])
+        self.assertEqual(len([call for call in self.database.calls if call[0] == "send_notification"]), 1,
+                         "tài khoản dùng được ngay thì không có gì để quản trị viên phải làm")
         self.assertEqual(self.warnings, [])
         self.assert_no_tk_errors()
 

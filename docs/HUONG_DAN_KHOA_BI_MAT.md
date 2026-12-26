@@ -158,6 +158,9 @@ GRANT EXECUTE ON SCHEMA::dbo TO [app_ducquan];                                  
 GRANT SELECT, UPDATE ON dbo.Users TO [app_ducquan];                              -- khóa dòng tài khoản, đổi quyền
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.AuthSessions TO [app_ducquan];       -- phiên đăng nhập
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.UserOTP TO [app_ducquan];            -- mã OTP quên mật khẩu
+-- Hai bảng tùy chọn: chỉ cấp nếu CSDL đã chạy script 07_ / 08_
+GRANT SELECT, INSERT, UPDATE ON dbo.AuthSessionActivity TO [app_ducquan];        -- biết phiên nào đang mở phần mềm
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.UserNotifications TO [app_ducquan];  -- lưu thông báo của chuông
 ```
 
 Chỉ cấp `EXECUTE` là **chưa đủ**: đăng nhập vẫn qua được bước kiểm tra mật khẩu nhưng không tạo được phiên, không

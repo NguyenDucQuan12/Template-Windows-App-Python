@@ -39,6 +39,15 @@ DEFAULT_APPEARANCE_MODE = "dark"
 NOTIFICATION_MAX_ITEMS = 200          # Số thông báo tối đa giữ trong bộ nhớ (cũ nhất bị bỏ trước)
 NOTIFICATION_POLL_SECONDS = 30        # Chu kỳ hỏi máy chủ Notification Server khi không dùng WebSocket
 NOTIFICATION_TOAST_WHEN_HIDDEN = True  # Cửa sổ đang ẩn ở khay hệ thống: hiện bong bóng khi có thông báo mới
+NOTIFICATION_KEEP_DAYS = 30           # Thông báo chỉ được giữ chừng này ngày, cả trên chuông lẫn trong bảng
+                                      # dbo.UserNotifications (services/notification_store.py tự xóa dòng cũ hơn)
+NOTIFICATION_DB_POLL_SECONDS = 30     # Chu kỳ phần mềm đang mở hỏi bảng dbo.UserNotifications: thông báo gửi từ máy
+                                      # khác tới chậm nhất sau chừng này giây
+# Thông báo về việc cập nhật phần mềm (services/app_notices.py)
+UPDATE_NOTICE_DAYS = 7                # Tài khoản đăng nhập trong chừng này ngày sau khi máy cập nhật thì được báo
+                                      # "đã cập nhật lên phiên bản mới" (mỗi tài khoản một lần)
+UPDATE_PENDING_NOTICE_HOURS = 24      # Bản mới đã tải mà chừng này giờ sau vẫn chưa được cài (vì phần mềm chưa thoát)
+                                      # thì nhắc người dùng thoát hẳn phần mềm
 
 # Phiên đăng nhập (services/session_watcher.py, gui/home_sessions.py; xem docs/HUONG_DAN_PHIEN_DANG_NHAP.md)
 SESSION_CHECK_SECONDS = 5             # Chu kỳ phần mềm đang mở hỏi CSDL "phiên của tôi còn dùng được không":
@@ -153,6 +162,8 @@ FILE_PATH = {
     "UI_SETTINGS": "ui_settings.json",
     # Kho khóa bí mật của người dùng trên máy này (mã hóa DPAPI), xem services/secret_store.py
     "SECRETS": "secrets.json",
+    # Phiên bản phần mềm đã chạy trên máy này, để báo "đã cập nhật lên phiên bản mới" (services/app_notices.py)
+    "UPDATE_JOURNAL": "update_journal.json",
     # Tính từ %APPDATA%/<APP_FOLDER_DATA> (xem core.paths.user_data_dir)
     "SCHEDULER_STATE": "scheduler_state.json",
 }

@@ -8,9 +8,9 @@ các quy tắc dưới đây (đặc biệt: không đụng vào đối tượng
 
 | Loại | Tên |
 | --- | --- |
-| Bảng | `dbo.Users`, `dbo.UserProfiles`, `dbo.AuthSessions`, `dbo.AuthSessionActivity` (nhịp hoạt động của phiên, script `07_`), `dbo.UserOTP`, `dbo.UserExternalLogin` |
+| Bảng | `dbo.Users`, `dbo.UserProfiles`, `dbo.AuthSessions`, `dbo.AuthSessionActivity` (nhịp hoạt động của phiên, script `07_`), `dbo.UserOTP`, `dbo.UserExternalLogin`, `dbo.UserNotifications` (thông báo của chuông, giữ 30 ngày, script `08_`) |
 | Procedure | `dbo.usp_User_*` (Get, List, RegisterLocal, LoginExternal, UpdateProfile, Delete, LinkExternal, UnlinkExternal, Activate, Deactivate, SetStatus, ChangeEmail, GetLocalCredentials, RecordLocalLogin, SetPassword), `dbo.usp_UpdateLastLoginAt`, `dbo.usp_BackupDatabase` (trong `master`), `dbo.usp_Chatbot_ResolveSession` (tùy chọn, `41_`) |
-| Index | `IX_AuthSession_UserActive`, `IX_AuthSession_Expiry`, `IX_AuthSession_Revoked`; tên dành riêng (mẫu đã bỏ vì trùng UQ/PK, CSDL cũ có thể còn): `UX_Users_Email`, `UX_ExternalLogin_Provider_ProviderUserId` |
+| Index | `IX_AuthSession_UserActive`, `IX_AuthSession_Expiry`, `IX_AuthSession_Revoked`, `IX_UserNotifications_CreatedAt`; tên dành riêng (mẫu đã bỏ vì trùng UQ/PK, CSDL cũ có thể còn): `UX_Users_Email`, `UX_ExternalLogin_Provider_ProviderUserId` |
 | Ràng buộc | `PK_/FK_/UQ_/DF_/CK_` của các bảng trên (danh sách đầy đủ trong `scripts/check_sql_conflicts.py`) |
 | Mã lỗi THROW | 50001–50004 (backup), 51100–51118, 51300, 52000–52001 (Chatbot) – **dải 50000–52099 dành cho mẫu** |
 | Applock | `UserManagement.Write` |
