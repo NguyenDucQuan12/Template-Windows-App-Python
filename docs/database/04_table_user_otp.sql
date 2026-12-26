@@ -2,7 +2,8 @@
    Tệp        : 04_table_user_otp.sql   (README cũ mục 2.4)
    Đối tượng  : bảng dbo.UserOTP
    Mục đích   : Lưu mã OTP (quên mật khẩu, xác minh email...): mỗi (UserId, Purpose) chỉ có
-                1 mã đang dùng; chỉ lưu SHA-256 của mã (CodeHash), số lần nhập sai (0..5),
+                1 mã đang dùng; chỉ lưu HMAC-SHA256 của mã (CodeHash, 32 byte - khóa OTP_HMAC_KEY
+                nằm ở phía phần mềm, không nằm trong CSDL), số lần nhập sai (0..5),
                 hạn dùng, thời điểm đã dùng. Xóa người dùng sẽ tự xóa OTP (ON DELETE CASCADE).
    Khi nào chạy: sau 01_table_users.sql.
    Chạy lại được không: CÓ - bảng đã có thì bỏ qua (không sửa bảng cũ).

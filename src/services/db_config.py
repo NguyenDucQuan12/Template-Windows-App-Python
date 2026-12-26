@@ -15,7 +15,7 @@ nguồn dưới):
 
   2a. Cấu hình NHÚNG SẴN TRONG EXE (tùy chọn 2 - client chỉ tải exe về là dùng, không hỏi gì):
      tạo trên máy lập trình trước khi đóng gói bằng
-        python -m services.db_embedded_config --create <tệp nguồn> [--lock]
+        tools/embed_db_config.py   (sửa khối THÔNG SỐ ở đầu tệp rồi chạy; xem docs/HUONG_DAN_KHOA_BI_MAT.md)
     Không có cấu hình nhúng -> tùy chọn 1: hộp thoại hỏi người dùng ở lần chạy đầu rồi lưu vào
      tệp của từng máy (mục 2).
 

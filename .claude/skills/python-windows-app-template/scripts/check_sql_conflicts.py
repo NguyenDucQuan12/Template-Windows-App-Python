@@ -14,6 +14,7 @@ So sánh với:
   1. BASELINE bên dưới: mọi đối tượng CSDL của dự án mẫu (commit ghi trong SKILL.md).
   2. Các tệp .sql / .py khác trong dự án (ngoài thư mục migration).
   3. Giữa các tệp migration với nhau (trùng tên bảng, trùng ràng buộc, trùng mã lỗi giữa các module).
+Ngoài ra báo lỗi khi migration sửa/xóa một bảng, procedure... có sẵn của mẫu (ALTER, DROP, TRUNCATE, tạo/xóa chỉ mục).
 """
 import argparse
 import re
@@ -32,7 +33,7 @@ BASELINE = {
         "dbo.usp_user_unlinkexternal", "dbo.usp_user_activate", "dbo.usp_user_setstatus",
         "dbo.usp_user_changeemail", "dbo.usp_user_getlocalcredentials", "dbo.usp_user_recordlocallogin",
         "dbo.usp_user_setpassword", "dbo.usp_user_deactivate", "dbo.usp_updatelastloginat",
-        "dbo.usp_backupdatabase",
+        "dbo.usp_backupdatabase", "dbo.usp_chatbot_resolvesession",
     },
     "VIEW": set(), "FUNCTION": set(), "TYPE": set(), "SCHEMA": set(), "TRIGGER": set(),
     # ux_users_email, ux_externallogin_provider_provideruserid: mẫu đã bỏ (trùng UQ/PK) nhưng CSDL cũ
@@ -51,8 +52,9 @@ BASELINE_CONSTRAINTS = {
     "ck_userotp_authversion", "ck_userotp_expires", "pk_userexternallogin", "fk_userexternallogin_users",
 }
 # THROW trong SQL của mẫu + các mã khai báo trong ERRORS (database_service.py) + 50001-50004 của usp_BackupDatabase
+# + 52000-52001 của usp_Chatbot_ResolveSession
 BASELINE_CODES = {50001, 50002, 50003, 50004, 51100, 51101, 51102, 51103, 51104, 51105, 51106, 51107, 51108,
-                  51109, 51110, 51111, 51112, 51113, 51115, 51116, 51117, 51118, 51300}
+                  51109, 51110, 51111, 51112, 51113, 51115, 51116, 51117, 51118, 51300, 52000, 52001}
 BASELINE["CONSTRAINT"] |= BASELINE_CONSTRAINTS
 BASELINE["CODES"] |= BASELINE_CODES
 
@@ -64,7 +66,8 @@ SHARED_CODES = {
     59001,  # MIGRATION_ORDER - chưa chạy migration phụ thuộc
     59002,  # MIGRATION_CONFLICT - đối tượng đã tồn tại nhưng migration chưa ghi nhận
 }
-TEMPLATE_CODE_RANGE = range(50000, 52000)       # dải mã của mẫu - module mới không dùng
+# Dải mã của mẫu (50000-51999) và của Chatbot (52000-52099): module mới không dùng, bắt đầu từ 52100
+TEMPLATE_CODE_RANGE = range(50000, 52100)
 RESERVED_TABLE_PREFIXES = ("User", "Auth", "App")   # tiền tố của mẫu / hạ tầng
 ALLOWED_NEW_INFRA = {"dbo.appschemamigrations", "pk_appschemamigrations",
                      "df_appschemamigrations_appliedat", "df_appschemamigrations_appliedby"}
@@ -82,6 +85,16 @@ PATTERNS = [
     ("INDEX", re.compile(rf"\bCREATE\s+(?:UNIQUE\s+)?(?:CLUSTERED\s+|NONCLUSTERED\s+)?INDEX\s+({IDENT})", re.I)),
     ("CONSTRAINT", re.compile(rf"\bCONSTRAINT\s+({IDENT})", re.I)),
 ]
+# Sửa/xóa một đối tượng (để so với BASELINE: đối tượng của mẫu không được ALTER/DROP).
+# Tên trong các lệnh này có thể kèm tên CSDL (CSDL.dbo.Users) nên nhận tới ba phần; norm() chỉ giữ hai phần cuối.
+LONG_NAME = rf"({IDENT}(?:\s*\.\s*{IDENT}){{0,2}})"
+MODIFY_RE = re.compile(
+    rf"\b(ALTER|DROP|TRUNCATE)\s+(TABLE|PROC(?:EDURE)?|VIEW|FUNCTION|TRIGGER)\s+(?:IF\s+EXISTS\s+)?{LONG_NAME}", re.I)
+NEXT_NAME_RE = re.compile(rf"\s*,\s*{LONG_NAME}")          # DROP nhận một danh sách: DROP TABLE dbo.A, dbo.B
+# Tạo/xóa chỉ mục trên một bảng cũng là sửa bảng đó: CREATE [UNIQUE] [NONCLUSTERED] INDEX <tên> ON <bảng>
+INDEX_ON_RE = re.compile(
+    rf"\b(CREATE|DROP)\s+(?:UNIQUE\s+)?(?:CLUSTERED\s+|NONCLUSTERED\s+)?(?:COLUMNSTORE\s+)?INDEX\s+"
+    rf"(?:IF\s+EXISTS\s+)?{IDENT}\s+ON\s+{LONG_NAME}", re.I)
 THROW_RE = re.compile(r"\bTHROW\s+(\d{5})\s*,", re.I)
 SQL_BLOCK_RE = re.compile(r"```\s*sql\s*\n(.*?)```", re.I | re.S)
 PY_ERRORS_RE = re.compile(r"^\s*(\d{3,5})\s*:\s*\(", re.M)
@@ -96,6 +109,7 @@ def strip_comments(sql: str) -> str:
 def norm(kind: str, raw: str) -> str:
     parts = [p.strip().strip("[]") for p in raw.split(".")]
     if kind in SCHEMA_SCOPED:
+        parts = parts[-2:]                      # bỏ tên CSDL đứng trước (CSDL.dbo.Users)
         if len(parts) == 1:
             parts = ["dbo"] + parts
         return ".".join(parts).lower()
@@ -116,6 +130,37 @@ def scan(sql: str):
     return found, codes
 
 
+def modifications(sql: str):
+    """Các lệnh sửa/xóa đối tượng trong script: danh sách (lệnh, kind, tên chuẩn hóa, tên gốc).
+
+    Nhận: ALTER/DROP TABLE|PROCEDURE|VIEW|FUNCTION|TRIGGER (DROP kèm cả danh sách tên), TRUNCATE TABLE, và
+    CREATE/DROP INDEX ... ON <bảng> (tính là sửa bảng đó).
+    """
+    sql = strip_comments(sql)
+    found = []
+
+    def add(action, kind, raw):
+        if not raw.startswith(("#", "@")):                      # bảng tạm / biến bảng
+            found.append((action, kind, norm(kind, raw), raw.strip()))
+
+    for match in MODIFY_RE.finditer(sql):
+        action, kind = match.group(1).upper(), match.group(2).upper()
+        if re.search(r"\bOR\s+$", sql[:match.start()]):       # CREATE OR ALTER ...: scan() đã xét
+            continue
+        kind = "PROCEDURE" if kind.startswith("PROC") else kind
+        add(action, kind, match.group(3))
+        position = match.end()
+        while action == "DROP":                                 # các tên còn lại của DROP TABLE dbo.A, dbo.B
+            more = NEXT_NAME_RE.match(sql, position)
+            if more is None:
+                break
+            add(action, kind, more.group(1))
+            position = more.end()
+    for match in INDEX_ON_RE.finditer(sql):
+        add(f"{match.group(1).upper()} INDEX ON", "TABLE", match.group(2))
+    return found
+
+
 def module_of(path: Path) -> str:
     """Tên module từ tên tệp NNN_<module>_<mô tả>.sql (vd 010_inventory_tables.sql -> inventory)."""
     parts = path.stem.split("_")
@@ -126,13 +171,18 @@ def collect_sources(root: Path, migrations: Path, include_readme: bool):
     """Các nguồn SQL 'đã có' (ngoài thư mục migration)."""
     sources = []
     for path in root.rglob("*"):
-        if not path.is_file() or ".git" in path.parts or ".venv" in "/".join(path.parts):
+        if not path.is_file():
             continue
-        if migrations in path.parents or ".claude" in path.parts or "_claude_skill_setup" in path.parts:
+        # Xét đường dẫn TRONG dự án. So cả đường dẫn tuyệt đối thì dự án nằm dưới một thư mục tên ".claude"
+        # (ví dụ git worktree) sẽ bị bỏ qua toàn bộ mà không có lời báo nào.
+        parts = path.relative_to(root).parts
+        if ".git" in parts or any(part.startswith(".venv") for part in parts):
+            continue
+        if migrations in path.parents or ".claude" in parts or "_claude_skill_setup" in parts:
             continue
         if path.suffix.lower() == ".sql":
             sources.append((path, path.read_text(encoding="utf-8", errors="replace")))
-        elif path.suffix.lower() == ".py" and "tests" not in path.parts:
+        elif path.suffix.lower() == ".py" and "tests" not in parts:
             text = path.read_text(encoding="utf-8", errors="replace")
             if re.search(r"\bCREATE\s+(TABLE|(OR\s+ALTER\s+)?PROC)", text, re.I):
                 sources.append((path, text))
@@ -181,12 +231,16 @@ IF OBJECT_ID(N'dbo.AppSchemaMigrations', N'U') IS NULL
            N'XUNG ĐỘT: đã tồn tại trước khi có bảng AppSchemaMigrations' AS Status
     FROM #Objects AS o JOIN sys.objects AS s ON s.object_id = OBJECT_ID(o.ObjectName);
 ELSE
+    -- Một đối tượng có thể nằm trong nhiều migration (tệp sau sửa bằng CREATE OR ALTER): chỉ cần MỘT trong
+    -- các migration đó đã được ghi nhận thì đối tượng là do migration tạo ra.
     SELECT o.ObjectName, o.Kind, o.MigrationId, s.type_desc AS ExistingType,
-           CASE WHEN m.MigrationId IS NULL THEN N'XUNG ĐỘT: đã tồn tại nhưng migration chưa ghi nhận'
-                ELSE N'OK: do migration tạo' END AS Status
+           CASE WHEN EXISTS (SELECT 1 FROM #Objects AS o2
+                             JOIN dbo.AppSchemaMigrations AS m ON m.MigrationId = o2.MigrationId
+                             WHERE o2.ObjectName = o.ObjectName)
+                THEN N'OK: do migration tạo'
+                ELSE N'XUNG ĐỘT: đã tồn tại nhưng migration chưa ghi nhận' END AS Status
     FROM #Objects AS o
-    JOIN sys.objects AS s ON s.object_id = OBJECT_ID(o.ObjectName)
-    LEFT JOIN dbo.AppSchemaMigrations AS m ON m.MigrationId = o.MigrationId;
+    JOIN sys.objects AS s ON s.object_id = OBJECT_ID(o.ObjectName);
 DROP TABLE #Objects;
 -- Không có dòng nào = chưa có đối tượng trùng tên: an toàn để chạy migration."""
 
@@ -261,6 +315,10 @@ def main() -> int:
                     warnings.append(f"{path.name}: procedure '{raw}' nên đặt tên usp_<Module>_<Hành động>.")
                 elif short.startswith("usp_user_"):
                     warnings.append(f"{path.name}: procedure '{raw}' dùng tiền tố usp_User_ của mẫu.")
+        for action, kind, name, raw in modifications(text):
+            if name in BASELINE.get(kind, set()) and name not in ALLOWED_NEW_INFRA:
+                errors.append(f"{path.name}: {action} {kind} '{raw}' sửa/xóa đối tượng có sẵn của mẫu -> không được. "
+                              f"Tạo bảng/procedure riêng của module (bảng mới tham chiếu bằng khóa ngoại).")
         if any(k == "TABLE" for k, _n, _r in found) and "AppSchemaMigrations" not in text:
             warnings.append(f"{path.name}: tạo bảng nhưng không ghi vào dbo.AppSchemaMigrations "
                             f"(xem mẫu migration trong references/database.md).")
@@ -268,7 +326,8 @@ def main() -> int:
             if code in SHARED_CODES:
                 continue
             if code in TEMPLATE_CODE_RANGE or code in BASELINE["CODES"]:
-                errors.append(f"{path.name}: mã lỗi {code} thuộc dải 50000-51999 của mẫu -> dùng khối mã của module (>= 52000).")
+                errors.append(f"{path.name}: mã lỗi {code} thuộc dải 50000-52099 của mẫu -> dùng khối mã của module "
+                              f"(mỗi module một khối 100 mã, từ 52100).")
             elif code in existing_codes:
                 errors.append(f"{path.name}: mã lỗi {code} đã dùng ở {', '.join(sorted(existing_codes[code]))}.")
             code_modules[code].add(module)

@@ -31,6 +31,15 @@ CLOSE_BUTTON_ACTION = "tray"
 # Hộp thoại không bao giờ hiển thị mật khẩu đã lưu. Đặt False nếu chỉ muốn cấu hình ở lần chạy đầu tiên.
 ALLOW_DATABASE_SETUP_FROM_LOGIN = True
 
+# Giao diện sáng/tối lúc mới cài: "dark", "light" hoặc "system" (theo Windows). Người dùng đổi ở cuối thanh
+# điều hướng; lựa chọn được nhớ trong %APPDATA%/<APP_FOLDER_DATA>/data/ui_settings.json (xem gui/appearance.py).
+DEFAULT_APPEARANCE_MODE = "dark"
+
+# Thông báo (chuông ở thanh trên cùng, xem services/notification_service.py và docs/HUONG_DAN_THONG_BAO.md)
+NOTIFICATION_MAX_ITEMS = 200          # Số thông báo tối đa giữ trong bộ nhớ (cũ nhất bị bỏ trước)
+NOTIFICATION_POLL_SECONDS = 30        # Chu kỳ hỏi máy chủ Notification Server khi không dùng WebSocket
+NOTIFICATION_TOAST_WHEN_HIDDEN = True  # Cửa sổ đang ẩn ở khay hệ thống: hiện bong bóng khi có thông báo mới
+
 # Lịch MẶC ĐỊNH của các tác vụ tự động có sẵn (giờ địa phương, định dạng "HH:MM").
 # Đây chỉ là giá trị ban đầu: người dùng (Admin) đổi giờ/bật/tắt ở trang "Lập lịch" và thiết lập
 # đó được lưu trong data/scheduled_tasks.json. Thêm tác vụ mới: xem schedule_work/builtin_tasks.py.
@@ -70,7 +79,7 @@ COLOR = {
     "INFO_COLOR": "#8e44ad",  # Màu thông tin
     "LIGHT_COLOR": "#ecf0f1",  # Màu sáng
     "DARK_COLOR": "#2c3e50",  # Màu tối
-    "TRANSPARENT_COLOR": "#ffffff00",  # Màu trong suốt
+    "TRANSPARENT_COLOR": "transparent",  # Trong suốt: từ khóa của CustomTkinter (Tk không hiểu mã 8 chữ số #ffffff00)
     "BORDER_COLOR": "#bdc3c7",  # Màu viền
     "DISABLED_COLOR": "#95a5a6",  # Màu vô hiệu hóa
     "SELECTED_COLOR": "#3498db",  # Màu đã chọn
@@ -131,6 +140,10 @@ FILE_PATH = {
     "DATABASE_CONFIG": "database.json",
     # (Tùy chọn) thông số gửi email trên máy này, xem services/email_service.py
     "EMAIL_CONFIG": "email.json",
+    # Lựa chọn giao diện của người dùng trên máy này (sáng/tối), xem gui/appearance.py
+    "UI_SETTINGS": "ui_settings.json",
+    # Kho khóa bí mật của người dùng trên máy này (mã hóa DPAPI), xem services/secret_store.py
+    "SECRETS": "secrets.json",
     # Tính từ %APPDATA%/<APP_FOLDER_DATA> (xem core.paths.user_data_dir)
     "SCHEDULER_STATE": "scheduler_state.json",
 }
@@ -151,7 +164,14 @@ IMAGE = {
     "LOGOUT_LIGHT_IMG": "assets\\images\\navigation\\logout_light.png",
     "LOGOUT_DARK_IMG": "assets\\images\\navigation\\logout_dark.png",
     "LOADING_GIF": "assets\\images\\loading\\loading_gif.gif",
-    "LOGIN_BACKGROUND_IMG": "assets\\images\\background\\background_login_dark.jpg",
+    # Biểu tượng chuông thông báo ở thanh trên cùng (bản đen cho nền sáng, bản trắng cho nền tối)
+    "NOTIFICATION_LIGHT_IMG": "assets\\images\\navigation\\notification_light.png",
+    "NOTIFICATION_DARK_IMG": "assets\\images\\navigation\\notification_dark.png",
+    # Ảnh minh họa ở màn hình đăng nhập: bản nền trắng cho giao diện sáng, bản nền tối cho giao diện tối.
+    # LOGIN_BACKGROUND_IMG giữ lại cho mã cũ còn dùng tên này (trỏ tới bản sáng).
+    "LOGIN_BACKGROUND_IMG": "assets\\images\\background\\background_login_light.jpg",
+    "LOGIN_BACKGROUND_LIGHT_IMG": "assets\\images\\background\\background_login_light.jpg",
+    "LOGIN_BACKGROUND_DARK_IMG": "assets\\images\\background\\background_login_dark.jpg",
     "GOOGLE_LOGO_IMG": "assets\\images\\login_img\\google_logo.png",
     "FACEBOOK_LOGO_IMG": "assets\\images\\login_img\\fb_logo.png",
 }
@@ -165,11 +185,14 @@ GOOGLE_OAUTH_SCOPES = [
 ]
 
 
-# Danh sách các cột trong bảng người dùng
+# Danh sách các cột DỮ LIỆU của bảng tài khoản ở trang chủ (gui/home_window.py điền giá trị đúng thứ tự này).
+# Thêm cột mới thì thêm vào CUỐI danh sách để thứ tự các cột cũ không đổi.
 ACCOUNT_TABLE_COLUMN_LIST = [
-"ID", "Người dùng", "Tài khoản", "Trạng thái", "Ngày kích hoạt", "Quyền hạn", "Phiên bản xác thực"
+"ID", "Người dùng", "Tài khoản", "Trạng thái", "Ngày kích hoạt", "Quyền hạn", "Phiên bản xác thực",
+"Đăng nhập gần nhất"
 ]
-# Danh sách các cột trong bảng người dùng hiển thị, không có cột ID vì nó là cột ẩn
+# Các cột được HIỂN THỊ và thứ tự hiển thị. "ID" và "Phiên bản xác thực" là cột ẩn: vẫn có dữ liệu
+# (dùng khi thao tác với tài khoản) nhưng không hiện ra cho người dùng.
 ACCOUNT_DISPLAY_TABLE_COLUMN_LIST = [
-"Người dùng", "Tài khoản", "Trạng thái", "Ngày kích hoạt", "Quyền hạn", "Phiên bản xác thực"
+"Người dùng", "Tài khoản", "Trạng thái", "Quyền hạn", "Ngày kích hoạt", "Đăng nhập gần nhất"
 ]

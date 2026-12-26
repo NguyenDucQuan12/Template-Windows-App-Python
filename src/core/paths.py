@@ -19,7 +19,7 @@ NGUYÊN TẮC BẢO MẬT: mọi thứ chương trình GHI ra (thông số kết
 cấu hình backup...) là dữ liệu riêng của từng máy và có thể chứa thông tin nhạy cảm, nên luôn nằm ở
 %APPDATA%/<APP_FOLDER_DATA>/data — KHÔNG nằm trong thư mục dự án hay thư mục cài đặt. Nhờ vậy:
 - `git add .` không thể vô tình đưa chúng lên kho mã;
-- đóng gói exe (PyInstaller thêm cả thư mục `data` của dự án) không mang cấu hình của máy lập trình
+- đóng gói exe (kể cả khi đưa cả thư mục `data` của dự án vào bản đóng gói) không mang cấu hình của máy lập trình
   sang máy người dùng;
 - cập nhật/cài lại phần mềm không làm mất cấu hình.
 Thư mục `data` của dự án chỉ còn chứa các giá trị MẶC ĐỊNH đi kèm chương trình (chỉ đọc).

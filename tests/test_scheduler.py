@@ -1,7 +1,7 @@
 """
 Kiểm thử bộ lập lịch (schedule_work.scheduler) với đồng hồ giả.
 
-Chạy:  python -m unittest discover -s tests -v
+Chạy:  python -m unittest discover -s tests -t . -v
 """
 import os
 import sys

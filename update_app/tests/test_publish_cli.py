@@ -1,4 +1,4 @@
-"""Kiểm thử phần dòng lệnh của tools/publish.py: tự tăng phiên bản, tệp cài đặt, khóa ký, chép Setup.exe."""
+"""Kiểm thử phần dòng lệnh của tools/publish.py: tự tăng phiên bản, hỏi xác nhận, khóa ký, chép Setup.exe."""
 from __future__ import annotations
 
 import json
@@ -11,21 +11,24 @@ from conftest import APP, EXE
 from updater import signing
 
 
-def _run_main(monkeypatch, argv):
+def _run_main(monkeypatch, argv, answers=None):
+    """Chạy publisher.main(); `answers` = các câu trả lời gõ từ bàn phím (None: không có bàn phím)."""
     monkeypatch.setattr(sys, "argv", ["publish.py", *argv])
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: answers is not None, raising=False)
+    replies = iter(answers or [])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(replies))
     return publisher.main()
 
 
-def _settings(env, **values):
-    path = env.tmp / "publish_settings.json"
-    path.write_text(json.dumps(values), encoding="utf-8")
-    return path
-
-
-def _common(env, settings):
-    return ["--settings", str(settings), "--config", str(env.template), "--key", str(env.key_file),
+def _common(env, build_dir="out"):
+    """Tham số mà run_publish.py luôn truyền: bản build, nơi phát hành, cấu hình và khóa của môi trường thử."""
+    return ["--build-dir", str(env.tmp / build_dir), "--release-root", str(env.releases),
+            "--config", str(env.template), "--key", str(env.key_file),
             "--no-updater", "--no-setup", "--no-self-test"]
+
+
+def _latest(env):
+    return json.loads((env.releases / APP / "latest.json").read_text(encoding="utf-8"))
 
 
 def test_next_version_bumps_last_number_of_latest(env):
@@ -43,29 +46,82 @@ def test_next_version_refuses_pre_release(env):
         publisher.next_version(env.releases, APP, "0.0.1")
 
 
-def test_main_without_arguments_uses_settings_and_auto_version(env, monkeypatch):
+def test_main_without_version_bumps_automatically(env, monkeypatch):
     env.write_files(env.tmp / "out", {EXE: "v2"})
-    settings = _settings(env, build_dir="out", release_root="releases", notes="mặc định")
-    assert _run_main(monkeypatch, _common(env, settings)) == 0
-    assert _run_main(monkeypatch, _common(env, settings)) == 0
-    latest = json.loads((env.releases / APP / "latest.json").read_text(encoding="utf-8"))
+    assert _run_main(monkeypatch, _common(env) + ["--notes", "mặc định"]) == 0
+    assert _run_main(monkeypatch, _common(env)) == 0
+    latest = _latest(env)
     assert latest["version"] == "0.0.2"     # template có current_version 0.0.0 -> 0.0.1 -> 0.0.2
-    assert latest["notes"] == "mặc định"
+    assert latest["notes"] == ""            # Không có bàn phím thì không hỏi ghi chú
 
 
-def test_command_line_wins_over_settings(env, monkeypatch):
+def test_explicit_version_and_notes_are_used(env, monkeypatch):
     env.write_files(env.tmp / "out", {EXE: "v2"})
-    settings = _settings(env, build_dir="khong-ton-tai", release_root="releases")
-    argv = _common(env, settings) + ["--build-dir", str(env.tmp / "out"), "--version", "3.0.0", "--notes", "x"]
+    assert _run_main(monkeypatch, _common(env) + ["--version", "3.0.0", "--notes", "x", "--force-restart"]) == 0
+    latest = _latest(env)
+    assert (latest["version"], latest["notes"], latest["force_restart"]) == ("3.0.0", "x", True)
+
+
+def test_later_argument_wins(env, monkeypatch):
+    """run_publish.py nối tham số gõ tay vào SAU tham số sinh từ khối thông số: cái sau phải thắng."""
+    env.write_files(env.tmp / "out", {EXE: "v2"})
+    argv = _common(env, build_dir="khong-ton-tai") + ["--version", "1.0.0", "--build-dir", str(env.tmp / "out"),
+                                                      "--version", "3.0.0"]
     assert _run_main(monkeypatch, argv) == 0
-    latest = json.loads((env.releases / APP / "latest.json").read_text(encoding="utf-8"))
-    assert (latest["version"], latest["notes"]) == ("3.0.0", "x")
+    assert _latest(env)["version"] == "3.0.0"
 
 
-def test_missing_release_root_is_reported(env, monkeypatch):
-    settings = _settings(env, build_dir="out", release_root="")
-    with pytest.raises(SystemExit, match="release-root"):
-        _run_main(monkeypatch, _common(env, settings))
+@pytest.mark.parametrize("missing", ["--build-dir", "--release-root"])
+def test_missing_folder_argument_is_reported(env, monkeypatch, missing):
+    argv = _common(env)
+    index = argv.index(missing)
+    del argv[index:index + 2]
+    with pytest.raises(SystemExit, match=missing.lstrip("-")):
+        _run_main(monkeypatch, argv)
+
+
+def test_confirm_asks_even_when_version_is_given(env, monkeypatch, capsys):
+    """CONFIRM = True trong run_publish.py: luôn in bảng tóm tắt và hỏi, kể cả khi đã ghi rõ số phiên bản."""
+    env.write_files(env.tmp / "out", {EXE: "v2"})
+    argv = _common(env) + ["--version", "2.0.0", "--notes", "ghi chú", "--force-restart", "--confirm"]
+    assert _run_main(monkeypatch, argv, answers=["n"]) == 1
+    output = capsys.readouterr().out
+    assert "2.0.0" in output and "CÓ (bản vá khẩn)" in output and "Đã hủy" in output
+    assert not (env.releases / APP / "latest.json").exists()
+    assert _run_main(monkeypatch, argv, answers=["y"]) == 0
+    assert _latest(env)["version"] == "2.0.0"
+
+
+def test_confirm_without_keyboard_refuses_to_publish(env, monkeypatch):
+    """CONFIRM = True mà nơi chạy không có bàn phím: dừng lại, không lặng lẽ phát hành."""
+    env.write_files(env.tmp / "out", {EXE: "v2"})
+    with pytest.raises(SystemExit, match="CONFIRM = True.*không hỏi xác nhận được"):
+        _run_main(monkeypatch, _common(env) + ["--version", "2.0.0", "--notes", "x", "--confirm"], answers=None)
+    assert not (env.releases / APP / "latest.json").exists()
+
+
+def test_explicit_version_without_confirm_does_not_ask(env, monkeypatch):
+    env.write_files(env.tmp / "out", {EXE: "v2"})
+    assert _run_main(monkeypatch, _common(env) + ["--version", "2.0.0", "--notes", "x"], answers=[]) == 0
+
+
+def test_notes_are_asked_at_the_keyboard(env, monkeypatch):
+    env.write_files(env.tmp / "out", {EXE: "v2"})
+    assert _run_main(monkeypatch, _common(env), answers=["Sửa lỗi đăng nhập", "y"]) == 0
+    assert _latest(env)["notes"] == "Sửa lỗi đăng nhập"
+
+
+def test_yes_never_asks(env, monkeypatch):
+    env.write_files(env.tmp / "out", {EXE: "v2"})
+    assert _run_main(monkeypatch, _common(env) + ["--yes", "--confirm"], answers=[]) == 0
+    assert _latest(env)["version"] == "0.0.1"
+
+
+def test_version_not_greater_explains_auto_bump(env, monkeypatch):
+    env.write_files(env.tmp / "out", {EXE: "v2"})
+    assert _run_main(monkeypatch, _common(env) + ["--version", "1.0.0"]) == 0
+    with pytest.raises(SystemExit, match="phải lớn hơn bản đang phát hành 1.0.0.*VERSION"):
+        _run_main(monkeypatch, _common(env) + ["--version", "1.0.0"])
 
 
 def _setup_exe(env, monkeypatch, **overrides):
@@ -94,7 +150,7 @@ def test_outdated_setup_stops_before_anything_is_released(env, monkeypatch, fiel
 
 
 def test_missing_setup_or_key_is_explained(env):
-    with pytest.raises(SystemExit, match="build_exe.py setup"):
+    with pytest.raises(SystemExit, match="build_exe.py"):
         env.publish("1.0.1", {EXE: "v2"}, setup_exe=env.tmp / "khong-co.exe")
     env.key_file.unlink()
     with pytest.raises(SystemExit, match="keygen.py"):

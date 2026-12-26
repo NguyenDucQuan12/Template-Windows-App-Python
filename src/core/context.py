@@ -33,6 +33,9 @@ class AppContext:
     get_session: Callable[[], Optional[Any]]  # Trả về AuthSession hiện tại hoặc None
     # schedule_work.tasks.ScheduledTaskManager: đăng ký tác vụ để Admin lập lịch ở trang "Lập lịch"
     task_manager: Any = None
+    # services.notification_service.NotificationCenter: kho thông báo dùng chung (chuông ở thanh trên cùng).
+    # Trang nào cũng báo được cho người dùng: self.context.notifications.add("Tiêu đề", "Nội dung")
+    notifications: Any = None
 
     @property
     def session(self) -> Optional[Any]:

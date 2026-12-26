@@ -11,9 +11,12 @@ Việc script làm:
   1. Lấy mẫu: git clone --depth 1 từ GitHub (mặc định) hoặc từ thư mục --source. Thư mục --source là
      repo git thì cũng `git clone` (chỉ lấy tệp ĐÃ COMMIT -> không bao giờ chép nhầm khóa ký, .env,
      cấu hình CSDL nhúng... đang nằm trên máy); không phải repo git thì sao chép rồi xóa các tệp bí mật.
-  2. Bỏ .git, __pycache__, .venv*, .env, ảnh minh họa README (assets/github) và README dài của mẫu.
-  3. Đổi tên app trong utils/constants.py, tên CSDL mặc định, tên exe, update_information.json
-     (app_name, exe_name, phiên bản 0.0.1, XÓA public_key của mẫu: app mới phải tự tạo khóa ký riêng).
+  2. Bỏ .git, __pycache__, .venv*, .env, ảnh minh họa README (assets/github), README dài của mẫu và tài
+     liệu chỉ đúng với chính dự án mẫu (docs/giai_thich_ma_nguon, báo cáo rà soát); liên kết tới các tài liệu
+     đó trong docs/*.md được đổi thành liên kết tới kho mẫu trên GitHub. Giữ tất cả bằng --keep-readme.
+  3. Đổi tên app trong utils/constants.py, tên CSDL mặc định (cả trong các script docs/database/*.sql), tên exe,
+     update_information.json (app_name, exe_name, phiên bản 0.0.1, XÓA public_key của mẫu: app mới phải tự tạo
+     khóa ký riêng).
   4. (Tùy chọn) bỏ các trang demo khỏi build_nav_items() – mã nguồn của trang vẫn giữ nguyên.
   5. Ghi TEMPLATE_VERSION.txt (commit của mẫu), git init (trừ khi --no-git-init).
 """
@@ -33,13 +36,21 @@ IGNORE_NAMES = {".git", "__pycache__", ".venv", ".venv_source", ".env", ".vscode
 # Tệp/thư mục bí mật hoặc theo máy, có thể nằm trong thư mục mẫu trên máy (bị .gitignore nhưng vẫn ở đó).
 # Chỉ cần khi --source là thư mục KHÔNG phải repo git (repo git thì clone, không chép các tệp này).
 SECRET_PATHS = ("update_app/keys", "update_app/build", "update_app/dist", "update_app/releases",
-                "update_app/.pytest_cache", "update_server/logs", "src/core/_embedded_db.py", "data/database.json",
+                "update_app/.pytest_cache", "update_server/logs", "src/core/_embedded_db.py",
+                "src/core/_embedded_secrets.py", "data/database.json",
                 "data/email.json", "data/scheduled_tasks.json", "data/backup/scheduler.json",
                 "app_config.json", "src/config/login_information.json",
                 "assets/config/google_client_secret.json", "assets/config/facebook_app_secret.json")
-SECRET_GLOBS = ("data/db_provision*.json", "update_server/releases/*/**/*", "**/*.pem", "**/*.key", "**/*.pfx", "**/*.bak")
+SECRET_GLOBS = ("**/db_provision*.json", "**/secrets_provision*.json", "**/secrets.json",
+                "update_server/releases/*/**/*", "**/*.pem", "**/*.key", "**/*.pfx", "**/*.bak")
 # Không đổi tên trong các thư mục này (skill + tài liệu Claude giữ nguyên để còn đối chiếu với mẫu)
 NO_RENAME_DIRS = {".claude", "docs"}
+# Ngoại lệ của dòng trên: script tạo CSDL phải mang tên CSDL của app mới (chỉ đổi tên CSDL, không đổi gì khác)
+DB_DOCS_DIR = ("docs", "database")
+# Tài liệu (trong docs/) chỉ đúng với chính dự án mẫu: giải thích từng dòng mã CỦA MẪU (app mới đổi tên và sửa
+# mã ngay nên sẽ lệch), báo cáo rà soát của mẫu. App mới không mang theo, chỉ giữ liên kết tới bản trên GitHub.
+TEMPLATE_ONLY_DOCS = ("giai_thich_ma_nguon", "BAO_CAO_RA_SOAT_LOI_VAN_HANH.md")
+TEMPLATE_DOCS_URL = DEFAULT_SOURCE.removesuffix(".git") + "/blob/main/docs/"
 TEXT_SUFFIXES = {".py", ".json", ".md", ".txt", ".example", ".sql", ".cfg", ".ini"}
 
 # Trang demo có thể bỏ khỏi thanh điều hướng: khóa -> (tên hằng NAV, dòng import của lớp trang)
@@ -52,7 +63,9 @@ NAV_DEMOS = {
 
 
 def run(cmd, cwd=None):
-    return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+    # git in UTF-8: giải mã theo bảng mã mặc định của Windows (cp1252) sẽ hỏng khi lời báo có đường dẫn có dấu
+    return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace").stdout.strip()
 
 
 def fetch_template(source: str, ref: str, workdir: Path) -> tuple[Path, str]:
@@ -97,8 +110,27 @@ def remove_secrets(out: Path) -> None:
             target.unlink()
     for pattern in SECRET_GLOBS:
         for target in out.glob(pattern):
-            if target.is_file() and ".claude" not in target.parts:
+            # Xét đường dẫn TRONG dự án: thư mục cha của dự án mang tên gì cũng không được ảnh hưởng
+            if target.is_file() and ".claude" not in target.relative_to(out).parts:
                 target.unlink()
+
+
+def remove_template_docs(out: Path) -> None:
+    """Bỏ tài liệu chỉ đúng với dự án mẫu; liên kết tới chúng trong docs/*.md trỏ sang kho mẫu trên GitHub."""
+    docs = out / "docs"
+    for rel in TEMPLATE_ONLY_DOCS:
+        target = docs / rel
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+        elif target.exists():
+            target.unlink()
+    for path in docs.glob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        new = text
+        for rel in TEMPLATE_ONLY_DOCS:
+            new = new.replace(f"]({rel}", f"]({TEMPLATE_DOCS_URL}{rel}")
+        if new != text:
+            path.write_text(new, encoding="utf-8")
 
 
 def sub_file(path: Path, pattern: str, repl: str, *, count: int = 0, flags: int = 0) -> int:
@@ -129,22 +161,33 @@ def rename_app(out: Path, name: str, title: str, db: str) -> list[str]:
             notes.append(f"Không tìm thấy {key} trong constants.py - cần sửa tay")
 
     # Tên exe / tên chương trình trên SQL Server trước, rồi tới tên CSDL mặc định
+    sql_docs_renamed = 0
     for path in out.rglob("*"):
-        if not path.is_file() or path.suffix.lower() not in TEXT_SUFFIXES or path.name == "README.md":
+        if not path.is_file() or path.suffix.lower() not in TEXT_SUFFIXES:
             continue
-        if NO_RENAME_DIRS & set(path.relative_to(out).parts):
+        parts = path.relative_to(out).parts
+        sql_docs = parts[:2] == DB_DOCS_DIR
+        if not sql_docs and (path.name == "README.md" or NO_RENAME_DIRS & set(parts)):
             continue
         try:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        new = (text.replace("DucQuan.exe", f"{name}.exe")
-                   .replace("DucQuanApp.Backup", f"{name}.Backup")
-                   .replace("DucQuanApp.Benchmark", f"{name}.Benchmark")
-                   .replace('prog="DucQuan"', f'prog="{name}"')
-                   .replace("DucQuanApp", db))
+        if sql_docs:
+            # Script tạo CSDL và README cạnh chúng: app mới nối tới CSDL `db`, nên script cũng phải tạo đúng tên đó
+            new = text.replace("DucQuanApp", db)
+            sql_docs_renamed += new != text
+        else:
+            new = (text.replace("DucQuan.exe", f"{name}.exe")
+                       .replace("DucQuanApp.Backup", f"{name}.Backup")
+                       .replace("DucQuanApp.Benchmark", f"{name}.Benchmark")
+                       .replace('prog="DucQuan"', f'prog="{name}"')
+                       .replace("DucQuanApp", db))
         if new != text:
             path.write_text(new, encoding="utf-8")
+    if sql_docs_renamed:
+        notes.append(f"docs/database: tên CSDL trong {sql_docs_renamed} tệp đã đổi thành {db} "
+                     "(chạy các script này bằng SSMS để tạo CSDL)")
 
     update = out / "data" / "update_information.json"
     if update.exists():
@@ -158,14 +201,18 @@ def rename_app(out: Path, name: str, title: str, db: str) -> list[str]:
         block["public_key"] = ""
         update.write_text(json.dumps(info, ensure_ascii=False, indent=4), encoding="utf-8")
         notes.append("data/update_information.json: sửa 'server' (nơi phát hành), rồi tạo khóa ký riêng "
-                     "(update_app/tools/keygen.py) - xem docs/HUONG_DAN_CAP_NHAT_PHAN_MEM.md")
+                     "(chạy update_app/run_keygen.py) - xem docs/HUONG_DAN_MAY_CHU_CAP_NHAT.md")
 
-    # Nơi phát hành của mẫu là máy chủ thật của người khác: app mới phải tự điền, không phát hành nhầm vào đó
-    publish = out / "update_app" / "publish_settings.json"
-    if publish.exists():
-        settings = json.loads(publish.read_text(encoding="utf-8"))
+    # Nơi phát hành của mẫu là máy chủ thật của người khác: app mới phải tự điền, không phát hành nhầm vào đó.
+    # Thông số phát hành nằm trong khối THÔNG SỐ ở đầu update_app/run_publish.py (mẫu cũ: publish_settings.json).
+    publish = out / "update_app" / "run_publish.py"
+    if publish.exists() and sub_file(publish, r'^RELEASE_ROOT\s*=.*$', 'RELEASE_ROOT = ""', count=1, flags=re.M):
+        notes.append("update_app/run_publish.py: điền RELEASE_ROOT (nơi ghi bản phát hành) ở khối THÔNG SỐ đầu tệp")
+    old_settings = out / "update_app" / "publish_settings.json"
+    if old_settings.exists():
+        settings = json.loads(old_settings.read_text(encoding="utf-8"))
         settings["release_root"] = ""
-        publish.write_text(json.dumps(settings, ensure_ascii=False, indent=4), encoding="utf-8")
+        old_settings.write_text(json.dumps(settings, ensure_ascii=False, indent=4), encoding="utf-8")
         notes.append("update_app/publish_settings.json: điền 'release_root' (nơi publish.py ghi bản phát hành)")
 
     exe = out / "assets" / "pyinstaller" / "exe_config.json"
@@ -257,7 +304,8 @@ def main() -> int:
     parser.add_argument("--source", default=DEFAULT_SOURCE, help="URL git hoặc thư mục mẫu trên máy")
     parser.add_argument("--ref", default="", help="Nhánh/tag của mẫu (mặc định nhánh chính)")
     parser.add_argument("--hide-nav", default="", help="Bỏ trang demo khỏi điều hướng: database,chat,schedule,home")
-    parser.add_argument("--keep-readme", action="store_true", help="Giữ README dài và ảnh assets/github của mẫu")
+    parser.add_argument("--keep-readme", action="store_true",
+                        help="Giữ README dài, ảnh assets/github và tài liệu giải thích mã nguồn của mẫu")
     parser.add_argument("--no-git-init", action="store_true")
     args = parser.parse_args()
 
@@ -271,7 +319,16 @@ def main() -> int:
     db = args.db or f"{args.name}App"
 
     with tempfile.TemporaryDirectory() as tmp:
-        src, commit = fetch_template(args.source, args.ref, Path(tmp))
+        try:
+            src, commit = fetch_template(args.source, args.ref, Path(tmp))
+        except FileNotFoundError:
+            print("LỖI: không tìm thấy lệnh git. Cài Git for Windows rồi chạy lại.")
+            return 1
+        except subprocess.CalledProcessError as exc:
+            # run() giữ lại lời báo của git; không in ra thì chỉ còn "exit status 128", không biết vì sao
+            print(f"LỖI: không lấy được mẫu từ {args.source}"
+                  f"{' (nhánh/tag ' + args.ref + ')' if args.ref else ''}:\n{(exc.stderr or '').strip()}")
+            return 1
         copy_tree(src, out)
 
     notes = rename_app(out, args.name, args.title, db)
@@ -280,6 +337,7 @@ def main() -> int:
     if not args.keep_readme:
         shutil.rmtree(out / "assets" / "github", ignore_errors=True)
         write_readme(out, args.title, args.name, commit)
+        remove_template_docs(out)
     (out / "TEMPLATE_VERSION.txt").write_text(
         f"source={args.source}\ncommit={commit}\n"
         "# Commit của dự án mẫu lúc tạo app. Dùng với template_changes.py --since <commit> để lấy thay đổi mới.\n",

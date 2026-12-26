@@ -1,7 +1,7 @@
 """
 Cài phần mềm LẦN ĐẦU cho một máy, không cần quyền admin. Đây là mã nguồn của `<app_name>-Setup.exe`.
 
-Máy người dùng không có Python nên tệp này được đóng gói thành exe (`python build_exe.py setup`);
+Máy người dùng không có Python nên tệp này được đóng gói thành exe (chạy build_exe.py, TARGET = "setup");
 publish.py chép exe đó ra nơi phát hành, cạnh latest.json.
 
     DucQuan-Setup.exe                                          nhấp đúp là đủ

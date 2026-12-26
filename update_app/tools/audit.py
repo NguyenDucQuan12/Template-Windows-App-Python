@@ -26,6 +26,7 @@ FORBIDDEN_NAMES = (
     "scheduled_tasks.json",
     "app_config.json",
     "login_information.json",
+    "secrets.json",             # kho khóa bí mật theo người dùng / theo máy (src/services/secret_store.py)
     "*client_secret*.json", "*app_secret*.json",
     ".env", ".env.*",
     "*.pem", "*.key", "*.pfx", "*.p12",
@@ -36,8 +37,14 @@ PEM_LABEL = re.compile(rb"-----BEGIN ([^\r\n]+?)-----")
 # Khóa JSON mà có giá trị khác rỗng thì coi là bí mật
 SECRET_KEYS = {"password", "pass", "passwd", "pwd", "sql_pass", "secret", "client_secret",
                "app_secret", "private_key", "api_key", "token"}
-# Module Python nhúng cấu hình CSDL (thiết kế có chủ đích, xem src/services/db_embedded_config.py)
+# Module Python nhúng giá trị bí mật vào exe (thiết kế có chủ đích): tên module -> thứ được nhúng.
+# Xem src/services/db_embedded_config.py (cấu hình CSDL) và src/services/secret_store.py (khóa bí mật khác).
 EMBEDDED_DB_MODULE = "core._embedded_db"
+EMBEDDED_SECRETS_MODULE = "core._embedded_secrets"
+EMBEDDED_MODULES = {
+    EMBEDDED_DB_MODULE: "cấu hình CSDL (mật khẩu SQL)",
+    EMBEDDED_SECRETS_MODULE: "khóa bí mật của ứng dụng (mật khẩu email, tài khoản dịch vụ...)",
+}
 
 
 def _only_public_certificates(data: bytes | None) -> bool:
@@ -122,10 +129,10 @@ def audit_build(build_dir: Path) -> Tuple[List[str], List[str]]:
         for name, data, typecode in _exe_entries(path):
             where = f"{rel} -> {name}"
             if typecode == "module":
-                if name == EMBEDDED_DB_MODULE:
+                if name in EMBEDDED_MODULES:
                     warnings.append(
-                        f"{rel} nhúng cấu hình CSDL ({EMBEDDED_DB_MODULE}): mật khẩu SQL chỉ được LÀM "
-                        "RỐI, người dịch ngược exe vẫn lấy được. Tài khoản SQL phải có quyền tối thiểu.")
+                        f"{rel} nhúng {EMBEDDED_MODULES[name]} ({name}): giá trị chỉ được LÀM RỐI, người "
+                        "dịch ngược exe vẫn lấy được. Tài khoản tương ứng phải có quyền tối thiểu.")
                 continue
             if _is_forbidden(name, data):
                 errors.append(f"{where}: tệp nhạy cảm bị nhúng trong exe")
@@ -140,7 +147,12 @@ def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__)
         return 2
-    errors, warnings = audit_build(Path(sys.argv[1]))
+    build_dir = Path(sys.argv[1])
+    if not build_dir.is_dir():
+        # Thư mục sai/không tồn tại thì không có tệp nào để soi: phải báo lỗi, không được báo "sạch"
+        print(f"LỖI: không thấy thư mục build {build_dir}.")
+        return 2
+    errors, warnings = audit_build(build_dir)
     for item in warnings:
         print("CẢNH BÁO:", item)
     for item in errors:

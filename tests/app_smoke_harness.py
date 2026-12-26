@@ -1,26 +1,45 @@
 """
 Chạy thử TOÀN BỘ ứng dụng (main.App) với dịch vụ giả lập, trong một tiến trình riêng:
-đăng nhập Admin -> mở lần lượt mọi trang -> đăng xuất -> đăng nhập quyền User -> thoát.
+đăng nhập Admin -> mở lần lượt mọi trang -> đăng xuất -> đăng nhập bằng một quyền khác -> thoát.
+
+Danh sách trang lấy từ gui/navigation.py (app.nav_items), không viết cứng ở đây: thêm hay bỏ trang trong
+build_nav_items() thì kịch bản tự đi theo. Trang mới gọi CSDL ngay khi mở thì thêm hàm tương ứng vào FakeDatabase
+bên dưới (thiếu hàm sẽ thành một dòng lỗi trong log và kịch bản báo hỏng).
 
 Không cần SQL Server; không đụng tới phiên đăng nhập đã lưu, tệp cấu hình hay khay hệ thống thật.
 Được gọi bởi tests/test_app_smoke.py (in ra "APP_SMOKE_OK" nếu mọi bước đều đạt).
 """
+import contextlib
 import logging
 import os
 import sys
 import tempfile
 import threading
 import time
+import tkinter
 import traceback
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
 # pylint: disable=wrong-import-position
 import main
 from services.auth_adapter import AuthSession
-from utils.constants import CHAT_NAV, DATABASE_NAV, HOME_NAV, SCHEDULE_NAV
+from services.notification_service import NotificationServerSettings
+from utils.constants import LIST_PERMISSION, PERMISSION, SCHEDULE_NAV
+
+
+class NoNotificationServer:
+    """
+    Thay NotificationServerSettings trong main: lúc kiểm thử KHÔNG được nối máy chủ thông báo thật,
+    kể cả khi máy lập trình có khai báo NOTIFICATION_* trong .env.
+    """
+
+    @staticmethod
+    def load():
+        return NotificationServerSettings()     # Mọi trường để trống -> nguồn máy chủ không khởi động
 
 
 class FakeDatabase:
@@ -71,6 +90,8 @@ class FakeTray:
         self.ready = False
 
     def notify(self, message, title=None):  # pylint: disable=unused-argument
+        if not self.ready:
+            return False        # giống bản thật: chưa có biểu tượng khay (chưa đăng nhập) thì không báo được
         self.notifications = getattr(self, "notifications", 0) + 1
         return True
 
@@ -98,6 +119,7 @@ def run() -> int:
         # Chuyển mọi tệp trạng thái sang thư mục tạm
         main.SessionStore = FakeSessionStore
         main.TrayIcon = FakeTray
+        main.NotificationServerSettings = NoNotificationServer
         main.user_data_dir = lambda: Path(folder)
         main.data_path = lambda relative, for_write=False: Path(folder) / Path(str(relative)).name
         # Không bật hộp thoại thật
@@ -118,19 +140,76 @@ def run() -> int:
                 app._login_generation,  # pylint: disable=protected-access
                 AuthSession("admin@example.com", permission))
 
+        def pages_for(permission):
+            """Tên các trang mà quyền này mở được, theo đúng thứ tự khai báo trong gui/navigation.py."""
+            return [name for name, item in app.nav_items.items() if permission in item.required_permissions]
+
+        def other_role():
+            """Một quyền khác Admin có ít nhất một trang; None nếu mọi trang chỉ dành cho Admin."""
+            return next((role for role in LIST_PERMISSION
+                         if role != PERMISSION["ADMIN"] and pages_for(role)), None)
+
+        def manages_schedule(permission):
+            """Quyền này có được báo khi tác vụ tự động lỗi không (cùng quy tắc với main.App)."""
+            item = app.nav_items.get(SCHEDULE_NAV)
+            return permission in (item.required_permissions if item is not None else (PERMISSION["ADMIN"],))
+
+        def scheduler_failure():
+            # Bộ lập lịch báo một tác vụ tự động lỗi (trong thực tế được gọi từ luồng nền)
+            app._on_scheduler_event(SimpleNamespace(  # pylint: disable=protected-access
+                kind="error", name="Sao lưu CSDL", error="Không ghi được vào \\\\may-chu\\backup"))
+
         def step_login_admin():
             check(app._login_window is not None, "Chưa mở cửa sổ đăng nhập")  # pylint: disable=protected-access
             check(app.state() == "withdrawn", "Cửa sổ chính phải ẩn trước khi đăng nhập")
+            scheduler_failure()
+            check(not app.notifications.items(),
+                  "Chưa ai đăng nhập thì lỗi tác vụ tự động không được nằm chờ trong chuông")
             login("Admin")
             app.after(500, step_after_admin_login)
 
         def step_after_admin_login():
             check(app.permission == "Admin", "Quyền sau đăng nhập không đúng")
-            check(app.active_nav == HOME_NAV, f"Trang đầu tiên phải là Trang chủ, đang là {app.active_nav}")
+            admin_pages = pages_for("Admin")
+            check(admin_pages, "gui/navigation.py chưa khai báo trang nào cho quyền Admin")
+            first = admin_pages[0] if admin_pages else None
+            check(app.active_nav == first, f"Trang đầu tiên phải là {first}, đang là {app.active_nav}")
             check(app.tray.ready, "Biểu tượng khay chưa được tạo sau đăng nhập")
             check(app.scheduler.running, "Bộ lập lịch chưa chạy")
             check(len(app.task_manager.keys()) >= 4, "Chưa đăng ký các tác vụ tự động có sẵn")
-            pages = [DATABASE_NAV, SCHEDULE_NAV, CHAT_NAV, HOME_NAV]
+            # Thanh trên cùng: tên trang, tài khoản đang đăng nhập, chuông thông báo
+            check(app.top_bar.title_label.cget("text") == first, "Thanh trên cùng chưa hiện tên trang")
+            check("admin@example.com" in app.top_bar.user_label.cget("text"),
+                  "Thanh trên cùng chưa hiện tài khoản đang đăng nhập")
+            check(app.context.notifications is app.notifications, "AppContext chưa có kho thông báo")
+            check(app._notification_source is None,  # pylint: disable=protected-access
+                  "Không được nối máy chủ thông báo khi chưa cấu hình")
+            # Admin quản lý tác vụ tự động nên được báo khi tác vụ lỗi
+            scheduler_failure()
+            kinds = [item.kind for item in app.notifications.items()]
+            check(kinds == ["scheduler"], f"Admin phải nhận thông báo tác vụ tự động lỗi, đang có {kinds}")
+            app.notifications.clear()
+            # Một trang bất kỳ (ở đây giả lập luồng nền) báo cho người dùng qua kho thông báo
+            threading.Thread(target=lambda: app.notifications.add(
+                "Xuất báo cáo xong", "Tệp nằm ở D:\\BaoCao", severity="success"), daemon=True).start()
+            app.after(300, step_bell)
+
+        def step_bell():
+            bell = app.top_bar.bell
+            check(bell.badge.cget("text") == "1", f"Huy hiệu chuông phải là 1, đang là {bell.badge.cget('text')!r}")
+            check(bell.badge.winfo_manager() == "place", "Huy hiệu chuông chưa hiện khi có thông báo chưa đọc")
+            bell.toggle_panel()
+            check(bell.panel_open, "Bấm chuông chưa mở bảng thông báo")
+            check("Xuất báo cáo xong" in bell.panel.text.get("1.0", "end"), "Bảng thông báo thiếu thông báo vừa thêm")
+            app.notifications.mark_all_read()
+            app.after(250, step_visit_pages)
+
+        def step_visit_pages():
+            bell = app.top_bar.bell
+            check(bell.badge.winfo_manager() == "", "Đọc hết rồi thì huy hiệu chuông phải ẩn")
+            # Mọi trang Admin mở được, kể cả trang app thêm sau này; trang đầu tiên (đang mở) để sau cùng
+            admin_pages = pages_for("Admin")
+            pages = admin_pages[1:] + admin_pages[:1]
 
             def visit(index=0):
                 if index >= len(pages):
@@ -138,31 +217,48 @@ def run() -> int:
                     return
                 app.show_nav(pages[index])
                 check(app.active_nav == pages[index], f"Không mở được trang {pages[index]}")
+                check(app.top_bar.title_label.cget("text") == pages[index], "Tên trang trên thanh trên cùng chưa đổi")
+                check(not bell.panel_open, "Đổi trang phải đóng bảng thông báo")
                 app.after(450, lambda: visit(index + 1))
 
             visit()
 
         def step_logout():
             frames_before = len(app.frames)
-            check(frames_before == 4, f"Phải có 4 trang đã tạo, đang có {frames_before}")
+            expected = len(pages_for("Admin"))
+            check(frames_before == expected, f"Phải có {expected} trang đã tạo, đang có {frames_before}")
             app.logout()
             check(app.permission is None, "Đăng xuất chưa xóa quyền")
             check(not app.frames, "Đăng xuất chưa hủy các trang")
             check(app._login_window is not None, "Đăng xuất chưa mở lại cửa sổ đăng nhập")  # pylint: disable=protected-access
+            check(not app.notifications.items(), "Đăng xuất chưa xóa thông báo của phiên trước")
+            check(app.top_bar.user_label.cget("text") == "", "Đăng xuất chưa xóa tài khoản trên thanh trên cùng")
+            if other_role() is None:
+                # Mọi trang chỉ dành cho Admin: quyền khác đăng nhập sẽ bị từ chối và phần mềm thoát, không thử tiếp
+                app.after(300, lambda: app.on_closing(force_close=True))
+                return
             app.after(500, step_login_user)
 
         def step_login_user():
-            login("User")
+            login(other_role())
             app.after(500, step_after_user_login)
 
         def step_after_user_login():
-            check(app.permission == "User", "Quyền User không được ghi nhận")
-            check(app.active_nav == CHAT_NAV, f"User phải vào trang Trò chuyện, đang là {app.active_nav}")
-            check(app.nav_buttons[HOME_NAV].winfo_manager() == "", "Nút Trang chủ phải ẩn với User")
-            check(app.nav_buttons[SCHEDULE_NAV].winfo_manager() == "", "Nút Lập lịch phải ẩn với User")
-            check(app.nav_buttons[DATABASE_NAV].winfo_manager() == "grid", "Nút Cơ sở dữ liệu phải hiện với User")
-            app.show_nav(HOME_NAV)   # Không đủ quyền: phải bị từ chối
-            check(app.active_nav == CHAT_NAV, "User không được vào Trang chủ")
+            role = other_role()
+            allowed = pages_for(role)
+            check(app.permission == role, f"Quyền {role} không được ghi nhận")
+            check(app.active_nav == allowed[0], f"{role} phải vào trang {allowed[0]}, đang là {app.active_nav}")
+            for name in app.nav_items:
+                shown = app.nav_buttons[name].winfo_manager() == "grid"
+                check(shown == (name in allowed),
+                      f"Nút {name} phải {'hiện' if name in allowed else 'ẩn'} với quyền {role}")
+            denied = [name for name in app.nav_items if name not in allowed]
+            if denied:
+                app.show_nav(denied[0])   # Không đủ quyền: phải bị từ chối
+                check(app.active_nav == allowed[0], f"{role} không được vào trang {denied[0]}")
+            scheduler_failure()
+            check(bool(app.notifications.items()) == manages_schedule(role),
+                  "Chỉ quyền quản lý được trang Lập lịch mới nhận thông báo lỗi tác vụ hệ thống")
             # Ẩn xuống khay rồi khôi phục (giống lần mở chương trình thứ hai)
             app.hide_window()
             check(app.state() == "withdrawn", "Ẩn cửa sổ xuống khay không thành công")
@@ -245,6 +341,7 @@ def run_database_setup(cancel_first_run: bool = False) -> int:
 
         main.SessionStore = FakeSessionStore
         main.TrayIcon = FakeTray
+        main.NotificationServerSettings = NoNotificationServer
         main.DatabaseSetupDialog = HarnessDialog
         main.MyDatabase = FakeDatabaseFactory
         main.user_data_dir = lambda: Path(folder)
@@ -362,10 +459,195 @@ def run_database_setup(cancel_first_run: bool = False) -> int:
     return 0
 
 
+def _report(failures, started) -> int:
+    if failures:
+        print("APP_SMOKE_FAILED")
+        for item in failures:
+            print(" -", item)
+        return 1
+    print(f"APP_SMOKE_OK ({time.monotonic() - started:.1f}s)")
+    return 0
+
+
+def run_restart_notice() -> int:
+    """
+    Bản vá khẩn tải xong lúc đang ở MÀN HÌNH ĐĂNG NHẬP (chưa có biểu tượng khay, cửa sổ chính đang ẩn):
+    người dùng vẫn phải được báo trước khi phần mềm tự khởi động lại. Sau khi đăng nhập thì báo ở khay.
+    Không giao được cho Updater thì lượt kiểm tra sau phải được hẹn lại.
+    """
+    collector = ErrorCollector()
+    collector.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    logging.getLogger().addHandler(collector)
+    logging.getLogger().setLevel(logging.INFO)
+    failures, notices = [], []
+    started = time.monotonic()
+
+    def check(condition, message):
+        if not condition:
+            failures.append(message)
+
+    with tempfile.TemporaryDirectory() as folder:
+        main.SessionStore = FakeSessionStore
+        main.TrayIcon = FakeTray
+        main.NotificationServerSettings = NoNotificationServer
+        main.UPDATE_FORCE_RESTART_DELAY_MS = 3_600_000      # không để lịch khởi động lại thật chạy trong lúc thử
+        main.user_data_dir = lambda: Path(folder)
+        main.data_path = lambda relative, for_write=False: Path(folder) / Path(str(relative)).name
+        main.messagebox.askyesno = lambda *args, **kwargs: True
+        main.messagebox.askokcancel = lambda *args, **kwargs: True
+        for name in ("showwarning", "showerror"):
+            setattr(main.messagebox, name, lambda *args, **kwargs: None)
+        main.messagebox.showinfo = lambda title, message, **options: notices.append((title, message, options))
+
+        app = main.App(FakeDatabase())
+        staged = SimpleNamespace(version="9.9.9", force_restart=True)
+        handed_over = []
+        app.update_service = SimpleNamespace(
+            enabled=False, staged_update=lambda: None,
+            spawn_apply=lambda **options: handed_over.append(options) and False)
+
+        def step_at_login_screen():
+            check(app.state() == "withdrawn" and not app.tray.ready, "Kịch bản cần đang ở màn hình đăng nhập")
+            app._on_update_staged(staged)  # pylint: disable=protected-access
+            app.after(300, step_notice_shown)
+
+        def step_notice_shown():
+            check(len(notices) == 1, f"Phải báo đúng một lần bằng hộp thoại, đang có {len(notices)}")
+            if notices:
+                _title, message, options = notices[0]
+                check("9.9.9" in message and "khởi động lại" in message, "Lời báo thiếu phiên bản / việc sẽ làm")
+                check(options.get("parent") is app._login_window,  # pylint: disable=protected-access
+                      "Hộp thoại phải gắn với màn hình đăng nhập (cửa sổ chính đang ẩn)")
+            app._on_update_staged(staged)  # pylint: disable=protected-access  # lượt kiểm tra kế tiếp
+            check(len(notices) == 1, "Đã hẹn rồi thì không báo lại")
+            # Tới giờ hẹn nhưng không giao được cho Updater: phải cho phép hẹn lại
+            app.restart_for_update()
+            check(len(handed_over) == 1 and handed_over[0].get("relaunch") is True, "Chưa gọi Updater để cài")
+            check(not app.closing, "Không giao được cho Updater thì phần mềm phải chạy tiếp")
+            check(not app._force_restart_pending,  # pylint: disable=protected-access
+                  "Không giao được cho Updater thì phải bỏ cờ để lượt sau hẹn lại")
+            app._on_login_result(app._login_generation,  # pylint: disable=protected-access
+                                 AuthSession("admin@example.com", "Admin"))
+            app.after(500, step_after_login)
+
+        def step_after_login():
+            check(app.tray.ready, "Biểu tượng khay chưa có sau đăng nhập")
+            app._on_update_staged(staged)  # pylint: disable=protected-access
+            check(getattr(app.tray, "notifications", 0) == 1, "Đã có khay thì báo bằng bong bóng ở khay")
+            check(len(notices) == 1, "Đã báo ở khay thì không bật thêm hộp thoại")
+            app.on_closing(force_close=True)
+
+        app.after(600, step_at_login_screen)
+        app.after(30000, lambda: (failures.append("Quá thời gian chờ"), app.on_closing(force_close=True)))
+        try:
+            app.mainloop()
+        except Exception:  # pylint: disable=broad-except
+            failures.append("mainloop lỗi: " + traceback.format_exc())
+        finally:
+            app.destroy()
+
+    if collector.records:
+        failures.append("Có lỗi được ghi log:\n  " + "\n  ".join(collector.records[:10]))
+    return _report(failures, started)
+
+
+def run_startup_failure(mode: str) -> int:
+    """
+    Hai tình huống khởi động không thành, chạy qua đúng hàm main.run_app():
+      locked-config : cấu hình CSDL do quản trị viên KHÓA nhưng không dùng được -> báo người dùng rồi thoát
+                      gọn với mã 1 (trước đây cửa sổ đã hủy mà vẫn chạy vòng lặp sự kiện -> TclError).
+      broken-start  : dựng cửa sổ chính lỗi giữa chừng -> hộp thoại báo lỗi (trước đây tắt im lặng).
+    """
+    from services.db_config import DatabaseNotConfiguredError, DatabaseSettings  # pylint: disable=import-outside-toplevel
+
+    collector = ErrorCollector()
+    collector.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    logging.getLogger().addHandler(collector)
+    logging.getLogger().setLevel(logging.INFO)
+    failures, shown, fatal, signals = [], [], [], []
+    started = time.monotonic()
+
+    def check(condition, message):
+        if not condition:
+            failures.append(message)
+
+    class FakeActivationSignal:
+        def __init__(self, name):
+            signals.append(name)
+
+        def listen(self, _callback):
+            pass
+
+        def close(self):
+            pass
+
+        @staticmethod
+        def notify(_name):
+            return False
+
+    class BrokenApp(main.App):
+        """Cửa sổ chính lỗi giữa chừng lúc dựng giao diện (ví dụ thiếu một tệp ảnh)."""
+
+        def create_navigation(self):
+            raise RuntimeError("thiếu tệp ảnh home_light.png")
+
+    with tempfile.TemporaryDirectory() as folder:
+        problem = DatabaseNotConfiguredError("Tệp cấu hình của quản trị viên không đọc được.")
+        main.SessionStore = FakeSessionStore
+        main.TrayIcon = FakeTray
+        main.NotificationServerSettings = NoNotificationServer
+        main.user_data_dir = lambda: Path(folder)
+        main.data_path = lambda relative, for_write=False: Path(folder) / Path(str(relative)).name
+        main.messagebox.askyesno = lambda *args, **kwargs: True
+        main.messagebox.askokcancel = lambda *args, **kwargs: True
+        for name in ("showinfo", "showwarning"):
+            setattr(main.messagebox, name, lambda *args, **kwargs: None)
+        main.messagebox.showerror = lambda title, message, **options: shown.append((title, message))
+        # Bỏ các bước của run_app() không thuộc phạm vi thử: khóa một phiên, tệp log, Updater
+        main.single_instance = lambda _name: contextlib.nullcontext()
+        main.setup_logging = lambda *args, **kwargs: None
+        main._install_exception_hooks = lambda: None  # pylint: disable=protected-access
+        main.apply_on_startup = lambda *args, **kwargs: False
+        main.ActivationSignal = FakeActivationSignal
+        main._show_fatal_error = fatal.append  # pylint: disable=protected-access
+        main.DatabaseSettings = SimpleNamespace(load_draft=lambda: (DatabaseSettings(), problem))
+        main.configuration_locked = lambda: True
+        if mode == "broken-start":
+            main.App = BrokenApp
+
+        code = None
+        try:
+            code = main.run_app()
+        except BaseException:  # pylint: disable=broad-except
+            failures.append("run_app() ném ngoại lệ thay vì thoát gọn:\n" + traceback.format_exc())
+
+    check(code == 1, f"Mã thoát phải là 1, đang là {code!r}")
+    check(not signals, "Không được mở kênh 'hiện cửa sổ' khi phần mềm không khởi động được")
+    check(getattr(tkinter, "_default_root", None) is None, "Cửa sổ chính dở dang chưa được hủy")
+    if mode == "locked-config":
+        check(len(shown) == 1 and "quản trị viên" in shown[0][1] and "không đọc được" in shown[0][1],
+              f"Phải báo đúng một lần rằng cấu hình do quản trị viên đặt chưa dùng được, đang có {shown}")
+        check(not fatal, "Trường hợp này người dùng đã được báo, không bật thêm hộp thoại lỗi khởi động")
+        check(not collector.records, "Có lỗi được ghi log:\n  " + "\n  ".join(collector.records[:10]))
+    else:
+        check(len(fatal) == 1 and "RuntimeError" in fatal[0] and "thiếu tệp ảnh" in fatal[0],
+              f"Phải có hộp thoại báo lỗi khởi động nêu lý do, đang có {fatal}")
+        check(len(collector.records) == 1 and "Không khởi tạo được cửa sổ chính" in collector.records[0],
+              f"Lỗi phải được ghi log đúng một lần, đang có {collector.records}")
+    leftover = [thread.name for thread in threading.enumerate()
+                if thread is not threading.main_thread() and not thread.daemon]
+    check(not leftover, f"Còn luồng không phải daemon sau khi thoát: {leftover}")
+    return _report(failures, started)
+
+
 if __name__ == "__main__":
     MODE = sys.argv[1] if len(sys.argv) > 1 else ""
     if MODE == "setup":
         sys.exit(run_database_setup())
     if MODE == "setup-cancel":
         sys.exit(run_database_setup(cancel_first_run=True))
+    if MODE == "restart-notice":
+        sys.exit(run_restart_notice())
+    if MODE in ("locked-config", "broken-start"):
+        sys.exit(run_startup_failure(MODE))
     sys.exit(run())

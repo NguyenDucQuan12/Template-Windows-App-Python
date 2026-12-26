@@ -25,10 +25,15 @@ assets/config/facebook_app_secret.json
 db_provision*.json
 # Cấu hình CSDL đã mã hóa kèm khóa, sinh bởi services/db_embedded_config.py để nhúng vào exe
 src/core/_embedded_db.py
+# Khóa bí mật của ứng dụng đã mã hóa kèm khóa giải mã, sinh bởi tools/embed_secrets.py để nhúng vào exe
+src/core/_embedded_secrets.py
+# Tệp nguồn của lệnh --provision-secrets (chứa khóa dạng thường, chỉ quản trị viên giữ)
+secrets_provision*.json
+secrets.json
 
 # Cấu hình RIÊNG CỦA TỪNG MÁY. Chương trình ghi các tệp này vào %APPDATA%\DucQuan\data chứ không ghi
 # vào thư mục dự án; các dòng dưới chỉ để phòng khi ai đó tự tạo chúng trong thư mục data.
-# (Thư mục data được đóng gói nguyên vào exe, nên cũng KHÔNG để mật khẩu trong bất kỳ tệp nào ở đó.)
+# (Tệp trong thư mục data có thể bị đóng gói theo exe, nên KHÔNG để mật khẩu trong bất kỳ tệp nào ở đó.)
 data/database.json
 data/email.json
 data/scheduled_tasks.json

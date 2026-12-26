@@ -14,6 +14,7 @@ from typing import Callable, Optional
 logger = logging.getLogger(__name__)
 
 ERROR_ALREADY_EXISTS = 183
+ERROR_ACCESS_DENIED = 5
 EVENT_MODIFY_STATE = 0x0002
 WAIT_OBJECT_0 = 0x00000000
 ASFW_ANY = 0xFFFFFFFF
@@ -65,6 +66,10 @@ def single_instance(name: str):
     error = ctypes.get_last_error()
 
     if not handle:
+        if error == ERROR_ACCESS_DENIED:
+            # Mutex cùng tên ĐÃ CÓ nhưng tiến trình này không đủ quyền mở nó: bản đang chạy được mở bằng
+            # "Run as administrator" còn bản này chạy quyền thường. Vẫn là "đã có một bản đang chạy".
+            raise AlreadyRunningError("Ứng dụng đã được mở ở một phiên bản khác (đang chạy bằng quyền quản trị).")
         # Không tạo/mở được mutex: báo lỗi, không tự cho app chạy tiếp.
         raise ctypes.WinError(error)
 

@@ -1,6 +1,11 @@
 """
 Tạo cặp khóa ký phát hành (chạy MỘT lần cho cả vòng đời phần mềm).
 
+CÁCH DÙNG THƯỜNG NGÀY: không gọi trực tiếp tệp này. Mở `update_app/run_keygen.py`, xem lại khối THÔNG SỐ ở đầu
+tệp (USE_PASSPHRASE, OVERWRITE_EXISTING_KEY) rồi chạy tệp đó.
+
+Gọi trực tiếp, trong thư mục update_app đã kích hoạt .venv_update:
+
     python tools/keygen.py                       -> keys/private_key.pem (không mật khẩu)
     python tools/keygen.py --passphrase          -> hỏi mật khẩu bảo vệ khóa bí mật (khuyên dùng)
 
@@ -31,7 +36,7 @@ def main() -> int:
 
     if args.out.exists() and not args.force:
         print(f"Đã có khóa tại {args.out}. Tạo khóa mới sẽ khiến các máy đã cài không nhận "
-              "cập nhật nữa. Dùng --force nếu thật sự muốn.")
+              "cập nhật nữa. Nếu thật sự muốn: đặt OVERWRITE_EXISTING_KEY = True trong run_keygen.py (hoặc --force).")
         return 1
 
     passphrase = None
@@ -39,6 +44,11 @@ def main() -> int:
         passphrase = getpass.getpass("Mật khẩu bảo vệ khóa: ")
         if passphrase != getpass.getpass("Nhập lại: "):
             print("Hai lần nhập không khớp")
+            return 1
+        if not passphrase:
+            # Nhấn Enter hai lần: nếu cứ tạo thì khóa bí mật nằm trên đĩa KHÔNG được mã hóa mà không ai hay
+            print("Mật khẩu trống: khóa bí mật sẽ không được bảo vệ. Hãy nhập một mật khẩu; nếu thật sự muốn khóa "
+                  "không có mật khẩu thì đặt USE_PASSPHRASE = False trong run_keygen.py.")
             return 1
 
     private_pem, public_b64 = generate_keypair(passphrase)

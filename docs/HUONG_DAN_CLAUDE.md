@@ -45,7 +45,7 @@ Template-Windows-App-Python/
          └─ scripts/
             ├─ new_app.py             Tạo app mới từ mẫu (clone + đổi tên, không chép khóa/bí mật), ghi TEMPLATE_VERSION.txt
             ├─ template_changes.py    Liệt kê thay đổi của mẫu kể từ một commit (để cập nhật skill/app)
-            ├─ check_sql_conflicts.py Kiểm tra SQL mới không trùng bảng/procedure/mã lỗi có sẵn
+            ├─ check_sql_conflicts.py Kiểm tra SQL mới không trùng bảng/procedure/mã lỗi có sẵn, không sửa/xóa đối tượng của mẫu
             └─ run_checks.py          Chạy mọi bước kiểm tra + test (cả test của update_app), in bảng tổng kết
 ```
 

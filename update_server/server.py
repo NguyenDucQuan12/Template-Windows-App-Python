@@ -3,19 +3,18 @@ Máy chủ cập nhật nhỏ gọn: cho các máy trong mạng nội bộ TẢI
 tệp gửi lên. Chỉ dùng thư viện có sẵn của Python (3.9 trở lên) nên chép riêng thư mục update_server sang
 máy chủ là chạy được, không cần cài thêm gì.
 
-    python server.py                                  theo server_settings.json
-    python server.py --port 8080 --root D:\\releases    tham số dòng lệnh thắng tệp cài đặt
+CÁCH DÙNG: sửa khối THÔNG SỐ ngay bên dưới (HOST, PORT, RELEASE_ROOT) rồi CHẠY tệp này: nhấp đúp, nút Run
+của trình soạn thảo, hoặc `python server.py`. Không có tham số dòng lệnh.
 
-Một máy chủ phục vụ được nhiều phần mềm, mỗi phần mềm một thư mục do update_app/tools/publish.py ghi ra:
+Một máy chủ phục vụ được nhiều phần mềm, mỗi phần mềm một thư mục do update_app/run_publish.py ghi ra:
 
-    <root>/DucQuan/latest.json, latest.json.sig, DucQuan-Setup.exe, packages/*.zip, history/*
+    <RELEASE_ROOT>/DucQuan/latest.json, latest.json.sig, DucQuan-Setup.exe, packages/*.zip, history/*
 
 Mở bằng trình duyệt: `/` là danh sách phần mềm kèm link tải trình cài đặt, `/health` để kiểm tra máy chủ.
 Hướng dẫn từng bước: docs/HUONG_DAN_MAY_CHU_CAP_NHAT.md.
 """
 from __future__ import annotations
 
-import argparse
 import html
 import json
 import logging
@@ -32,9 +31,30 @@ from pathlib import Path
 from typing import List, Optional
 from urllib.parse import quote, unquote, urlsplit
 
+# ╔════════════════════════════════════════════════════════════════════════════════════════════════════╗
+# ║  THÔNG SỐ MÁY CHỦ — sửa ở đây rồi chạy tệp                                                          ║
+# ╚════════════════════════════════════════════════════════════════════════════════════════════════════╝
+
+# Địa chỉ lắng nghe:
+#   "0.0.0.0"    mọi máy trong mạng nội bộ vào được (dùng khi chạy thật)
+#   "127.0.0.1"  chỉ chính máy này vào được (dùng khi chạy thử)
+HOST = "0.0.0.0"
+
+# Cổng HTTP. Đổi cổng thì phải đổi cả "server" trong data/update_information.json của phần mềm
+# (ví dụ "http://192.168.1.50:3838") và mở cổng mới trên tường lửa.
+PORT = 3838
+
+# Thư mục chứa các bản phát hành: CHÍNH LÀ thư mục mà RELEASE_ROOT trong update_app/run_publish.py trỏ tới.
+# Đường dẫn tương đối được tính từ thư mục chứa tệp này; hoặc ghi đường dẫn đầy đủ, ví dụ "D:/releases".
+RELEASE_ROOT = "releases"
+
+# Thư mục ghi nhật ký server.log (máy nào tải gì, lúc nào; tự xoay vòng 5 tệp x 2 MB).
+# Đường dẫn tương đối được tính từ thư mục chứa tệp này.
+LOG_DIR = "logs"
+
+# ══════════════════════════════════ Hết phần thông số ══════════════════════════════════
+
 HERE = Path(__file__).resolve().parent
-SETTINGS_FILE = HERE / "server_settings.json"
-DEFAULTS = {"host": "0.0.0.0", "port": 3838, "root": "releases"}
 
 # Chỉ trả các loại tệp do publish.py tạo. Lỡ để khóa ký hay tệp khác trong thư mục thì cũng không tải được.
 CONTENT_TYPES = {
@@ -184,17 +204,24 @@ class UpdateServer(ThreadingHTTPServer):
             logger.exception("Lỗi khi phục vụ %s", client_address[0])
 
 
-def load_settings(path: Path) -> dict:
-    """Đọc server_settings.json; thiếu tệp hoặc thiếu trường thì dùng giá trị mặc định."""
-    try:
-        values = json.loads(path.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        values = {}
-    except (OSError, ValueError) as exc:
-        raise SystemExit(f"Không đọc được {path}: {exc}") from exc
-    if not isinstance(values, dict):
-        raise SystemExit(f"{path} phải là một đối tượng JSON")
-    return {**DEFAULTS, **values}
+def local_path(value: str) -> Path:
+    """Đường dẫn ghi trong khối THÔNG SỐ: tương đối thì tính từ thư mục chứa tệp này, đầy đủ thì giữ nguyên."""
+    return HERE / value.strip()
+
+
+def check_settings() -> Path:
+    """Kiểm tra khối THÔNG SỐ, trả thư mục phát hành. Sai thì dừng kèm lời giải thích cách sửa."""
+    if not isinstance(HOST, str) or not HOST.strip():
+        raise SystemExit('HOST ở đầu tệp phải là chuỗi, ví dụ "0.0.0.0" hoặc "127.0.0.1".')
+    if isinstance(PORT, bool) or not isinstance(PORT, int) or not 0 <= PORT <= 65535:
+        raise SystemExit(f"PORT = {PORT!r} không hợp lệ: phải là số nguyên từ 1 đến 65535, ví dụ 3838 "
+                         "(0 = để Windows tự chọn một cổng trống, chỉ dùng khi chạy thử).")
+    if not isinstance(RELEASE_ROOT, str) or not RELEASE_ROOT.strip():
+        raise SystemExit("Chưa điền RELEASE_ROOT ở đầu tệp (thư mục chứa các bản phát hành).")
+    root = local_path(RELEASE_ROOT)
+    if not root.is_dir():
+        raise SystemExit(f"Không thấy thư mục phát hành {root}. Tạo thư mục đó, hoặc sửa RELEASE_ROOT ở đầu tệp.")
+    return root
 
 
 def lan_addresses() -> List[str]:
@@ -213,7 +240,7 @@ def setup_logging(log_dir: Path) -> None:
     if sys.stderr is not None:
         handlers.append(logging.StreamHandler(sys.stderr))
     try:
-        log_dir.mkdir(exist_ok=True)
+        log_dir.mkdir(parents=True, exist_ok=True)
         handlers.append(RotatingFileHandler(log_dir / "server.log", maxBytes=2_000_000, backupCount=5,
                                             encoding="utf-8"))
     except OSError as exc:
@@ -225,27 +252,16 @@ def setup_logging(log_dir: Path) -> None:
 
 
 def main() -> int:
-    """Dòng lệnh (xem docstring đầu tệp)."""
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--host", help="0.0.0.0 = mọi máy trong mạng; 127.0.0.1 = chỉ máy này (chạy thử)")
-    parser.add_argument("--port", type=int)
-    parser.add_argument("--root", help="Thư mục phát hành (= release_root của publish.py)")
-    parser.add_argument("--settings", type=Path, default=SETTINGS_FILE)
-    args = parser.parse_args()
-
-    settings = load_settings(args.settings)
-    host = args.host or settings["host"]
-    port = args.port if args.port is not None else settings["port"]
-    root = Path(args.root) if args.root else args.settings.resolve().parent / settings["root"]
-    if not root.is_dir():
-        raise SystemExit(f"Không thấy thư mục phát hành {root}. Sửa 'root' trong {args.settings} hoặc truyền --root.")
+    """Chạy máy chủ theo khối THÔNG SỐ ở đầu tệp cho tới khi nhấn Ctrl+C."""
+    root = check_settings()
+    host = HOST.strip()
     try:
-        server = UpdateServer(host, port, root)
+        server = UpdateServer(host, PORT, root)
     except (OSError, OverflowError, TypeError) as exc:
-        raise SystemExit(f"Không mở được {host}:{port} ({exc}). Cổng có thể đang được chương trình khác dùng: "
-                         "đổi 'port' hoặc tắt chương trình đó.") from exc
+        raise SystemExit(f"Không mở được {host}:{PORT} ({exc}). Cổng có thể đang được chương trình khác dùng: "
+                         "đổi PORT ở đầu tệp hoặc tắt chương trình đó.") from exc
 
-    setup_logging(HERE / "logs")
+    setup_logging(local_path(LOG_DIR))
     print(f"Thư mục phát hành: {server.release_root}")
     for app in list_apps(server.release_root):
         print(f"  {app['name']} {app['version']}")

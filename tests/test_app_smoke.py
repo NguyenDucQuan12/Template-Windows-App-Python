@@ -34,6 +34,18 @@ class AppSmokeTest(unittest.TestCase):
         """Hủy hộp thoại cấu hình ở lần chạy đầu tiên thì chương trình thoát (không có CSDL để dùng)."""
         self.run_harness("setup-cancel")
 
+    def test_urgent_update_is_announced_even_on_the_login_screen(self):
+        """Bản vá khẩn tải xong lúc chưa đăng nhập: vẫn phải báo trước khi tự khởi động lại."""
+        self.run_harness("restart-notice")
+
+    def test_locked_but_broken_database_config_exits_cleanly(self):
+        """Cấu hình CSDL bị khóa mà không dùng được: báo người dùng rồi thoát gọn, không lỗi TclError."""
+        self.run_harness("locked-config")
+
+    def test_failure_while_building_the_main_window_is_shown(self):
+        """Dựng cửa sổ chính lỗi: phải có hộp thoại báo lỗi, không tắt im lặng."""
+        self.run_harness("broken-start")
+
 
 if __name__ == "__main__":
     unittest.main()

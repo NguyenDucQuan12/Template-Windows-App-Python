@@ -632,7 +632,7 @@ Lớp cũ `Schedule_Auto` (`schedule_daily`, `start_schedule`, `stop_schedule`, 
 
 # 6. Cấu hình kết nối cơ sở dữ liệu và bảo vệ thông tin nhạy cảm
 
-Nguyên tắc: **trong mã nguồn và trong tệp exe không có tài khoản hay mật khẩu nào**. Chúng chỉ tồn tại trên từng máy.  
+Nguyên tắc: **mã nguồn và kho git không chứa tài khoản hay mật khẩu nào**. Mặc định chúng chỉ tồn tại trên từng máy. Muốn người dùng tải exe về là dùng ngay thì có thể nhúng vào exe ở dạng **làm rối** (mục 6.3.0), và khi đó phải dùng tài khoản quyền tối thiểu.  
 
 ## 6.1 Thông số kết nối được lấy từ đâu
 
@@ -645,6 +645,8 @@ Tệp [db_config](src/services/db_config.py) nạp thông số theo thứ tự �
 { "server": "MAYCHU\\SQLEXPRESS", "database": "DucQuanApp", "auth_mode": "windows" }
 ```
 Mật khẩu ghi trong tệp này luôn **bị bỏ qua** (tệp có thể bị đóng gói vào exe hoặc đưa lên git).  
+
+Ngoài ba nguồn trên còn hai nguồn do người triển khai chủ động tạo: tệp **dùng chung của cả máy** `%PROGRAMDATA%\DucQuan\database.json` (mục 6.3.1) và cấu hình **nhúng trong exe** (mục 6.3.0). Thứ tự đầy đủ, nguồn trước ghi đè nguồn sau: biến môi trường/`.env` > tệp của từng máy (`%APPDATA%`) > tệp dùng chung của cả máy > cấu hình nhúng trong exe > tệp mặc định đi kèm. Khi cấu hình nhúng hoặc tệp dùng chung được tạo ở chế độ **khóa**, tệp của từng máy và biến `DB_*` bị bỏ qua.  
 
 Chưa có nguồn nào ở trên thì phần mềm mở hộp thoại cấu hình thay cho màn hình đăng nhập.  
 
@@ -674,24 +676,27 @@ Chọn lúc **đóng gói exe** trên máy lập trình, client chỉ tải exe 
 
 | | Tùy chọn 1 - hỏi người dùng | Tùy chọn 2 - nhúng sẵn trong exe |
 |---|---|---|
-| Cách bật | Mặc định (không có `src/core/_embedded_db.py`) | Chạy lệnh `--create` bên dưới trước khi đóng gói |
+| Cách bật | Mặc định (không có `src/core/_embedded_db.py`) | Chạy `tools/embed_db_config.py` với `ACTION = "create"` (bên dưới) trước khi đóng gói |
 | Lần chạy đầu | Hộp thoại hỏi máy chủ, tài khoản, mật khẩu | Tự kết nối, không hỏi gì |
 | Lưu ở đâu | `%APPDATA%\DucQuan\data\database.json`, mật khẩu mã hóa DPAPI theo tài khoản Windows | Bên trong exe, đã mã hóa |
 | Đổi mật khẩu SQL | Người dùng nhập lại | Tạo lại, đóng gói, phát hành exe mới |
 
-Bật tùy chọn 2 (mã nguồn: [db_embedded_config](src/services/db_embedded_config.py)):  
+Bật tùy chọn 2: mở [tools/embed_db_config.py](tools/embed_db_config.py), sửa khối `THÔNG SỐ` ở đầu tệp rồi chạy tệp (nhấp đúp, nút Run của VS Code, hoặc `python tools\embed_db_config.py`). Không phải gõ tham số dòng lệnh; tệp tự chạy bằng Python của `.venv_source` (mã nguồn phần mã hóa: [db_embedded_config](src/services/db_embedded_config.py)):  
 
 ```python
-cd src
-python -m services.db_embedded_config --create ..\data\db_provision.json --lock   # tạo src/core/_embedded_db.py
-python -m services.db_embedded_config --show       # xem lại (che mật khẩu)
-python -m services.db_embedded_config --remove     # quay về tùy chọn 1
+ACTION = "create"                 # "create" = tạo src/core/_embedded_db.py | "show" = xem lại (che mật khẩu) | "remove" = xóa, quay về tùy chọn 1
+SERVER = "MAYCHU\\SQL2022"        # mỗi dấu "\" viết thành "\\"
+DATABASE = "DucQuanApp"
+AUTH_MODE = "sql"                 # "sql" = tài khoản SQL | "windows" = tài khoản Windows, không có mật khẩu nào trong exe
+USERNAME = "app_runtime"          # tài khoản SQL quyền tối thiểu; bỏ qua khi AUTH_MODE = "windows"
+LOCKED = True                     # True = người dùng không tự cấu hình đè được
 ```
 
-Tệp nguồn [data/db_provision.json](data/db_provision.json) có dạng như mục 6.3.1 nhưng **không ghi `password`**: thư mục `data` được đóng gói nguyên vào exe, mật khẩu ghi ở đó sẽ nằm dạng thường trong exe. Thiếu `password` thì lệnh hỏi mật khẩu (không hiện khi gõ). `src/core/_embedded_db.py` đã nằm trong `.gitignore`. `--lock` ngăn người dùng tự cấu hình đè và ẩn liên kết `⚙ Cấu hình kết nối CSDL`; không có `--lock` thì người dùng vẫn có thể tự nhập cấu hình khác.  
+Mật khẩu **không** ghi vào tệp này, nên tệp đưa lên git được: với `AUTH_MODE = "sql"`, công cụ hỏi mật khẩu khi chạy (không hiện khi gõ), kiểm tra thông số giống hệt lúc phần mềm khởi động, mã hóa rồi ghi `src/core/_embedded_db.py` (đã nằm trong `.gitignore`). Lần đóng gói exe kế tiếp, PyInstaller tự đưa tệp đó vào exe. `LOCKED = True` ngăn người dùng tự cấu hình đè và ẩn liên kết `⚙ Cấu hình kết nối CSDL`; `LOCKED = False` thì người dùng vẫn có thể tự nhập cấu hình khác. Xem lại cấu hình đang nhúng (mật khẩu được che): đặt `ACTION = "show"` rồi chạy tệp; quay về tùy chọn 1: đặt `ACTION = "remove"` rồi chạy tệp.  
+Hướng dẫn đầy đủ (chọn cách nào, tạo tài khoản SQL quyền tối thiểu, đổi và thu hồi mật khẩu): [docs/HUONG_DAN_KHOA_BI_MAT.md](docs/HUONG_DAN_KHOA_BI_MAT.md). Tài liệu đó cũng hướng dẫn nhúng mật khẩu email và các khóa bí mật khác bằng [tools/embed_secrets.py](tools/embed_secrets.py).  
 
 > [!WARNING]  
-> Ở tùy chọn 2, khóa giải mã buộc phải nằm trong exe, nên mật khẩu chỉ được **làm rối**: không lộ trên git, không tìm thấy bằng cách tìm chuỗi trong exe, người dùng không nhìn thấy; nhưng người biết dịch ngược exe Python vẫn lấy được. Tài khoản SQL nhúng vào exe **bắt buộc** là tài khoản quyền tối thiểu (mục 2.7). Máy thuộc domain thì dùng `"auth_mode": "windows"` để exe không chứa mật khẩu nào.  
+> Ở tùy chọn 2, khóa giải mã buộc phải nằm trong exe, nên mật khẩu chỉ được **làm rối**: không lộ trên git, không tìm thấy bằng cách tìm chuỗi trong exe, người dùng không nhìn thấy; nhưng người biết dịch ngược exe Python vẫn lấy được. Tài khoản SQL nhúng vào exe **bắt buộc** là tài khoản quyền tối thiểu (mục 2.7). Máy thuộc domain thì đặt `AUTH_MODE = "windows"` để exe không chứa mật khẩu nào.  
 
 ### 6.3.1 Cấp cấu hình kết nối cho cả máy (`--provision-db`)
 
@@ -716,9 +721,10 @@ DucQuan.exe --remove-machine-db     # gỡ cấu hình chung
 3. Kết quả: `C:\ProgramData\DucQuan\database.json`
    - Mật khẩu được mã hóa bằng DPAPI **phạm vi máy**: mọi tài khoản Windows trên máy đó mở phần mềm là tự kết nối, không ai phải nhập mật khẩu. Chép tệp sang máy khác thì không giải mã được.
    - Thư mục được đặt quyền: chủ sở hữu và quyền ghi chỉ thuộc Administrators/SYSTEM, Users chỉ được đọc.
+   - Phần mềm nhận biết tệp do quản trị viên tạo ra qua **chủ sở hữu** của tệp và thư mục. Tệp do một người dùng thường tự đặt sẵn trong `C:\ProgramData` thì bị ghi cảnh báo vào log (và bị bỏ qua nếu bật `IGNORE_UNTRUSTED_MACHINE_CONFIG`). Chi tiết: [HUONG_DAN_KHOA_BI_MAT.md mục 8.4](docs/HUONG_DAN_KHOA_BI_MAT.md#84-phần-mềm-chỉ-tin-tệp-do-quản-trị-viên-tạo-ra).
    - `--lock`: phần mềm bỏ qua cấu hình riêng của từng người dùng (`%APPDATA%`) và biến `DB_*`, đồng thời ẩn liên kết `⚙ Cấu hình kết nối CSDL`. Cấu hình hỏng thì phần mềm báo "liên hệ quản trị viên" thay vì mở hộp thoại.
 
-Thứ tự ưu tiên khi không khóa: biến môi trường/`.env` > tệp của người dùng > **tệp chung của máy** > tệp `data/database.json` đi kèm.  
+Thứ tự ưu tiên khi không khóa: biến môi trường/`.env` > tệp của người dùng > **tệp chung của máy** > cấu hình nhúng trong exe (mục 6.3.0) > tệp `data/database.json` đi kèm.  
 
 > [!IMPORTANT]  
 > DPAPI bảo vệ mật khẩu khỏi việc tệp bị sao chép, sao lưu, đưa nhầm lên git hay bị tài khoản Windows khác đọc. Nó **không** chống được chính người đang đăng nhập máy đó (phần mềm chạy dưới quyền của họ thì giải mã được). Vì vậy tài khoản SQL cấp cho máy người dùng phải là tài khoản **quyền tối thiểu** (chỉ `EXECUTE` các procedure cần dùng - xem mục 2.7), không bao giờ là `sa`. Muốn người dùng hoàn toàn không cầm thông tin kết nối thì cần một máy chủ API đứng giữa phần mềm và CSDL.  
@@ -754,7 +760,7 @@ git push --force --all
 
 ## 6.5 Khi đóng gói exe
 
-Cấu hình đóng gói ([exe_config](assets/pyinstaller/exe_config.json)) thêm **cả thư mục `data`** vào exe. Vì chương trình không còn ghi gì vào thư mục `data` của dự án (mọi thứ ghi ra nằm ở `%APPDATA%`). Trước khi đóng gói hãy kiểm tra thư mục `data` chỉ còn các tệp mặc định.  
+Cấu hình đóng gói ([exe_config](assets/pyinstaller/exe_config.json)) chỉ thêm **một tệp** của thư mục `data` vào exe: `data/update_information.json`. Không thêm cả thư mục, vì trên máy lập trình thư mục này có thể có tệp chứa mật khẩu (ví dụ `db_provision.json`), dù chương trình không còn ghi gì vào đó (mọi thứ ghi ra nằm ở `%APPDATA%`). Cần đóng gói thêm một tệp mặc định thì khai báo riêng tệp đó trong `datas`. Bước kiểm tra trước khi phát hành (`update_app/tools/audit.py`) dừng lại nếu bản build chứa tệp cấu hình riêng của máy như `database.json`, `email.json`.  
 
 ## 6.6 Các nơi khác có thông tin nhạy cảm
 
@@ -831,7 +837,8 @@ Mật khẩu email nằm trên máy người dùng thì luôn có thể bị l�
 | 1. Máy chủ mail nội bộ không cần mật khẩu (SMTP relay) | Không có | Dùng được ngay: `data/email.json` với `service: internal`, không có `password`, đóng gói vào exe |
 | 2. SQL Server gửi mail (Database Mail) | Chỉ trên máy chủ SQL | Phần mềm gọi procedure `usp_Mail_Send`; không dùng được với SQL Server Express |
 | 3. Tệp của từng máy `%APPDATA%\DucQuan\data\email.json` | Từng máy, mã hóa DPAPI | Dùng được ngay; phải chép tệp lên từng máy |
-| 4. Nhúng vào exe | Trong exe, chỉ làm rối | Mẫu chưa có lệnh này; chỉ dùng với hộp thư riêng chỉ để gửi |
+| 4. Nhúng vào exe | Trong exe, chỉ làm rối | Chạy [tools/embed_secrets.py](tools/embed_secrets.py) trước khi đóng gói; chỉ dùng với hộp thư riêng chỉ để gửi. Xem [docs/HUONG_DAN_KHOA_BI_MAT.md](docs/HUONG_DAN_KHOA_BI_MAT.md) mục 5 |
+| 5. Cấp cho từng máy | `%PROGRAMDATA%`, mã hóa DPAPI theo máy | Quản trị viên chạy `DucQuan.exe --provision-secrets <tệp>` một lần trên mỗi máy (cùng tài liệu, mục 8) |
 
 # 10. Giám sát SQL Server
 
@@ -865,13 +872,21 @@ Phần mềm tự tải ngầm bản mới và cài khi người dùng tắt ph�
 
 Mỗi lần ra phiên bản mới:
 
-```
-# 1. Build DucQuan.exe bằng auto-py-to-exe (assets/pyinstaller/exe_config.json) -> thư mục output
-# 2. Phát hành (trong update_app, môi trường ảo .venv_update)
-python tools\publish.py --version 0.0.21 --build-dir ..\output --release-root \\fileserver\releases --notes "Sửa lỗi ..."
-#    hoặc: điền update_app\publish_settings.json một lần, sau đó nhấp đúp update_app\run_publish.py (tự tăng phiên bản)
-# 3. Máy mới: nhấp đúp <nơi phát hành>\DucQuan\DucQuan-Setup.exe
-```
+1. Build `DucQuan.exe` bằng auto-py-to-exe (`assets/pyinstaller/exe_config.json`) → thư mục `output`.
+2. Phát hành: mở [update_app/run_publish.py](update_app/run_publish.py), xem lại khối `THÔNG SỐ` ở đầu tệp rồi chạy tệp (nhấp đúp, nút Run của VS Code, hoặc `python update_app\run_publish.py`). Không phải gõ tham số dòng lệnh:
+
+   ```python
+   VERSION = ""                              # "" = tự tăng số cuối của bản đang phát hành (0.0.21 -> 0.0.22)
+   BUILD_DIR = "../output"                   # thư mục chứa DucQuan.exe vừa build (tính từ thư mục update_app)
+   RELEASE_ROOT = "//fileserver/releases"    # nơi phát hành nhìn từ máy này, tức nơi công cụ GHI tệp vào
+   NOTES = ""                                # "" = được hỏi khi chạy
+   FORCE_RESTART = False                     # True = bản vá khẩn: phần mềm đang mở tự khởi động lại để cài
+   CONFIRM = True                            # True = in bảng tóm tắt rồi hỏi "Phát hành? [y/N]"
+   ```
+
+3. Máy mới: nhấp đúp `<nơi phát hành>\DucQuan\DucQuan-Setup.exe`.
+
+Các công cụ khác dùng cùng một cách "sửa thông số ở đầu tệp rồi chạy": `update_app\run_keygen.py` (tạo khóa ký, một lần), `update_app\build_exe.py` (đóng gói `Updater.exe` và `DucQuan-Setup.exe`), `update_app\run_audit.py` (rà bản build tìm bí mật lọt vào), `update_server\server.py` (máy chủ cập nhật qua HTTP). Ý nghĩa từng thông số và ví dụ theo tình huống: [docs/HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md](docs/HUONG_DAN_PHAT_HANH_VA_CAI_DAT.md).
 
 Làm lần đầu, từng bước một (khóa ký, đưa bản cập nhật qua thư mục chung hoặc máy chủ nhỏ [update_server](update_server/README.md)): xem [docs/HUONG_DAN_MAY_CHU_CAP_NHAT.md](docs/HUONG_DAN_MAY_CHU_CAP_NHAT.md).
 

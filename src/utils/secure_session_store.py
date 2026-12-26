@@ -293,11 +293,15 @@ def scrub_legacy_config(path):
     path = Path(path)
     try:
         # Đọc JSON cũ, giới hạn khoảng một triệu ký tự. Vì mở ở chế độ văn bản, đây là giới hạn ký tự đọc, không phải chính xác một MiB dữ liệu UTF-8
-        with path.open("r", encoding="utf-8") as stream:
+        # "utf-8-sig": tệp được lưu kèm BOM (Notepad đời cũ) vẫn đọc được như UTF-8 thường
+        with path.open("r", encoding="utf-8-sig") as stream:
             text = stream.read(1024 * 1024 + 1)
     # Nếu không có file thì không cần làm gì hết
     except FileNotFoundError:
         return
+    # Tệp không phải UTF-8 (ví dụ lưu dạng UTF-16): báo như cấu hình hỏng để nơi gọi xử lý, không để lỗi lạ làm dừng phần mềm
+    except UnicodeDecodeError as exc:
+        raise StoreError("Cấu hình cũ hỏng: cần xử lý tệp này thủ công") from exc
 
     # Nếu quá lớn thì lỗi
     if len(text) > 1024 * 1024:

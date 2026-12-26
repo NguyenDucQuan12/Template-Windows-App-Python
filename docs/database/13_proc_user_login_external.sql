@@ -257,7 +257,13 @@ BEGIN
 				e.Provider, e.ProviderUserId, u.AuthVersion
             FROM dbo.Users AS u
             LEFT JOIN dbo.UserProfiles AS p ON p.UserId = u.UserId
-            LEFT JOIN dbo.UserExternalLogin AS e ON e.UserId = u.UserId
+            -- [Giải thích] Chỉ ghép ĐÚNG liên kết đang đăng nhập. Một tài khoản có thể liên kết cả Google lẫn
+            -- Facebook; nếu ghép mọi liên kết theo UserId thì trả về nhiều dòng và phía Python (chỉ nhận
+            -- đúng 1 dòng) sẽ từ chối, khiến tài khoản đó không đăng nhập được bằng cả hai nhà cung cấp.
+            LEFT JOIN dbo.UserExternalLogin AS e
+                   ON e.UserId = u.UserId
+                  AND e.Provider = @Provider
+                  AND e.ProviderUserId = @ProviderUserId COLLATE Latin1_General_100_BIN2
             WHERE u.UserId = @Id;
         END;
 

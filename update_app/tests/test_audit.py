@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sys
 
 import pytest
 
@@ -67,3 +68,16 @@ def test_publish_refuses_build_with_secrets(env):
     with pytest.raises(SystemExit, match="DỪNG PHÁT HÀNH"):
         env.publish("1.0.1", {EXE: "v2", "data/db_provision.json": '{"password": "x"}'})
     assert not (env.releases / "TestApp" / "latest.json").exists()
+
+
+def test_command_line_refuses_a_missing_folder(tmp_path, monkeypatch, capsys):
+    """Gõ sai thư mục build thì phải báo lỗi; không được in "Không phát hiện tệp nhạy cảm" như một bản sạch."""
+    monkeypatch.setattr(sys, "argv", ["audit.py", str(tmp_path / "khong-co")])
+    assert auditing.main() == 2
+    output = capsys.readouterr().out
+    assert "không thấy thư mục build" in output
+    assert "Không phát hiện" not in output
+
+    monkeypatch.setattr(sys, "argv", ["audit.py", str(tmp_path)])
+    assert auditing.main() == 0
+    assert "Không phát hiện tệp nhạy cảm." in capsys.readouterr().out
