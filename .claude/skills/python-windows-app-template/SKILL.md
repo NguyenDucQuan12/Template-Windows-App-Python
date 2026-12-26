@@ -10,7 +10,7 @@ Bản sao trên máy người dùng: `D:\Project\Window_App_Template` (máy khá
 Skill nằm trong repo mẫu tại `.claude/skills/python-windows-app-template/` (Claude Code tự nạp);
 bản `.zip` của cùng thư mục được tải lên Claude app. Hướng dẫn cho người: `docs/HUONG_DAN_CLAUDE.md`.
 
-**Skill này được tóm tắt từ commit: `28b21a415fe44edf9bf86ab97c59bdc58d00ce8b` (2026-12-26).**
+**Skill này được tóm tắt từ commit: `ef95f20ad4389db28e9d05d19bb1155ca6ac114f` (2026-12-26).**
 Dòng trên là mốc để biết mẫu đã thay đổi gì kể từ lần tóm tắt (xem mục "Cập nhật skill").
 
 Đường dẫn script: `${CLAUDE_SKILL_DIR}/scripts/...` (trong Claude Code, biến trỏ tới thư mục chứa SKILL.md;
