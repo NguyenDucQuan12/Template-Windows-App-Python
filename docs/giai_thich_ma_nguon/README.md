@@ -4,7 +4,7 @@ Bộ tài liệu này đi qua mã nguồn của dự án theo từng đoạn ng�
 và một lời giải thích vì sao viết như vậy. Nó dành cho người muốn hiểu sâu trước khi sửa. Nếu bạn chỉ cần biết
 "làm việc X thế nào", hãy đọc các hướng dẫn ở [`docs/`](../README.md) trước.
 
-Bộ tài liệu gồm 40 tệp, khoảng 61,003 dòng, giải thích 134 tệp mã nguồn.
+Bộ tài liệu gồm 40 tệp, khoảng 61,431 dòng, giải thích 135 tệp mã nguồn.
 
 ## Cách đọc một tài liệu
 
@@ -47,7 +47,7 @@ Nên đọc theo thứ tự các nhóm dưới đây. Trong mỗi nhóm, tài li
 
 | Tài liệu | Nội dung | Tệp được giải thích |
 |---|---|---|
-| [04_gui_ha_tang.md](04_gui_ha_tang.md) | Hạ tầng giao diện (BasePage, bảng, DPI, khay hệ thống, màn chờ) | [`gui/base_page.py`](../../src/gui/base_page.py), [`gui/widgets.py`](../../src/gui/widgets.py), [`gui/images.py`](../../src/gui/images.py), [`gui/theme.py`](../../src/gui/theme.py), [`gui/dpi.py`](../../src/gui/dpi.py) |
+| [04_gui_ha_tang.md](04_gui_ha_tang.md) | Hạ tầng giao diện (BasePage, bảng, DPI, khay hệ thống, màn chờ) | [`gui/base_page.py`](../../src/gui/base_page.py), [`gui/widgets.py`](../../src/gui/widgets.py), [`gui/images.py`](../../src/gui/images.py), [`gui/theme.py`](../../src/gui/theme.py), [`gui/dpi.py`](../../src/gui/dpi.py), [`gui/app_toplevel.py`](../../src/gui/app_toplevel.py) |
 | [04b_gui_khay_va_man_hinh_cho.md](04b_gui_khay_va_man_hinh_cho.md) | Biểu tượng khay hệ thống và màn hình chờ (src/gui/tray_icon.py, src/utils) | [`gui/tray_icon.py`](../../src/gui/tray_icon.py), [`utils/modal_loading.py`](../../src/utils/modal_loading.py), [`utils/loading_gif.py`](../../src/utils/loading_gif.py) |
 | [06a_gui_dang_nhap.md](06a_gui_dang_nhap.md) | Giao diện đăng nhập (cửa sổ LoginWindow) | [`gui/login_gui.py`](../../src/gui/login_gui.py) |
 | [06b_gui_trang_chu.md](06b_gui_trang_chu.md) | Trang chủ: quản lý tài khoản đăng nhập (src/gui/home_window.py) | [`gui/home_window.py`](../../src/gui/home_window.py) |

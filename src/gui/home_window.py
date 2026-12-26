@@ -40,6 +40,7 @@ import customtkinter
 # sys.path.append(PROJECT_DIR)
 
 from auth.google_auth import GoogleAuthService
+from gui.app_toplevel import AppToplevel
 from gui.base_page import BasePage
 from gui.theme import MISSING_VALUE_FOREGROUND, scaled
 from gui.widgets import create_table
@@ -50,7 +51,6 @@ from utils.constants import (
     COLOR,
     GOOGLE_CLIENT_SECRET_FILE,
     GOOGLE_OAUTH_SCOPES,
-    IMAGE,
     LIST_PERMISSION,
     PERMISSION,
 )
@@ -262,7 +262,7 @@ class StatTile(customtkinter.CTkFrame):
         self.value_label.configure(text="–" if value is None else f"{value:,}".replace(",", "."))
 
 
-class CreateAccountDialog(customtkinter.CTkToplevel):
+class CreateAccountDialog(AppToplevel):
     """Hộp thoại "Tạo tài khoản": quản trị viên tạo tài khoản cho người khác, chọn quyền và kích hoạt luôn."""
 
     def __init__(self, master, *, on_submit: Callable[[Dict[str, Any]], None]):
@@ -315,35 +315,8 @@ class CreateAccountDialog(customtkinter.CTkToplevel):
         self.btn_create = customtkinter.CTkButton(buttons, text="Tạo tài khoản", width=140, command=self.submit)
         self.btn_create.grid(row=0, column=1)
 
-        # CTkToplevel tự đặt icon mặc định sau 200 ms -> đặt icon của ứng dụng sau thời điểm đó.
-        # Các hẹn giờ được ghi lại để hủy khi hộp thoại đóng sớm.
-        self._timers = [self.after(300, self._set_icon), self.after(80, self._bring_to_front)]
-
-    def _set_icon(self) -> None:
-        if self._closed:
-            return
-        try:
-            self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))
-        except (TclError, OSError, TypeError):
-            pass
-
-    def _bring_to_front(self) -> None:
-        """Đặt hộp thoại giữa cửa sổ chính, đưa lên trên và giữ quyền nhập liệu."""
-        if self._closed:
-            return
-        try:
-            self.update_idletasks()
-            owner = self.master.winfo_toplevel()
-            x = owner.winfo_rootx() + max(0, (owner.winfo_width() - self.winfo_width()) // 2)
-            y = owner.winfo_rooty() + max(0, (owner.winfo_height() - self.winfo_height()) // 3)
-            self.geometry(f"+{x}+{y}")
-            self.transient(owner)
-            self.lift()
-            self.focus_force()
-            self.grab_set()
-            self.ent_email.focus_set()
-        except TclError:
-            pass
+        # Nội dung đã dựng xong: hiện hộp thoại phía trên cửa sổ chính, giữ quyền nhập liệu (xem AppToplevel)
+        self.present(center_on=master, modal=True, focus=self.ent_email)
 
     def collect(self) -> Dict[str, Any]:
         """Đọc và kiểm tra biểu mẫu. Ném ValueError (thông báo tiếng Việt) nếu thiếu/sai."""
@@ -402,11 +375,6 @@ class CreateAccountDialog(customtkinter.CTkToplevel):
         if self._closed:
             return
         self._closed = True
-        for timer in self._timers:
-            try:
-                self.after_cancel(timer)
-            except (TclError, ValueError):
-                pass
         try:
             self.grab_release()
         except TclError:

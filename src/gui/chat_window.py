@@ -36,6 +36,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import customtkinter as ctk
 
+from gui.app_toplevel import AppInputDialog
 from gui.base_page import BasePage
 from gui.chat_widgets import (HOVER_COLOR, MAX_QUESTION, MUTED_COLOR, NO_TITLE, TEXT_COLOR, Composer,
                               ConversationList, NoticeBar, format_sources, format_time)
@@ -940,15 +941,8 @@ class ChatPage(BasePage):
 
     def _ask_title(self, current: str) -> str:
         """Hộp nhập tiêu đề, điền sẵn tiêu đề hiện tại."""
-        dialog = ctk.CTkInputDialog(text="Tiêu đề mới:", title="Đổi tên cuộc trò chuyện")
-
-        def prefill() -> None:                              # ô nhập của hộp thoại được tạo trễ vài mili giây
-            entry = getattr(dialog, "_entry", None)
-            if entry is not None and entry.winfo_exists() and not entry.get():
-                entry.insert(0, current)
-                entry.select_range(0, "end")
-
-        self.later(120, prefill)
+        dialog = AppInputDialog(self, title="Đổi tên cuộc trò chuyện", text="Tiêu đề mới:",
+                                initial_value=current)
         return " ".join((dialog.get_input() or "").split())
 
     def archive_current(self) -> None:

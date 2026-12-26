@@ -26,11 +26,10 @@ from typing import Any, Callable, Dict, Optional
 import customtkinter as ctk
 
 from core.ui_dispatcher import get_dispatcher
+from gui.app_toplevel import AppToplevel
 from services.database_service import MyDatabase
 from services.db_config import DatabaseConfigError, DatabaseSettings, environment_overrides
 from services.sql_server_session import describe_sql_error
-from utils.constants import IMAGE
-from utils.resource import resource_path
 from utils.utils import get_odbc_drivers_for_sql_server
 
 logger = logging.getLogger(__name__)
@@ -47,7 +46,7 @@ def test_database_settings(settings: DatabaseSettings) -> Dict[str, Any]:
     return MyDatabase.from_settings(settings).test_connection()
 
 
-class DatabaseSetupDialog(ctk.CTkToplevel):
+class DatabaseSetupDialog(AppToplevel):
     """Nhập, kiểm tra và lưu thông số kết nối CSDL của ứng dụng trên máy này."""
 
     def __init__(self, master, *, settings: DatabaseSettings, message: str = "",
@@ -82,10 +81,10 @@ class DatabaseSetupDialog(ctk.CTkToplevel):
 
         self._build(message)
         self._toggle_auth()
-        # Các hẹn giờ được ghi lại để hủy khi hộp thoại đóng sớm (nếu không, Tk báo "invalid command
-        # name" khi tới giờ gọi hàm của một cửa sổ đã bị hủy).
-        # CTkToplevel tự đặt icon mặc định sau 200 ms -> đặt icon của ứng dụng sau thời điểm đó.
-        self._timers = [self.after(300, self._set_icon), self.after(80, self._bring_to_front)]
+        # Nội dung đã dựng xong: hiện hộp thoại và giữ quyền nhập liệu (xem AppToplevel). Lúc này cửa sổ chính
+        # thường đang ẩn (chưa đăng nhập) nên hộp thoại nằm giữa màn hình.
+        self.present(center_on=master, modal=True,
+                     focus=self.ent_server if not self.ent_server.get() else self.ent_password)
 
     # ------------------------------------------------------------------ dựng giao diện
     def _build(self, message: str) -> None:
@@ -200,32 +199,6 @@ class DatabaseSetupDialog(ctk.CTkToplevel):
                   "Mật khẩu được mã hóa bằng Windows DPAPI: chỉ tài khoản Windows này trên máy này "
                   "đọc được, không nằm trong mã nguồn hay tệp cài đặt."))\
             .grid(row=12, column=0, columnspan=2, padx=20, pady=(0, 16), sticky="w")
-
-    def _set_icon(self) -> None:
-        if self._closed:
-            return
-        try:
-            self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))
-        except (TclError, OSError, TypeError):
-            pass
-
-    def _bring_to_front(self) -> None:
-        """Đưa hộp thoại ra giữa màn hình, lên trên cùng và giữ quyền nhập liệu."""
-        if self._closed:
-            return
-        try:
-            self.update_idletasks()
-            width, height = self.winfo_width(), self.winfo_height()
-            x = max(0, (self.winfo_screenwidth() - width) // 2)
-            y = max(0, (self.winfo_screenheight() - height) // 3)
-            self.geometry(f"+{x}+{y}")
-            self.deiconify()
-            self.lift()
-            self.focus_force()
-            self.grab_set()
-            (self.ent_server if not self.ent_server.get() else self.ent_password).focus_set()
-        except TclError:
-            pass
 
     # ------------------------------------------------------------------ xử lý sự kiện
     def _toggle_auth(self) -> None:
@@ -375,9 +348,4 @@ class DatabaseSetupDialog(ctk.CTkToplevel):
     def destroy(self):
         """Đánh dấu đã đóng để kết quả thử kết nối còn đang chạy không chạm vào widget đã hủy."""
         self._closed = True
-        for timer in getattr(self, "_timers", ()):
-            try:
-                self.after_cancel(timer)
-            except (TclError, ValueError):
-                pass
         super().destroy()

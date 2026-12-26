@@ -285,6 +285,26 @@ class ChatConversationTests(ChatTestCase):
         self.wait(lambda: not page.list.buttons)
         self.assertIn(("disable", "c1"), self.client.calls)
 
+    def test_rename_dialog_is_prefilled_and_its_answer_is_tidied(self):
+        page = self.open_page()
+        opened = []
+
+        class FakeDialog:
+            answer = "  Tên   mới "
+
+            def __init__(self, master, **options):
+                opened.append((master, options))
+
+            def get_input(self):
+                return self.answer
+
+        with mock.patch.object(chat_window, "AppInputDialog", FakeDialog):
+            self.assertEqual(page._ask_title("Lỗi tem"), "Tên mới")
+            FakeDialog.answer = None                        # người dùng bấm Hủy
+            self.assertEqual(page._ask_title("Lỗi tem"), "")
+        self.assertIs(opened[0][0], page, "hộp thoại phải mở phía trên cửa sổ chứa trang")
+        self.assertEqual(opened[0][1]["initial_value"], "Lỗi tem")
+
     def test_copy_answer_and_suggestion(self):
         page = self.open_page()
         self.click(page, chat_window.SUGGESTIONS[0][:12])

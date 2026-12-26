@@ -11,6 +11,7 @@ Ngày rà soát: 26/12/2026. Phạm vi: toàn bộ mã trong `src/`, `update_app
   skill Claude (mục 2.7). 26 lỗi trong phần mới viết ở đợt này được tìm ra khi rà soát lại và sửa trước khi bàn
   giao (mục 2.6). 34 điểm đã xác nhận bằng cách đọc mã nhưng **chưa sửa**, kèm lý do và hướng xử lý (mục 3).
   76 dòng nghi vấn **chưa kiểm chứng**, phần lớn ở các trang sao lưu/giám sát SQL Server và ở script SQL (mục 4).
+  Sau khi bàn giao, 1 lỗi giao diện do người dùng báo đã được sửa (mục 2.8).
 - **Việc bạn cần tự làm** vì tôi không làm thay được: mục 1.
 - **Trạng thái kiểm thử sau khi sửa:** xem mục 6.
 
@@ -206,6 +207,15 @@ này. Cột cuối ghi cách bản sửa đã được thử (các script này k
 | 46 | Thấp | `--live-check` báo "XUNG ĐỘT" giả khi một procedure được hai migration định nghĩa (migration sau sửa bằng `CREATE OR ALTER`) | Đối tượng hợp lệ khi bất kỳ migration nào định nghĩa nó đã được ghi nhận | Câu SQL sinh ra qua được kiểm tra cú pháp trên SQL Server; chưa chạy trên CSDL có migration thật |
 | 47 | Thấp | Git thất bại (sai địa chỉ, mất mạng, sai commit): `new_app.py` và `template_changes.py` chỉ hiện traceback "exit status 128"; đường dẫn có dấu còn làm hỏng việc đọc lời báo | In lời báo của git, mã thoát 1 | Chạy thử, kể cả đường dẫn có dấu |
 | 48 | Thấp | `template_changes.py`: tệp có dấu cách hoặc chữ có dấu trong tên hiện diff "0 dòng" | Lấy danh sách tệp ở dạng không bọc nháy | Chạy trên một kho git thử |
+
+### 2.8. Sửa sau khi bàn giao: cửa sổ phụ "nháy" khi mở
+
+Lỗi do người dùng báo sau đợt rà soát. Số đo trước và sau khi sửa nằm ở mục `src/gui/app_toplevel.py` của
+[giai_thich_ma_nguon/04_gui_ha_tang.md](giai_thich_ma_nguon/04_gui_ha_tang.md).
+
+| # | Mức | Vấn đề | Đã sửa thế nào | Kiểm thử |
+|---|---|---|---|---|
+| 49 | Thấp | Bấm "Thêm tài khoản" ở trang chủ: một cửa sổ kiểu Tk (thanh tiêu đề sáng, icon lông vũ) hiện ra ở chỗ Windows tự chọn, biến mất, rồi hiện lại giữa cửa sổ chính với icon CustomTkinter, sau đó mới đổi sang icon của ứng dụng. Hộp thoại cấu hình CSDL, cửa sổ đăng nhập và hộp "Đổi tên cuộc trò chuyện" (`CTkInputDialog`, nút ghi "Ok"/"Cancel") bị cùng kiểu. Nguyên nhân: `CTkToplevel` của CustomTkinter 5.2.2 tự cho cửa sổ hiện sau 5 ms, ẩn rồi hiện lại sau mỗi lệnh `resizable()`, và tự đặt icon của nó sau 200 ms | Bốn cửa sổ dùng lớp chung `AppToplevel` (`src/gui/app_toplevel.py`; hộp đổi tên dùng `AppInputDialog` cùng tệp): cửa sổ ẩn cho tới khi dựng xong, `present()` cho hiện một lần, đã vẽ đủ nội dung, đúng vị trí và màu thanh tiêu đề; icon của thư viện bị từ chối. `main.py` đặt icon của ứng dụng làm icon mặc định cho mọi cửa sổ phụ | `test_gui_app_toplevel`, `test_gui_chat` |
 
 ---
 
@@ -428,6 +438,8 @@ pháp). Sửa chúng là sửa bảng và thủ tục có sẵn, nên phần nà
 | `tests/test_auth_adapter.py` | 8 | Đăng nhập ngoài với tài khoản liên kết nhiều nhà cung cấp |
 | `tests/test_gui_login_flows.py` | 6 | Đăng ký, quên mật khẩu, lỗi Google |
 | `tests/test_gui_doc_examples.py` | 4 | Ví dụ đi kèm tài liệu |
+| `tests/test_gui_app_toplevel.py` | 12 | Cửa sổ phụ hiện một lần, đúng chỗ, đúng icon, giữ con trỏ nhập liệu; hộp hỏi một dòng chữ (mục 2.8) |
+| `tests/test_gui_chat.py` | +1 | Hộp đổi tên được điền sẵn tiêu đề cũ (mục 2.8) |
 | `tests/test_app_smoke.py` | +3 | Khởi động lỗi, cấu hình bị khóa, báo trước khi khởi động lại |
 | `tests/test_update_server.py` | +4 | Máy chủ cập nhật chạy bằng thông số trong tệp |
 | `tests/test_db_machine_config.py` | +20 | Cấu hình của máy: lỗi đĩa, chủ sở hữu tệp và thư mục, thư mục lạ bị gạt sang bên, lệnh `icacls` thật trên thư mục tạm |
@@ -445,17 +457,17 @@ python .claude\skills\python-windows-app-template\scripts\run_checks.py
 python docs\giai_thich_ma_nguon\kiem_tra_tai_lieu.py
 ```
 
-Kết quả lần chạy cuối trước khi bàn giao (26/12/2026, Windows 11, Python 3.12):
+Kết quả lần chạy cuối (26/12/2026, Windows 11, Python 3.12; sau bản sửa ở mục 2.8):
 
 | Bước | Kết quả |
 |---|---|
 | Biên dịch `src`, `tests`, `tools` | Đạt |
 | Quét mật khẩu viết cứng và tệp cấu hình theo máy nằm trong git | Đạt |
-| `unittest` mức full (25 module) | 498 kiểm thử, đạt hết |
+| `unittest` mức full (26 module) | 511 kiểm thử, đạt hết |
 | `pytest` của `update_app` | 96 đạt, 1 bỏ qua |
 | Đối chiếu tài liệu giải thích mã nguồn với mã | 40 tài liệu, khớp hết |
 
-Ngoài ra đã thử tạo một app mới bằng `new_app.py` từ bản mã này (ẩn hai trang demo) rồi chạy
+Ngoài ra, trước bản sửa ở mục 2.8, đã thử tạo một app mới bằng `new_app.py` từ bản mã lúc đó (ẩn hai trang demo) rồi chạy
 `run_checks.py --level full` trong app đó: đạt, 497 kiểm thử. Phần kiểm thử của `update_app` không chạy trong lần thử
 này vì app thử chưa có môi trường ảo riêng của `update_app`.
 

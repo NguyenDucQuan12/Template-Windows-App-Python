@@ -1,6 +1,6 @@
 # Hạ tầng giao diện (BasePage, bảng, DPI, khay hệ thống, màn chờ)
 
-Nhóm tệp này là "nền móng" mà mọi trang giao diện đứng lên trên: lớp cha `BasePage` (chạy việc nặng ở luồng nền, hẹn giờ, màn hình chờ, dọn dẹp), các widget dùng chung (hộp nhật ký, bảng `ttk.Treeview`), cách nạp ảnh tiết kiệm bộ nhớ, giao diện chung của bảng, phần xử lý co giãn theo DPI của Windows và biểu tượng ở khay hệ thống. Các trang cụ thể (Trang chủ, Lập lịch, Cơ sở dữ liệu, Trò chuyện) chỉ gọi lại những công cụ ở đây, nên hiểu nhóm này là hiểu được "luật chơi" của toàn bộ phần giao diện.
+Nhóm tệp này là "nền móng" mà mọi trang giao diện đứng lên trên: lớp cha `BasePage` (chạy việc nặng ở luồng nền, hẹn giờ, màn hình chờ, dọn dẹp), các widget dùng chung (hộp nhật ký, bảng `ttk.Treeview`), cách nạp ảnh tiết kiệm bộ nhớ, giao diện chung của bảng, phần xử lý co giãn theo DPI của Windows, lớp cha `AppToplevel` của các cửa sổ phụ (hộp thoại, cửa sổ đăng nhập) và biểu tượng ở khay hệ thống. Các trang cụ thể (Trang chủ, Lập lịch, Cơ sở dữ liệu, Trò chuyện) chỉ gọi lại những công cụ ở đây, nên hiểu nhóm này là hiểu được "luật chơi" của toàn bộ phần giao diện.
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
@@ -9,6 +9,7 @@ Nhóm tệp này là "nền móng" mà mọi trang giao diện đứng lên trê
 | [`src/gui/images.py`](../../src/gui/images.py) | 51 | Nạp ảnh cho giao diện: thu nhỏ trước khi giữ trong RAM, dùng lại ảnh đã nạp |
 | [`src/gui/theme.py`](../../src/gui/theme.py) | 146 | Màu sắc, phông chữ, chiều cao dòng của bảng ttk; tự đổi theo DPI của màn hình |
 | [`src/gui/dpi.py`](../../src/gui/dpi.py) | 395 | Sửa cách CustomTkinter co giãn khi cửa sổ đổi màn hình; ẩn/hiện widget đặt bằng grid |
+| [`src/gui/app_toplevel.py`](../../src/gui/app_toplevel.py) | 292 | Lớp cha `AppToplevel` của mọi cửa sổ phụ: giữ cửa sổ ẩn lúc dựng nội dung, `present()` cho hiện một lần, đúng chỗ, đúng icon; hộp hỏi một dòng chữ `AppInputDialog` |
 
 Ba tệp còn lại của nhóm — biểu tượng khay hệ thống `src/gui/tray_icon.py` (133 dòng) và hai tệp của màn hình chờ `src/utils/modal_loading.py` (276 dòng), `src/utils/loading_gif.py` (300 dòng) — được giải thích ở tài liệu nối tiếp [04b_gui_khay_va_man_hinh_cho.md](04b_gui_khay_va_man_hinh_cho.md).
 
@@ -1772,3 +1773,474 @@ Cả hai hàm gọi lặp bao nhiêu lần cũng được: ẩn một widget đa
 - Thêm chỗ tự ẩn/hiện trang hay khung con mới: gọi `flush_pending_scaling(self)` ngay trước `grid(...)`, nếu không trang có thể hiện lên với kích thước của tỉ lệ cũ trong chốc lát sau khi đổi màn hình.
 - Với widget CustomTkinter, không dùng `grid_remove()`; dùng cặp hàm ở cuối tệp. Tệp `src/gui/sonla_window.py` (hiện không được tệp nào nhập) vẫn còn `grid_remove()`; nếu đưa trang đó vào dùng thì phải đổi. `hide_grid_widget()` không nhớ tùy chọn `in_`, nên không dùng cho widget được đặt vào khung khác với cha của nó.
 - Hàm đăng ký bằng `add_scaling_listener()` chỉ được gọi khi vòng kiểm tra phát hiện đổi DPI; lời gọi `ctk.set_widget_scaling()` không kích hoạt chúng.
+
+---
+
+## `src/gui/app_toplevel.py`
+
+**Vai trò.** Lớp `AppToplevel` là lớp cha của mọi cửa sổ phụ có thanh tiêu đề trong ứng dụng: cửa sổ đăng nhập `LoginWindow` (`src/gui/login_gui.py`), hộp thoại `DatabaseSetupDialog` (`src/gui/db_setup_dialog.py`) và hộp thoại `CreateAccountDialog` (`src/gui/home_window.py`). Nó kế thừa `CTkToplevel` của CustomTkinter và chặn bốn việc thư viện tự làm khiến cửa sổ "nháy" khi mở. Tệp không chứa nghiệp vụ; một cửa sổ phụ mới chỉ cần kế thừa lớp này và gọi `present()` ở dòng cuối của `__init__`. Cuối tệp có `AppInputDialog`, hộp thoại hỏi một dòng chữ dựng sẵn trên lớp này; nút "Đổi tên" của trang Trò chuyện (`src/gui/chat_window.py`) dùng nó.
+
+**Lỗi mà tệp này sửa.** Khi các hộp thoại còn dùng thẳng `CTkToplevel`, bấm "Thêm tài khoản" ở trang chủ thì thấy một cửa sổ kiểu Tk hiện ra, biến mất, rồi một cửa sổ CustomTkinter xuất hiện ở chỗ khác và đổi icon thêm lần nữa. Số đo trên Windows 11, giao diện tối, CustomTkinter 5.2.2 (mốc thời gian tính từ lúc bấm nút):
+
+| Người dùng thấy | Dùng thẳng `CTkToplevel` | Kế thừa `AppToplevel` |
+|---|---|---|
+| Số lần cửa sổ hiện ra | 2: hiện ở ~134 ms, biến mất ở ~191 ms, hiện lại ở ~278 ms | 1 |
+| Vị trí và kích thước | 2: lần đầu ở chỗ Windows tự chọn, lần sau mới ra giữa cửa sổ chính | 1: đúng chỗ ngay từ đầu |
+| Icon trên thanh tiêu đề | 3: lông vũ của Tk, rồi icon CustomTkinter, tới ~427 ms mới là icon ứng dụng | 1: icon ứng dụng |
+| Thanh tiêu đề lúc mới hiện | sáng, dù đang dùng giao diện tối | đúng theo giao diện |
+| Nội dung lúc mới hiện | chưa vẽ | đã vẽ đủ |
+
+Cột bên phải được giữ bằng bộ kiểm thử `tests/test_gui_app_toplevel.py`.
+
+**Bản đồ tệp**
+
+| Thành phần | Dòng | Nhiệm vụ |
+|---|---|---|
+| Docstring | 1–35 | Bốn việc của CustomTkinter gây nháy, cách lớp này xử lý, cách dùng |
+| Import, `logger` | 36–51 | Thư viện chuẩn, CustomTkinter, đường dẫn icon |
+| Hằng số | 53–60 | Tên icon của thư viện, mã thuộc tính thanh tiêu đề tối, thời gian chờ tối đa |
+| `AppToplevel.__init__()` | 63–80 | Tạo cửa sổ ở trạng thái ẩn, đặt icon của ứng dụng |
+| `destroy()` | 82–85 | Hủy lệnh hẹn còn chờ rồi đóng |
+| `wm_iconbitmap()`, `iconbitmap` | 87–94 | Từ chối icon mặc định của CustomTkinter |
+| `focus_get()`, `resizable()` | 96–117 | Không cho thư viện giật con trỏ; không cho nó ẩn/hiện lại cửa sổ |
+| `present()` | 119–164 | Đặt vị trí, cửa sổ cha, màu thanh tiêu đề rồi cho hiện |
+| `_apply_titlebar_color()` | 166–183 | Thanh tiêu đề sáng/tối theo giao diện |
+| `_hide_until_painted()` | 185–200 | Trong suốt cho tới khi vẽ xong lần đầu |
+| `_on_first_expose()`, `_reveal_on_next_idle()`, `_stop_listening_for_expose()` | 202–220 | Nhận biết lúc Tk vẽ xong |
+| `_cancel_reveal_jobs()`, `_reveal()` | 222–240 | Hủy lệnh hẹn; trả cửa sổ về đục |
+| `AppInputDialog.__init__()` | 243–279 | Hộp thoại hỏi một dòng chữ: nhãn, ô nhập, hai nút, phím Enter/Esc |
+| `_accept()`, `_cancel()`, `get_input()` | 281–292 | Ghi nhận hoặc hủy; chờ hộp thoại đóng rồi trả kết quả |
+
+### Dòng 1–35 — Docstring: vì sao cần lớp này và cách dùng
+
+```python
+"""
+Cửa sổ phụ dùng chung của ứng dụng (hộp thoại, cửa sổ đăng nhập): mở MỘT lần, đúng chỗ, đúng icon.
+
+Vấn đề của CustomTkinter 5.2.2
+------------------------------
+Dùng thẳng `CTkToplevel` thì cửa sổ "nháy" khi mở, vì thư viện lần lượt làm các việc sau:
+
+1. Tạo xong 5 ms là cho cửa sổ hiện ra, trong khi nội dung còn chưa được sắp xếp: người dùng thấy
+   một cửa sổ Tk với thanh tiêu đề sáng và icon lông vũ mặc định, ở vị trí do Windows tự chọn.
+2. Mỗi lần gọi `resizable()`, 10 ms sau thư viện ẩn cửa sổ đi rồi hiện lại để đổi màu thanh tiêu đề
+   -> cửa sổ biến mất rồi xuất hiện lại (lúc này mới ra dáng CustomTkinter).
+3. 200 ms sau khi tạo, thư viện đặt icon của CustomTkinter lên thanh tiêu đề, đè lên icon của
+   ứng dụng.
+4. Lúc tạo, thư viện nhớ ô đang giữ con trỏ nhập liệu ở cửa sổ cũ và 10 ms sau trả con trỏ về đó
+   -> hộp thoại vừa mở bị mất con trỏ.
+
+Ngoài ra, mọi cửa sổ Tk vừa hiện đều trống trong vài chục mili giây đầu (Windows cho hiện khung
+trước, Tk vẽ nội dung sau); ở giao diện tối còn thấy nền trắng lóe lên.
+
+Lớp `AppToplevel` giữ cửa sổ ẨN trong suốt lúc dựng nội dung. `present()` đặt vị trí, màu thanh tiêu
+đề, cho cửa sổ hiện ở dạng trong suốt hoàn toàn, chờ Tk vẽ xong lần đầu rồi mới trả về đục: người
+dùng chỉ thấy cửa sổ xuất hiện một lần, đã đủ nội dung. Icon của ứng dụng được đặt ngay từ đầu và
+không bị thư viện đè lên.
+
+Cách dùng
+---------
+    class MyDialog(AppToplevel):
+        def __init__(self, master):
+            super().__init__(master)
+            self.title("Tiêu đề")
+            ...                                   # dựng toàn bộ nội dung
+            self.present(center_on=master, modal=True, focus=self.first_entry)   # LUÔN là dòng cuối
+
+Quên gọi `present()` thì cửa sổ không bao giờ hiện. Hỏi một dòng chữ: dùng sẵn `AppInputDialog`.
+"""
+```
+
+Docstring ghi lại đúng bốn hành vi của `CTkToplevel` (tệp `windows/ctk_toplevel.py` của CustomTkinter 5.2.2) mà lớp này phải chặn. Cả bốn đều là lệnh `after()` do thư viện tự hẹn, nên không thể tắt bằng tham số; cách chặn là ghi đè đúng hàm mà lệnh hẹn đó sẽ gọi. Hai dòng cuối là quy ước sử dụng: `present()` luôn là dòng cuối của `__init__`.
+
+### Dòng 36–51 — Import và logger
+
+```python
+from __future__ import annotations                              # ◄ cho phép ghi kiểu dữ liệu mà không bị tính ngay lúc nạp tệp
+
+import ctypes                                                   # ◄ gọi hàm của Windows (user32.dll, dwmapi.dll) để đổi màu thanh tiêu đề
+import logging
+import os                                                       # ◄ `os.path.basename()`: lấy tên tệp từ một đường dẫn
+import sys                                                      # ◄ `sys.platform`: biết đang chạy trên Windows hay không
+import tkinter                                                  # ◄ `tkinter.Toplevel`, `tkinter.Misc`: lớp gốc của Tk, dùng để gọi thẳng và để ghi kiểu
+from tkinter import TclError                                    # ◄ lỗi Tk ném ra khi cửa sổ/lệnh không còn hợp lệ
+from typing import List, Optional
+
+import customtkinter as ctk                                     # ◄ `ctk.CTkToplevel` là lớp cha
+
+from utils.constants import IMAGE                               # ◄ bảng đường dẫn ảnh; ở đây chỉ lấy `ICO_IMG`
+from utils.resource import resource_path                        # ◄ đổi đường dẫn tài nguyên thành tuyệt đối, đúng cả khi đã đóng gói exe
+
+logger = logging.getLogger(__name__)                            # ◄ logger tên "gui.app_toplevel"
+```
+
+### Dòng 53–60 — Ba hằng số
+
+```python
+# Tên tệp icon mà CustomTkinter tự đặt cho mọi CTkToplevel sau khi tạo 200 ms
+CTK_DEFAULT_ICON = "CustomTkinter_icon_Windows.ico"             # ◄ so với tên tệp mà thư viện truyền vào `iconbitmap()`
+# Thuộc tính của Windows bật thanh tiêu đề tối (DWMWA_USE_IMMERSIVE_DARK_MODE); 19 là số cũ của
+# Windows 10 trước bản 20H1
+_DARK_TITLEBAR_ATTRIBUTES = (20, 19)                            # ◄ thử số 20 trước; Windows không nhận thì thử số 19
+# Cửa sổ trong suốt chờ Tk vẽ xong lần đầu; quá bấy nhiêu mili giây mà chưa có yêu cầu vẽ nào thì
+# vẫn cho hiện
+REVEAL_TIMEOUT_MS = 300                                         # ◄ tên không có dấu `_` đầu: bộ kiểm thử đổi giá trị này để thử lối dự phòng
+```
+
+`_DARK_TITLEBAR_ATTRIBUTES` là mã của thuộc tính "thanh tiêu đề tối" trong hàm `DwmSetWindowAttribute` của Windows. Windows 11 và Windows 10 từ bản 20H1 dùng số 20; các bản Windows 10 cũ hơn dùng số 19. CustomTkinter cũng thử theo đúng thứ tự này.
+
+### Dòng 63–80 — Lớp `AppToplevel` và `__init__()`: tạo cửa sổ ở trạng thái ẩn
+
+```python
+class AppToplevel(ctk.CTkToplevel):                             # ◄ kế thừa `CTkToplevel`: vẫn là cửa sổ CustomTkinter, chỉ đổi cách xuất hiện
+    """Cửa sổ phụ của ứng dụng: ẩn trong lúc dựng, `present()` cho hiện một lần duy nhất."""
+
+    def __init__(self, master=None, **kwargs):                  # ◄ `**kwargs`: chuyển nguyên các tham số khác (ví dụ `fg_color`) cho `CTkToplevel`
+        # Phải có trước super().__init__(): focus_get() và resizable() bên dưới đọc cờ này
+        self._presented = False                                 # ◄ False = `present()` chưa được gọi
+        self._revealed = False                                  # ◄ False = cửa sổ còn (hoặc sẽ còn) trong suốt
+        self._expose_binding: Optional[str] = None              # ◄ mã của hàm nghe `<Expose>`, để gỡ đúng hàm đó
+        # Mã các lệnh after()/after_idle() đang chờ, để hủy nếu cửa sổ bị đóng trước khi chúng chạy
+        self._reveal_jobs: List[str] = []
+        super().__init__(master, **kwargs)                      # ◄ tạo cửa sổ Tk; bên trong, thư viện đã gọi `focus_get()` của lớp này
+        # CTkToplevel vừa ẩn cửa sổ để đổi màu thanh tiêu đề và hẹn 5 ms sau cho hiện lại. Gọi
+        # withdraw() của chính nó để nó hiểu "cứ để ẩn": cửa sổ chỉ hiện khi present() được gọi.
+        self.withdraw()                                         # ◄ `withdraw()` của `CTkToplevel`: ẩn cửa sổ VÀ ghi nhớ là người lập trình muốn ẩn
+        try:
+            super().wm_iconbitmap(resource_path(IMAGE["ICO_IMG"]))  # ◄ `super()`: gọi thẳng bản của lớp cha, không qua bộ lọc ở dòng 88
+        except (TclError, OSError, TypeError):                  # ◄ tệp icon thiếu, hỏng hoặc đường dẫn là None
+            logger.warning("Không đặt được icon cho cửa sổ %s", type(self).__name__)  # ◄ icon chỉ để đẹp: ghi cảnh báo, cửa sổ vẫn dùng được
+```
+
+Thứ tự các dòng ở đây có lý do:
+
+- Bốn thuộc tính riêng (dòng 68–72) phải được gán TRƯỚC `super().__init__()`. Trong lúc khởi tạo, `CTkToplevel` gọi `self.focus_get()`; vì `self` là một `AppToplevel`, lời gọi đó chạy vào hàm ở dòng 96 và đọc `self._presented`. Gán sau thì chương trình dừng với `AttributeError`.
+- `CTkToplevel.__init__()` tự ẩn cửa sổ để đổi màu thanh tiêu đề rồi hẹn `after(5, ...)` cho hiện lại. Hàm hẹn đó kiểm tra một cờ: nếu trong lúc chờ có ai gọi `withdraw()` thì nó để nguyên cửa sổ ẩn. Dòng 76 gọi `withdraw()` chính là để bật cờ ấy.
+- Icon được đặt ngay (dòng 78), không chờ 300 ms như cách làm cũ. Khi Tk tạo lại khung cửa sổ (ở `resizable()`, `transient()`), nó tự gắn lại icon này.
+
+### Dòng 82–85 — `destroy()`: hủy lệnh hẹn trước khi đóng
+
+```python
+    def destroy(self):
+        """Hủy các lệnh hẹn còn chờ rồi mới đóng (không thì Tk báo "invalid command name")."""
+        self._cancel_reveal_jobs()                              # ◄ hẹn giờ dự phòng và các lệnh `after_idle` của bước chờ vẽ
+        super().destroy()                                       # ◄ `destroy()` của `CTkToplevel`: hủy cửa sổ và mọi widget con
+```
+
+Lệnh `after()` thuộc về cả ứng dụng chứ không thuộc riêng cửa sổ. Cửa sổ bị hủy mà lệnh hẹn còn đó thì tới giờ Tk gọi một hàm không còn tồn tại và báo `invalid command name`. Lớp con ghi đè `destroy()` (như `DatabaseSetupDialog`) phải gọi `super().destroy()` để bước dọn này vẫn chạy.
+
+### Dòng 87–94 — `wm_iconbitmap()`: từ chối icon của thư viện
+
+```python
+    # ------------------------------------------------------- chặn các việc gây nháy của thư viện
+    def wm_iconbitmap(self, bitmap=None, default=None):         # ◄ cùng chữ ký với hàm của Tk: `bitmap` = icon của cửa sổ này, `default` = icon mặc định của cả ứng dụng
+        """Đặt icon như thường lệ, trừ icon mặc định mà CustomTkinter tự đặt sau 200 ms."""
+        if bitmap is not None and os.path.basename(str(bitmap)) == CTK_DEFAULT_ICON:  # ◄ chỉ so TÊN TỆP: thư mục cài thư viện mỗi máy một khác
+            return None                                         # ◄ không làm gì: icon của ứng dụng đặt ở `__init__` được giữ nguyên
+        return super().wm_iconbitmap(bitmap, default)           # ◄ mọi icon khác (kể cả icon riêng do lớp con đặt) vẫn được nhận
+
+    iconbitmap = wm_iconbitmap                                  # ◄ hai tên, một hàm (xem giải thích bên dưới)
+```
+
+`CTkToplevel.__init__()` có dòng `self.after(200, lambda: self.iconbitmap(<icon của CustomTkinter>))`: 200 ms sau khi tạo, icon của thư viện đè lên bất cứ icon nào đã đặt. Cách làm cũ của dự án là hẹn đặt lại icon ở mốc 300 ms, nên trong 300 ms đầu người dùng thấy hai icon khác. Ở đây lời gọi của thư viện bị từ chối ngay từ gốc.
+
+Vì sao cần dòng 94: trong `tkinter`, `iconbitmap` và `wm_iconbitmap` là hai tên của cùng một hàm, được gán ở cấp lớp. Ghi đè `wm_iconbitmap` thì tên `iconbitmap` vẫn trỏ về hàm gốc của Tk, mà thư viện lại gọi bằng tên `iconbitmap`. Dòng 94 cho cả hai tên cùng trỏ về hàm có bộ lọc.
+
+### Dòng 96–117 — `focus_get()` và `resizable()`: hai việc thư viện hẹn sau 10 ms
+
+```python
+    def focus_get(self):
+        """
+        Widget đang giữ con trỏ nhập liệu; trước khi cửa sổ hiện thì trả None.
+
+        Lúc tạo cửa sổ, CTkToplevel hỏi hàm này để nhớ ô đang giữ con trỏ ở cửa sổ cũ rồi 10 ms sau
+        trả con trỏ về đó - tức là giật con trỏ khỏi ô mà present(focus=...) vừa chọn. Trả None thì
+        nó không hẹn việc đó.
+        """
+        return super().focus_get() if self._presented else None  # ◄ sau khi cửa sổ đã hiện thì trả lời như bình thường
+
+    def resizable(self, width=None, height=None):
+        """
+        Cho phép/không cho phép đổi kích thước cửa sổ.
+
+        Trước khi cửa sổ hiện: gọi thẳng Tk, bỏ qua lượt "ẩn rồi hiện lại" mà CTkToplevel hẹn sau
+        10 ms (màu thanh tiêu đề sẽ do present() đặt). Sau khi đã hiện: làm như CTkToplevel.
+        """
+        if self._presented:                                     # ◄ đã hiện rồi: để `CTkToplevel` xử lý (nó phải ẩn/hiện lại thì Windows mới vẽ lại thanh tiêu đề)
+            return super().resizable(width, height)
+        values = tkinter.Toplevel.resizable(self, width, height)  # ◄ gọi thẳng hàm của Tk, bỏ qua bản của `CTkToplevel`
+        self._last_resizable_args = ([], {"width": width, "height": height})  # ◄ `CTkToplevel` cũng ghi lại tham số theo đúng dạng này
+        return values                                           # ◄ giá trị trả về của Tk (hỏi trạng thái khi không truyền tham số)
+```
+
+**`focus_get()`.** Khi tạo cửa sổ, `CTkToplevel` hỏi "widget nào đang giữ con trỏ nhập liệu?" rồi hẹn `after(10, widget.focus)` để trả con trỏ về đó. Với một hộp thoại, widget đó là ô tìm kiếm hay nút bấm của cửa sổ chính, nên 10 ms sau khi hộp thoại mở, con trỏ bị kéo ngược về cửa sổ chính và ô được chọn ở `present(focus=...)` không nhận được phím. Đo thực tế: không có hàm này thì con trỏ nằm ở chính cửa sổ hộp thoại chứ không ở ô email. Trả `None` khiến thư viện không hẹn việc trả con trỏ.
+
+**`resizable()`.** Bản của `CTkToplevel` hẹn `after(10, ...)` gọi hàm đổi màu thanh tiêu đề; hàm đó ẩn cửa sổ, cho vòng lặp sự kiện chạy, rồi 5 ms sau cho hiện lại. Đây chính là lần "biến mất rồi hiện lại" mà người dùng thấy. Trước khi cửa sổ hiện thì không cần việc đó, vì `present()` sẽ tự đặt màu thanh tiêu đề.
+
+### Dòng 119–164 — `present()`: cho cửa sổ hiện ra, một lần
+
+```python
+    # ------------------------------------------------------------------ hiện cửa sổ
+    def present(self, *, center_on: Optional[tkinter.Misc] = None, modal: bool = False,  # ◄ dấu `*`: mọi tham số phải truyền theo tên
+                focus: Optional[tkinter.Misc] = None) -> None:
+        """
+        Cho cửa sổ hiện ra. Gọi MỘT lần, sau khi đã dựng xong toàn bộ nội dung.
+
+        - center_on: widget/cửa sổ làm mốc. Cửa sổ chứa nó đang hiện -> đặt cửa sổ này phía trên,
+          cân giữa theo chiều ngang và gắn làm cửa sổ con (luôn nằm trên, không có nút riêng trên
+          thanh tác vụ). None hoặc cửa sổ đó đang ẩn -> đặt giữa màn hình, là một cửa sổ độc lập.
+        - modal    : giữ quyền nhập liệu - không thao tác được cửa sổ khác của ứng dụng cho tới khi
+          đóng.
+        - focus    : ô nhận con trỏ nhập liệu ngay khi cửa sổ hiện.
+        """
+        if self._presented:                                     # ◄ gọi lần thứ hai không làm gì
+            return
+        self._presented = True                                  # ◄ từ đây `focus_get()` và `resizable()` làm việc như của `CTkToplevel`
+        try:
+            self.update_idletasks()                 # để Tk tính xong kích thước theo nội dung
+            owner = center_on.winfo_toplevel() if center_on is not None else None  # ◄ `winfo_toplevel()`: cửa sổ chứa widget làm mốc (truyền trang chủ thì nhận về cửa sổ chính)
+            if owner is not None and not owner.winfo_viewable():  # ◄ `winfo_viewable()`: cửa sổ đó có đang hiện trên màn hình không
+                owner = None                                    # ◄ cửa sổ mốc đang ẩn (ví dụ chưa đăng nhập): coi như không có mốc
+            width = max(self.winfo_width(), self.winfo_reqwidth())  # ◄ kích thước đang có, hoặc kích thước nội dung yêu cầu nếu Tk chưa kịp áp
+            height = max(self.winfo_height(), self.winfo_reqheight())
+            if owner is not None:
+                x = owner.winfo_rootx() + (owner.winfo_width() - width) // 2  # ◄ cân giữa theo chiều ngang của cửa sổ mốc
+                y = owner.winfo_rooty() + (owner.winfo_height() - height) // 3  # ◄ chia 3 thay vì 2: hơi cao hơn chính giữa, dễ nhìn hơn
+            else:
+                x = (self.winfo_screenwidth() - width) // 2     # ◄ không có mốc: cân giữa màn hình chính
+                y = (self.winfo_screenheight() - height) // 3
+            self.geometry(f"+{max(0, x)}+{max(0, y)}")          # ◄ chỉ đổi vị trí; `max(0, ...)` không để cửa sổ lọt ra ngoài mép trái/trên
+            self._hide_until_painted()                          # ◄ trong suốt hoàn toàn + hẹn trả về đục sau khi vẽ xong
+            if owner is not None:
+                self.transient(owner)                           # ◄ cửa sổ con của `owner`: luôn nằm trên nó, không có nút riêng trên thanh tác vụ
+            # Đặt màu thanh tiêu đề SAU resizable(), attributes() và transient(): các lệnh đó làm
+            # Tk tạo lại khung cửa sổ của Windows, khung mới quay về thanh tiêu đề sáng.
+            themed = self._apply_titlebar_color()               # ◄ True nếu Windows đã nhận màu
+            self.deiconify()                                    # ◄ cho cửa sổ hiện (lúc này còn trong suốt)
+            if not themed:
+                self._apply_titlebar_color()                    # ◄ khung cửa sổ lúc nãy chưa có: đặt lại ngay sau khi hiện
+            self.lift()                                         # ◄ đưa lên trên các cửa sổ khác
+            (focus if focus is not None else self).focus_force()  # ◄ giao con trỏ nhập liệu cho ô được chọn, hoặc cho chính cửa sổ
+            if modal:
+                self.grab_set()                                 # ◄ giữ quyền nhập liệu: cửa sổ khác của ứng dụng không nhận chuột/phím
+        except TclError:                                        # ◄ cửa sổ bị hủy giữa chừng, hoặc `grab_set()` bị từ chối
+            logger.warning("Không hiện được trọn vẹn cửa sổ %s", type(self).__name__, exc_info=True)
+            self._reveal()                                      # ◄ dù lỗi gì cũng không để cửa sổ kẹt ở trạng thái trong suốt
+```
+
+Trình tự trong `present()` không đổi chỗ được, vì ba lệnh `resizable()`, `attributes("-alpha", ...)` (lần đầu) và `transient()` đều làm Tk hủy khung cửa sổ của Windows rồi tạo khung mới. Khung mới có thanh tiêu đề sáng, nên màu thanh tiêu đề phải đặt sau cùng, ngay trước `deiconify()`:
+
+```text
+update_idletasks()        Tk tính kích thước theo nội dung                      (cửa sổ đang ẩn)
+geometry("+x+y")          đặt vị trí cuối cùng                                  (đang ẩn)
+_hide_until_painted()     trong suốt hoàn toàn; khung cửa sổ được tạo lại       (đang ẩn)
+transient(owner)          gắn cửa sổ cha; khung cửa sổ được tạo lại lần nữa     (đang ẩn)
+_apply_titlebar_color()   thanh tiêu đề sáng/tối cho khung cuối cùng            (đang ẩn)
+deiconify()               Windows cho cửa sổ hiện                               (hiện nhưng trong suốt)
+lift(), focus_force(), grab_set()
+... vòng lặp sự kiện vẽ nội dung ...
+_reveal()                 trả về đục: người dùng thấy cửa sổ, đã đủ nội dung
+```
+
+Mấy điểm dễ hỏi:
+
+- `update_idletasks()` chỉ chạy các việc Tk đang nợ về bố cục. Nó khác `update()`: `update()` còn xử lý cả chuột, phím và lệnh hẹn của mọi cửa sổ, tức là có thể chạy chen một hàm khác vào giữa lúc hộp thoại đang mở dở. `present()` không dùng `update()`.
+- Dòng 159 chỉ gọi `focus_force()` một lần, cho đúng ô cần nhận con trỏ. Nếu ô đó chưa kịp hiện, Tk tự ghi nhớ và giao con trỏ ngay khi nó hiện. Gọi thêm một lệnh lấy con trỏ khác sau dòng này sẽ xóa lời ghi nhớ đó.
+- `grab_set()` chỉ thành công với cửa sổ đang hiện, nên đứng sau `deiconify()`.
+- Vị trí tính theo `owner.winfo_rootx()` là mép vùng nội dung của cửa sổ mốc, còn `geometry()` đặt mép ngoài của khung; hộp thoại vì thế lệch sang trái đúng bằng bề dày viền cửa sổ (khoảng 8–12 điểm ảnh). Bộ kiểm thử chấp nhận sai lệch dưới 24 điểm ảnh.
+
+### Dòng 166–183 — `_apply_titlebar_color()`: thanh tiêu đề theo giao diện sáng/tối
+
+```python
+    def _apply_titlebar_color(self) -> bool:
+        """Đặt thanh tiêu đề sáng/tối theo giao diện đang dùng. Trả True nếu Windows đã nhận."""
+        if (not sys.platform.startswith("win")                  # ◄ không phải Windows: không có gì để làm
+                or self._deactivate_windows_window_header_manipulation):  # ◄ công tắc của CustomTkinter: True nghĩa là "đừng đụng vào thanh tiêu đề"
+            return True
+        try:
+            # Khung của Windows bọc ngoài cửa sổ Tk: thanh tiêu đề thuộc về khung này
+            frame = ctypes.windll.user32.GetParent(self.winfo_id())  # ◄ `winfo_id()`: mã cửa sổ Tk; `GetParent`: khung Windows chứa nó
+            if not frame:                                       # ◄ khung chưa được tạo (cửa sổ chưa từng được Tk đưa lên)
+                return False
+            dark = ctypes.c_int(1 if self._get_appearance_mode() == "dark" else 0)  # ◄ số nguyên 1 = tối, 0 = sáng, ở dạng Windows đọc được
+            for attribute in _DARK_TITLEBAR_ATTRIBUTES:
+                if ctypes.windll.dwmapi.DwmSetWindowAttribute(  # ◄ trả 0 nghĩa là Windows đã nhận
+                        frame, attribute, ctypes.byref(dark), ctypes.sizeof(dark)) == 0:  # ◄ `byref(dark)`: địa chỉ của giá trị; `sizeof(dark)`: số byte của nó
+                    return True
+        except (AttributeError, OSError, TclError):             # ◄ không có `windll` (không phải Windows), lỗi từ Windows, hoặc cửa sổ đã hủy
+            logger.debug("Không đặt được màu thanh tiêu đề", exc_info=True)  # ◄ mức debug: chỉ là màu thanh tiêu đề, cửa sổ vẫn dùng được
+        return False
+```
+
+Thanh tiêu đề không thuộc về Tk. Mỗi cửa sổ Tk nằm trong một khung do Windows vẽ; `GetParent()` lấy khung đó, còn `DwmSetWindowAttribute()` bảo Windows vẽ thanh tiêu đề của khung ở dạng tối hay sáng. `self._get_appearance_mode()` là hàm của CustomTkinter, trả `"dark"` hoặc `"light"` theo giao diện đang dùng. Màu được đặt khi cửa sổ còn ẩn, nên lúc hiện ra thanh tiêu đề đã đúng; CustomTkinter thì đặt màu cho cửa sổ đang hiện và phải ẩn/hiện lại để Windows vẽ lại.
+
+### Dòng 185–200 — `_hide_until_painted()`: trong suốt cho tới khi vẽ xong
+
+```python
+    # ------------------------------------------------------------------ chờ vẽ xong rồi mới hiện
+    def _hide_until_painted(self) -> None:
+        """
+        Cho cửa sổ trong suốt hoàn toàn và hẹn trả về đục ngay sau khi nội dung được vẽ lần đầu.
+
+        Windows gửi yêu cầu vẽ (<Expose>) cho từng widget; Tk gom lại và vẽ ở lượt rảnh kế tiếp của
+        vòng lặp sự kiện. Vì vậy: thấy <Expose> đầu tiên -> chờ qua lượt rảnh đó -> cho hiện.
+        Hẹn giờ REVEAL_TIMEOUT_MS là lối thoát khi không có yêu cầu vẽ nào (cửa sổ bị che kín, nằm
+        ngoài màn hình): một hộp thoại đang giữ quyền nhập liệu không bao giờ được phép vô hình.
+        """
+        try:
+            self.attributes("-alpha", 0.0)                      # ◄ độ đục 0 = trong suốt hoàn toàn; cửa sổ vẫn "hiện" với Windows nhưng mắt không thấy
+        except TclError:                                        # ◄ hệ thống không hỗ trợ độ trong suốt
+            return                                  # hệ thống không hỗ trợ: hiện như bình thường
+        self._expose_binding = self.bind("<Expose>", self._on_first_expose, add="+")  # ◄ `add="+"`: thêm hàm nghe, không thay hàm đã có; giá trị trả về dùng để gỡ
+        self._reveal_jobs.append(self.after(REVEAL_TIMEOUT_MS, self._reveal))  # ◄ lối dự phòng: sau 300 ms vẫn cho hiện dù chưa thấy yêu cầu vẽ
+```
+
+Windows cho một cửa sổ hiện ra trước, rồi mới yêu cầu chương trình vẽ nội dung. Với Tk và CustomTkinter, khoảng trống đó đo được là 70–120 ms cho hộp thoại "Tạo tài khoản": người dùng thấy một khung rỗng, và ở giao diện tối còn thấy nền trắng lóe lên trước khi nền tối được tô. Cho cửa sổ trong suốt trong đúng khoảng đó thì mắt chỉ thấy kết quả cuối.
+
+`<Expose>` là sự kiện Tk phát ra khi Windows yêu cầu vẽ một vùng. Hàm nghe gắn vào cửa sổ cũng nhận được `<Expose>` của mọi widget con, vì Tk chuyển sự kiện của widget con qua cửa sổ chứa nó.
+
+Hẹn giờ ở dòng 200 không phải để "chờ cho chắc". Bình thường cửa sổ hiện ra khoảng 20–45 ms sau khi `present()` trả về, do `<Expose>` kích hoạt. Hẹn giờ chỉ có tác dụng khi không có yêu cầu vẽ nào tới (cửa sổ bị che kín hoặc nằm ngoài màn hình): một hộp thoại đang giữ quyền nhập liệu mà vô hình thì cả ứng dụng trông như bị treo.
+
+### Dòng 202–220 — Nhận biết lúc Tk vẽ xong
+
+```python
+    def _on_first_expose(self, _event=None) -> None:            # ◄ Tk truyền vào đối tượng sự kiện; không dùng tới nên đặt tên `_event`
+        """Yêu cầu vẽ đầu tiên đã tới: thôi nghe <Expose>, chờ Tk vẽ ở lượt rảnh này rồi hiện."""
+        if self._stop_listening_for_expose():                   # ◄ chỉ làm một lần, dù `<Expose>` tới nhiều lần
+            self._reveal_jobs.append(self.after_idle(self._reveal_on_next_idle))  # ◄ `after_idle`: chạy khi vòng lặp sự kiện không còn sự kiện nào chờ
+
+    def _reveal_on_next_idle(self) -> None:
+        # Lượt rảnh này Tk đang vẽ các widget; lượt rảnh sau thì mọi thứ đã nằm trên màn hình
+        self._reveal_jobs.append(self.after_idle(self._reveal))  # ◄ hẹn thêm một lượt rảnh nữa rồi mới cho hiện
+
+    def _stop_listening_for_expose(self) -> bool:
+        """Gỡ hàm nghe <Expose>. Trả False nếu đã gỡ từ trước."""
+        binding, self._expose_binding = self._expose_binding, None  # ◄ lấy mã hàm nghe ra và xóa chỗ lưu trong cùng một dòng
+        if binding is None:
+            return False                                        # ◄ đã gỡ rồi (hoặc chưa từng gắn)
+        try:
+            self.unbind("<Expose>", binding)                    # ◄ gỡ đúng hàm nghe của lớp này, không đụng hàm nghe của lớp con
+        except TclError:
+            return False                                        # ◄ cửa sổ đã bị hủy
+        return True
+```
+
+Vì sao phải chờ HAI lượt rảnh. Tk không vẽ ngay khi nhận `<Expose>`; mỗi widget ghi lại "cần vẽ" và việc vẽ thật diễn ra ở lượt rảnh kế tiếp. Lệnh `after_idle` ở dòng 205 được đăng ký ngay khi `<Expose>` ĐẦU TIÊN tới, tức là trước lệnh vẽ của các widget nhận `<Expose>` sau đó, nên trong lượt rảnh ấy nó chạy trước chúng. Hẹn thêm một lượt (dòng 209) thì chắc chắn mọi widget đã vẽ xong.
+
+```text
+<Expose> đầu tiên ─► _on_first_expose()
+lượt rảnh 1:  _reveal_on_next_idle() ─► (các widget vẽ nội dung)
+lượt rảnh 2:  _reveal() ─► cửa sổ hiện rõ, đã đủ nội dung
+```
+
+### Dòng 222–240 — `_cancel_reveal_jobs()` và `_reveal()`
+
+```python
+    def _cancel_reveal_jobs(self) -> None:
+        jobs, self._reveal_jobs = self._reveal_jobs, []         # ◄ lấy danh sách ra và đặt lại danh sách rỗng trong cùng một dòng
+        for job in jobs:
+            try:
+                self.after_cancel(job)                          # ◄ lệnh đã chạy rồi thì Tk bỏ qua, không báo lỗi
+            except (TclError, ValueError):                      # ◄ cửa sổ đã hủy, hoặc mã lệnh không hợp lệ
+                pass
+
+    def _reveal(self) -> None:
+        """Trả cửa sổ về đục hoàn toàn (gọi nhiều lần vẫn an toàn)."""
+        if self._revealed:                                      # ◄ đã trả về đục rồi: gọi lại không làm gì
+            return
+        self._revealed = True                                   # ◄ đặt cờ trước khi làm, để lời gọi chen ngang (nếu có) dừng ở dòng 232
+        self._stop_listening_for_expose()                       # ◄ trường hợp đi theo lối hẹn giờ dự phòng: hàm nghe còn gắn, gỡ luôn
+        self._cancel_reveal_jobs()                              # ◄ hủy hẹn giờ dự phòng và lệnh `after_idle` còn chờ
+        try:
+            self.attributes("-alpha", 1.0)                      # ◄ độ đục 1 = hiện rõ hoàn toàn
+        except TclError:
+            pass                                    # cửa sổ đã bị hủy trước khi kịp hiện
+```
+
+`_reveal()` được gọi từ ba nơi: lượt rảnh thứ hai (đường bình thường), hẹn giờ dự phòng, và nhánh `except` của `present()`. Cả ba đều an toàn khi trùng nhau vì hàm tự kiểm tra `self._revealed`.
+
+### Dòng 243–279 — Lớp `AppInputDialog`: hộp thoại hỏi một dòng chữ
+
+```python
+class AppInputDialog(AppToplevel):                              # ◄ kế thừa `AppToplevel`: có sẵn mọi thứ ở trên, chỉ thêm nội dung
+    """
+    Hộp thoại hỏi một dòng chữ, thay cho `CTkInputDialog` của thư viện (nháy khi mở, mang icon
+    CustomTkinter, nút bấm tiếng Anh).
+
+        name = AppInputDialog(self, title="Đổi tên", text="Tên mới:", initial_value=old).get_input()
+
+    `get_input()` chờ tới khi hộp thoại đóng; trả chuỗi đã nhập, hoặc None nếu người dùng bấm
+    "Hủy", nhấn Esc hay đóng cửa sổ.
+    """
+
+    def __init__(self, master=None, *, title: str = "", text: str = "", initial_value: str = "",  # ◄ dấu `*`: sau `master`, mọi tham số phải truyền theo tên
+                 ok_text: str = "Đồng ý", cancel_text: str = "Hủy"):  # ◄ chữ trên hai nút, đổi được khi cần
+        super().__init__(master)                                # ◄ cửa sổ được tạo ở trạng thái ẩn, đã mang icon của ứng dụng
+        self._user_input: Optional[str] = None                  # ◄ None = chưa xác nhận; chỉ `_accept()` mới gán giá trị
+        self.title(title)
+        self.resizable(False, False)                            # ◄ gọi trước `present()` nên đi thẳng xuống Tk, không gây nháy
+        self.protocol("WM_DELETE_WINDOW", self._cancel)         # ◄ bấm nút X trên thanh tiêu đề = hủy
+
+        ctk.CTkLabel(self, text=text, width=320, wraplength=320, anchor="w", justify="left").grid(  # ◄ nhãn câu hỏi; `wraplength`: câu dài tự xuống dòng
+            row=0, column=0, padx=20, pady=(20, 8), sticky="ew")
+        self.entry = ctk.CTkEntry(self, width=320)              # ◄ ô nhập; tên không có `_` ở đầu để nơi gọi và bộ kiểm thử dùng được
+        self.entry.grid(row=1, column=0, padx=20, pady=(0, 16), sticky="ew")
+        if initial_value:
+            self.entry.insert(0, initial_value)                 # ◄ chèn vào vị trí 0, tức đầu ô
+            self.entry.select_range(0, "end")       # bôi đen sẵn: gõ là thay luôn chữ cũ
+
+        buttons = ctk.CTkFrame(self, fg_color="transparent")    # ◄ khung trong suốt chứa hai nút, để dồn cả hai về bên phải
+        buttons.grid(row=2, column=0, padx=20, pady=(0, 16), sticky="e")  # ◄ `sticky="e"`: bám mép phải của hộp thoại
+        ctk.CTkButton(buttons, text=cancel_text, width=90, fg_color="gray40", hover_color="gray30",  # ◄ nút phụ màu xám, giống nút "Hủy" của hộp thoại tạo tài khoản
+                      command=self._cancel).grid(row=0, column=0, padx=(0, 10))
+        ctk.CTkButton(buttons, text=ok_text, width=110, command=self._accept).grid(row=0, column=1)  # ◄ nút chính dùng màu chủ đạo của giao diện
+
+        # Gắn vào cửa sổ: phím nhấn ở ô nhập hay ở nút nào của hộp thoại cũng tới đây
+        self.bind("<Return>", self._accept)                     # ◄ Enter = đồng ý
+        self.bind("<Escape>", self._cancel)                     # ◄ Esc = hủy
+        self.present(center_on=master, modal=True, focus=self.entry)  # ◄ dòng cuối: hiện phía trên cửa sổ chứa `master`, giữ quyền nhập liệu, con trỏ ở ô nhập
+```
+
+Hộp thoại này thay cho `CTkInputDialog` của CustomTkinter. Lớp đó kế thừa `CTkToplevel` nên có đủ các tật ở đầu tệp (đo được: hiện 2 lần với 2 kích thước, mang icon CustomTkinter, nằm ở chỗ Windows tự chọn chứ không nằm trên cửa sổ chính), và thêm hai tật riêng: nút bấm ghi "Ok"/"Cancel", còn các widget thì được tạo trễ 10 ms, nên nơi gọi muốn điền sẵn chữ phải tự hẹn giờ chờ ô nhập xuất hiện. Ở đây mọi widget được tạo ngay trong `__init__`, nên `initial_value` được điền trực tiếp và bôi đen sẵn (dòng 266–268).
+
+Hai phím tắt gắn vào cửa sổ chứ không gắn vào ô nhập (dòng 277–278). Khi một phím được nhấn, Tk xét các hàm gắn ở widget đang giữ con trỏ rồi tới các hàm gắn ở cửa sổ chứa nó, nên Enter và Esc có tác dụng dù con trỏ đang ở ô nhập hay ở một nút.
+
+### Dòng 281–292 — `_accept()`, `_cancel()`, `get_input()`
+
+```python
+    def _accept(self, _event=None) -> None:                     # ◄ `_event`: gọi từ phím Enter thì Tk truyền sự kiện vào; gọi từ nút bấm thì không
+        self._user_input = self.entry.get()                     # ◄ lấy chữ TRƯỚC khi hủy cửa sổ: hủy rồi thì ô nhập không còn
+        self.destroy()                                          # ◄ `destroy()` của `AppToplevel`: hủy lệnh hẹn, đóng cửa sổ; Tk tự nhả quyền nhập liệu
+
+    def _cancel(self, _event=None) -> None:
+        self.destroy()                                          # ◄ không gán gì: `_user_input` vẫn là None
+
+    def get_input(self) -> Optional[str]:
+        """Chờ hộp thoại đóng rồi trả chuỗi đã nhập (None nếu người dùng hủy)."""
+        if self.winfo_exists():                                 # ◄ cửa sổ còn tồn tại thì mới chờ
+            self.wait_window(self)                              # ◄ dừng ở đây cho tới khi cửa sổ bị hủy; trong lúc đó giao diện vẫn chạy
+        return self._user_input                                 # ◄ chuỗi đã nhập, hoặc None
+```
+
+`get_input()` là hàm chặn: `wait_window()` chạy một vòng lặp sự kiện con, nên giao diện vẫn vẽ và nhận phím trong lúc chờ, nhưng dòng lệnh kế tiếp của nơi gọi chỉ chạy sau khi hộp thoại đóng. Nhờ vậy nơi gọi dùng nó như một câu hỏi – đáp trong một dòng, như `ChatPage._ask_title()` ở [08a_gui_tro_chuyen.md](08a_gui_tro_chuyen.md): `AppInputDialog(self, title=..., text=..., initial_value=current).get_input()`.
+
+Nơi gọi phải phân biệt hai kết quả: `None` là người dùng hủy (nút "Hủy", phím Esc, nút X); chuỗi rỗng là người dùng xóa hết chữ rồi bấm "Đồng ý".
+
+**Tóm tắt luồng chạy**
+
+- Lớp con gọi `super().__init__(master)`: cửa sổ được tạo, bị giữ ẩn, mang sẵn icon của ứng dụng.
+- Lớp con dựng nội dung. `resizable()` gọi thẳng Tk; cửa sổ vẫn ẩn.
+- Dòng cuối của lớp con gọi `present(...)`: tính vị trí → trong suốt → gắn cửa sổ cha → màu thanh tiêu đề → `deiconify()` → con trỏ nhập liệu → quyền nhập liệu.
+- Vòng lặp sự kiện vẽ nội dung; `<Expose>` đầu tiên → hai lượt rảnh → `_reveal()`: người dùng thấy cửa sổ.
+- 200 ms sau khi tạo, CustomTkinter gọi `iconbitmap()` với icon của nó: bị `wm_iconbitmap()` từ chối.
+- Khi đóng: `destroy()` hủy lệnh hẹn còn chờ rồi hủy cửa sổ.
+- `AppInputDialog(...)` đi đúng các bước trên; `get_input()` chờ tới khi nó đóng rồi trả chuỗi đã nhập hoặc `None`.
+
+**Lưu ý khi sửa tệp này**
+
+- Tệp bám vào bốn lệnh hẹn bên trong `CTkToplevel` của CustomTkinter 5.2.2 (5 ms, 10 ms ở `resizable()`, 10 ms trả con trỏ, 200 ms đặt icon). Nâng phiên bản thư viện thì đọc lại `windows/ctk_toplevel.py` của bản mới và chạy `python -m unittest tests.test_gui_app_toplevel -v`; ca `test_window_is_shown_exactly_once` sẽ đỏ nếu cửa sổ lại hiện hai lần.
+- Cửa sổ phụ mới có thanh tiêu đề: kế thừa `AppToplevel`, gọi `present()` ở dòng cuối `__init__`, không tự hẹn `after()` để đặt icon hay đặt vị trí. Tooltip không viền của trang tổng quan sao lưu (`src/gui/backup_page/dashboard_frame.py`) vẫn dùng `CTkToplevel` vì nó không có thanh tiêu đề và tự điều khiển việc hiện/ẩn.
+- Cần hỏi một dòng chữ: dùng `AppInputDialog(...).get_input()`, không dùng `ctk.CTkInputDialog` (nháy, icon CustomTkinter, nút tiếng Anh).
+- Không thêm `update()` vào `present()`. Lệnh đó cho các sự kiện khác chạy chen vào giữa lúc cửa sổ đang mở dở.
+- Lớp con ghi đè `destroy()` phải gọi `super().destroy()`.
+- `main.py` còn đặt icon mặc định cho cả ứng dụng (`iconbitmap(default=...)`), nên cửa sổ không kế thừa lớp này cũng không mang icon lông vũ của Tk; nhưng chỉ lớp này mới chặn được icon CustomTkinter ở mốc 200 ms.

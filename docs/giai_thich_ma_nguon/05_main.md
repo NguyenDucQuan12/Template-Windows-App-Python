@@ -4,7 +4,7 @@ Tệp này là nơi phần mềm bắt đầu chạy và là nơi ghép mọi th
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/main.py`](../../src/main.py) | 1195 | Cửa sổ chính `App`, hàm khởi động `run_app()` và các lệnh dòng lệnh của exe |
+| [`src/main.py`](../../src/main.py) | 1199 | Cửa sổ chính `App`, hàm khởi động `run_app()` và các lệnh dòng lệnh của exe |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-25. Sau khi sửa mã, chạy
 > `python docs/giai_thich_ma_nguon/kiem_tra_tai_lieu.py` để biết đoạn nào đã lệch.
@@ -40,20 +40,20 @@ Tệp này là nơi phần mềm bắt đầu chạy và là nơi ghép mọi th
 | Cấu hình cấp module | 78–99 | Logger gốc, giảm nhật ký của thư viện, tên kênh đánh thức cửa sổ |
 | `_load_update_service()` | 102–109 | Tạo `UpdateService`, chịu được tệp cấu hình hỏng |
 | `App.__init__()` | 111–267 | Tạo cửa sổ và ghép mọi thành phần |
-| Icon, bắt lỗi callback, điều hướng, sáng/tối | 269–311 | Các hàm phục vụ khởi tạo |
-| Thông báo | 313–385 | Bật/tắt nguồn máy chủ, bong bóng khay, báo lỗi tác vụ cho người quản lý lịch (`_can_manage_schedule()`) |
-| `_register_scheduled_jobs()` | 387–399 | Đăng ký tác vụ tự động dựng sẵn |
-| Đăng xuất | 401–494 | Xóa phiên, hủy trang, quay về màn hình đăng nhập |
-| Cập nhật phần mềm | 496–598 | Tải ngầm, khởi động lại khẩn, tìm cửa sổ đang hiện để báo (`_visible_window()`), cài khi thoát |
-| Điều hướng | 600–680 | Kiểm tra quyền, tạo trang theo nhu cầu, chuyển trang |
-| Đóng ứng dụng | 682–748 | Thuộc tính `closing`, hỏi xác nhận, dọn tài nguyên một lần, thu hồi phiên ngắn |
-| Cấu hình CSDL | 750–846 | Mở hộp thoại, áp thông số mới |
-| Đăng nhập | 848–965 | Mở cửa sổ đăng nhập, nhận kết quả, mở trang đầu tiên |
-| Ẩn/hiện và khay | 967–1045 | Nút X, thu xuống khay, khôi phục cửa sổ |
-| Bắt lỗi toàn cục, báo lỗi khởi động | 1048–1072 | `_install_exception_hooks()`, `_show_fatal_error()` |
-| `_discard_broken_window()` | 1075–1091 | Hủy cửa sổ dở dang khi `App.__init__()` lỗi |
-| `run_app()` | 1094–1165 | Trình tự khởi động có giao diện |
-| Khối `__main__` | 1167–1195 | Chọn lệnh dòng lệnh hay giao diện |
+| Icon, bắt lỗi callback, điều hướng, sáng/tối | 269–315 | Các hàm phục vụ khởi tạo |
+| Thông báo | 317–389 | Bật/tắt nguồn máy chủ, bong bóng khay, báo lỗi tác vụ cho người quản lý lịch (`_can_manage_schedule()`) |
+| `_register_scheduled_jobs()` | 391–403 | Đăng ký tác vụ tự động dựng sẵn |
+| Đăng xuất | 405–498 | Xóa phiên, hủy trang, quay về màn hình đăng nhập |
+| Cập nhật phần mềm | 500–602 | Tải ngầm, khởi động lại khẩn, tìm cửa sổ đang hiện để báo (`_visible_window()`), cài khi thoát |
+| Điều hướng | 604–684 | Kiểm tra quyền, tạo trang theo nhu cầu, chuyển trang |
+| Đóng ứng dụng | 686–752 | Thuộc tính `closing`, hỏi xác nhận, dọn tài nguyên một lần, thu hồi phiên ngắn |
+| Cấu hình CSDL | 754–850 | Mở hộp thoại, áp thông số mới |
+| Đăng nhập | 852–969 | Mở cửa sổ đăng nhập, nhận kết quả, mở trang đầu tiên |
+| Ẩn/hiện và khay | 971–1049 | Nút X, thu xuống khay, khôi phục cửa sổ |
+| Bắt lỗi toàn cục, báo lỗi khởi động | 1052–1076 | `_install_exception_hooks()`, `_show_fatal_error()` |
+| `_discard_broken_window()` | 1079–1095 | Hủy cửa sổ dở dang khi `App.__init__()` lỗi |
+| `run_app()` | 1098–1169 | Trình tự khởi động có giao diện |
+| Khối `__main__` | 1171–1199 | Chọn lệnh dòng lệnh hay giao diện |
 
 ### Dòng 1–14 — Docstring: thông tin tác giả
 
@@ -398,7 +398,7 @@ class App(ctk.CTk):                    # ◄ kế thừa cửa sổ gốc của 
 
 Khi cấu hình CSDL bị khóa và đang hỏng, `open_database_setup()` báo lỗi rồi thoát ngay bên trong `__init__()`. Lúc đó `run_app()` vẫn nhận về một `App` nhưng cửa sổ đã bị hủy. Vì vậy `run_app()` xem thuộc tính `closing` ngay sau khi tạo `App`: đã đóng thì trả mã 1 và không gọi `mainloop()` (gọi trên cửa sổ đã hủy sẽ ném `TclError`).
 
-### Dòng 269–311 — Icon, bắt lỗi callback, thanh điều hướng, sáng/tối
+### Dòng 269–315 — Icon, bắt lỗi callback, thanh điều hướng, sáng/tối
 
 ```python
     # ------------------------------------------------------------------
@@ -407,7 +407,11 @@ Khi cấu hình CSDL bị khóa và đang hỏng, `open_database_setup()` báo l
     def _set_window_icon(self):
         """Đặt icon cửa sổ; thiếu/hỏng icon thì bỏ qua chứ không làm sập chương trình."""
         try:
-            self.iconbitmap(resource_path(IMAGE["ICO_IMG"]))      # ◄ icon ở góc cửa sổ và thanh tác vụ
+            icon = resource_path(IMAGE["ICO_IMG"])
+            self.iconbitmap(icon)                                 # ◄ icon ở góc cửa sổ chính và thanh tác vụ
+            # Icon mặc định cho MỌI cửa sổ phụ mở ra sau này (kể cả cửa sổ không kế thừa AppToplevel):
+            # không cửa sổ nào của ứng dụng còn mang icon lông vũ của Tk.
+            self.iconbitmap(default=icon)                         # ◄ tham số default: áp cho cả các cửa sổ tạo sau
         except (TclError, OSError, TypeError):
             logger.error("Không thể thiết lập icon cho chương trình")
 
@@ -448,9 +452,11 @@ Khi cấu hình CSDL bị khóa và đang hỏng, `open_database_setup()` báo l
         self._appearance_mode = appearance.set_mode(new_appearance_mode, path=self._ui_settings_path)
 ```
 
+`_set_window_icon()` gọi `iconbitmap()` hai lần với hai nghĩa khác nhau. Lần đầu đặt icon cho riêng cửa sổ chính. Lần hai, với `default=`, bảo Tk dùng icon đó cho mọi cửa sổ phụ chưa có icon riêng, nên hộp thoại nào của ứng dụng cũng mang cùng một icon ngay từ lúc xuất hiện. Các cửa sổ kế thừa `AppToplevel` còn tự đặt icon và chặn việc CustomTkinter đè icon của nó lên sau 200 ms (xem [04_gui_ha_tang.md](04_gui_ha_tang.md)).
+
 Việc ẩn nút theo quyền không diễn ra trong `create_navigation()`. Lúc tạo, mọi nút đều được đặt vào lưới; `login_success()` mới gọi `apply_permissions()`. Người dùng không thấy các nút thừa vì cửa sổ chính đang ẩn.
 
-### Dòng 313–345 — Bật và tắt nguồn thông báo từ máy chủ
+### Dòng 317–349 — Bật và tắt nguồn thông báo từ máy chủ
 
 ```python
     # ------------------------------------------------------------------
@@ -491,7 +497,7 @@ Việc ẩn nút theo quyền không diễn ra trong `create_navigation()`. Lúc
 
 Đối tượng `NotificationServerSource` đã `stop()` thì không `start()` lại được, nên mỗi lần đăng nhập phải tạo mới. `stop(timeout=0)` vẫn an toàn: sau lời gọi này, nguồn cũ không ghi thêm được gì vào kho thông báo.
 
-### Dòng 347–360 — `_on_new_notification()`: bong bóng khay
+### Dòng 351–364 — `_on_new_notification()`: bong bóng khay
 
 ```python
     # ◄ TopBar chuyển hàm này cho chuông; chuông gọi khi kho có thông báo mới
@@ -515,7 +521,7 @@ Việc ẩn nút theo quyền không diễn ra trong `create_navigation()`. Lúc
 
 Hàm này chạy trên luồng giao diện nên hỏi `self.state()` được. Cửa sổ đang mở thì không hiện bong bóng, vì số trên chuông đã đủ báo.
 
-### Dòng 361–386 — Báo lỗi tác vụ tự động cho đúng người
+### Dòng 365–390 — Báo lỗi tác vụ tự động cho đúng người
 
 ```python
     def _on_scheduler_event(self, event):       # ◄ JobScheduler gọi sau mỗi lượt chạy, lượt lỡ, lượt bỏ qua
@@ -551,7 +557,7 @@ Hàm này chạy trên luồng giao diện nên hỏi `self.state()` được. C
 
 `_on_scheduler_event()` không được chạm vào widget nào vì nó chạy ở luồng của bộ lập lịch. `NotificationCenter.add()` có khóa nên gọi từ luồng nào cũng được. Bộ lập lịch còn phát hai loại sự kiện khác là `executed` và `skipped`; hàm này bỏ qua cả hai.
 
-### Dòng 387–399 — `_register_scheduled_jobs()`: đăng ký tác vụ
+### Dòng 391–403 — `_register_scheduled_jobs()`: đăng ký tác vụ
 
 ```python
     # ------------------------------------------------------------------
@@ -571,7 +577,7 @@ Hàm này chạy trên luồng giao diện nên hỏi `self.state()` được. C
 
 Khi viết công việc mới, nhớ rằng mặc định nó chạy ở luồng nền. Muốn động tới giao diện thì đặt `run_on_ui=True` hoặc gọi `self.ui.post(...)`.
 
-### Dòng 401–440 — `logout()`: hỏi, xóa phiên trên máy, xóa trạng thái
+### Dòng 405–444 — `logout()`: hỏi, xóa phiên trên máy, xóa trạng thái
 
 ```python
     # ------------------------------------------------------------------
@@ -617,7 +623,7 @@ Khi viết công việc mới, nhớ rằng mặc định nó chạy ở luồng
             self.top_bar.set_title("")
 ```
 
-### Dòng 442–467 — `logout()`: quay lại màn hình đăng nhập, thu hồi token
+### Dòng 446–471 — `logout()`: quay lại màn hình đăng nhập, thu hồi token
 
 ```python
             # Ẩn cửa sổ chính, xóa các frame và ẩn các nút nav
@@ -650,7 +656,7 @@ Khi viết công việc mới, nhớ rằng mặc định nó chạy ở luồng
 
 Thu hồi trên máy chủ là lời gọi mạng, có thể chậm vài giây khi mất kết nối. Vì vậy màn hình đăng nhập mở ra trước, việc thu hồi chạy sau ở luồng nền.
 
-### Dòng 469–494 — `_clear_session_frames()`: hủy mọi trang đã tạo
+### Dòng 473–498 — `_clear_session_frames()`: hủy mọi trang đã tạo
 
 ```python
     def _clear_session_frames(self):            # ◄ dùng khi đăng xuất và khi thoát
@@ -681,7 +687,7 @@ Thu hồi trên máy chủ là lời gọi mạng, có thể chậm vài giây k
         self._update_nav_button_colors("")      # ◄ chuỗi rỗng không trùng tên nút nào
 ```
 
-### Dòng 496–526 — Tải ngầm bản mới theo chu kỳ
+### Dòng 500–530 — Tải ngầm bản mới theo chu kỳ
 
 ```python
     # ------------------------------------------------------------------
@@ -719,7 +725,7 @@ Thu hồi trên máy chủ là lời gọi mạng, có thể chậm vài giây k
 
 Hàm có hai nơi gọi: vòng hẹn giờ ở trên và tác vụ `check_for_update()` trong `src/schedule_work/builtin_tasks.py`. Việc kiểm tra `self._update_task.done` giúp hai nơi không cùng mở Updater.
 
-### Dòng 528–561 — Nhận bản đã tải và hẹn khởi động lại khẩn
+### Dòng 532–565 — Nhận bản đã tải và hẹn khởi động lại khẩn
 
 ```python
     def _on_update_staged(self, staged):
@@ -761,7 +767,7 @@ Hàm có hai nơi gọi: vòng hẹn giờ ở trên và tác vụ `check_for_up
 
 **Tình huống ở màn hình đăng nhập.** Bản vá khẩn có thể tải xong khi chưa ai đăng nhập. Lúc đó icon khay chưa có và cửa sổ chính đang `withdrawn`, nên hộp thoại được gắn với cửa sổ đăng nhập hoặc hộp thoại cấu hình CSDL. Người dùng luôn biết trước vì sao phần mềm sắp tự đóng.
 
-### Dòng 563–598 — Tìm cửa sổ đang hiện, giao việc cho Updater, cài khi thoát
+### Dòng 567–602 — Tìm cửa sổ đang hiện, giao việc cho Updater, cài khi thoát
 
 ```python
     def _visible_window(self):                  # ◄ _schedule_force_restart() dùng để chọn cửa sổ cha cho hộp thoại
@@ -805,7 +811,7 @@ Hàm có hai nơi gọi: vòng hẹn giờ ở trên và tác vụ `check_for_up
 
 **Khi Updater không nhận việc.** `spawn_apply()` trả `False` (ví dụ không mở được `Updater.exe`) thì phần mềm vẫn chạy tiếp và cờ `_force_restart_pending` được hạ xuống. Lượt kiểm tra cập nhật kế tiếp (chu kỳ 4 giờ) sẽ báo và hẹn khởi động lại lần nữa. Nếu người dùng thoát trước đó, `_install_update_on_exit()` thử giao gói chờ thêm một lần.
 
-### Dòng 600–635 — Quyền truy cập, tạo trang theo nhu cầu, gọi hook của trang
+### Dòng 604–639 — Quyền truy cập, tạo trang theo nhu cầu, gọi hook của trang
 
 ```python
     # ------------------------------------------------------------------
@@ -850,7 +856,7 @@ Hàm có hai nơi gọi: vòng hẹn giờ ở trên và tác vụ `check_for_up
 
 Kiểm tra quyền ở đây chỉ quyết định trang nào mở được trên giao diện. Quyền thật sự với dữ liệu phải do stored procedure trên SQL Server kiểm tra.
 
-### Dòng 637–680 — `show_nav()` và `denied_function()`: chuyển trang
+### Dòng 641–684 — `show_nav()` và `denied_function()`: chuyển trang
 
 ```python
     def show_nav(self, nav_name: str):
@@ -901,7 +907,7 @@ Kiểm tra quyền ở đây chỉ quyết định trang nào mở được trê
 
 Trang tự khai báo `on_show()` và `on_hide()` nếu cần, ví dụ nạp lại dữ liệu khi hiện và ngừng hẹn giờ khi ẩn. Không khai báo thì `App` bỏ qua.
 
-### Dòng 682–700 — `closing` và `on_closing()`: hỏi rồi thoát
+### Dòng 686–704 — `closing` và `on_closing()`: hỏi rồi thoát
 
 ```python
     # ------------------------------------------------------------------
@@ -927,7 +933,7 @@ Trang tự khai báo `on_show()` và `on_hide()` nếu cần, ví dụ nạp l�
 
 `closing` cho mã bên ngoài lớp đọc trạng thái thoát mà không phải chạm vào biến nội bộ `_closing`.
 
-### Dòng 701–736 — `destroy()`: dọn dẹp một lần
+### Dòng 705–740 — `destroy()`: dọn dẹp một lần
 
 ```python
     def destroy(self):                          # ◄ ghi đè destroy() của Tk nên không thể thoát mà quên dọn dẹp
@@ -972,7 +978,7 @@ Trang tự khai báo `on_show()` và `on_hide()` nếu cần, ví dụ nạp l�
 
 Các bước chờ cộng lại có thể mất vài giây: tối đa 3 giây thu hồi phiên, khoảng 2 giây cho bộ lập lịch và 2 giây cho khay. Trong lúc đó cửa sổ đứng yên. Công việc tự động chạy ở luồng nền quá 2 giây thì không được chờ tiếp.
 
-### Dòng 738–748 — `_revoke_unremembered_session()`: thu hồi phiên ngắn
+### Dòng 742–752 — `_revoke_unremembered_session()`: thu hồi phiên ngắn
 
 ```python
     def _revoke_unremembered_session(self, auth: Optional[AuthSession]) -> None:
@@ -990,7 +996,7 @@ Các bước chờ cộng lại có thể mất vài giây: tối đa 3 giây th
 
 Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, lời gọi CSDL có thể chờ lâu hơn nhiều. Luồng riêng cộng với `join(timeout=...)` đặt được giới hạn 3 giây.
 
-### Dòng 750–784 — `open_database_setup()`: điều kiện mở và trường hợp bị khóa
+### Dòng 754–788 — `open_database_setup()`: điều kiện mở và trường hợp bị khóa
 
 ```python
     # ------------------------------------------------------------------
@@ -1030,7 +1036,7 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
             return
 ```
 
-### Dòng 785–803 — `open_database_setup()`: chọn lời nhắc và mở hộp thoại
+### Dòng 789–807 — `open_database_setup()`: chọn lời nhắc và mở hộp thoại
 
 ```python
         if isinstance(problem, DatabaseNotConfiguredError):    # ◄ máy mới, chưa từng cấu hình: lời nhắc hướng dẫn
@@ -1056,7 +1062,7 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
 
 `DatabaseNotConfiguredError` là lớp con của `DatabaseConfigError`, nên phải xét trước. Đảo hai nhánh thì người dùng máy mới sẽ thấy lời báo lỗi thay cho lời hướng dẫn.
 
-### Dòng 805–846 — Áp thông số mới, hủy cấu hình, yêu cầu từ màn hình đăng nhập
+### Dòng 809–850 — Áp thông số mới, hủy cấu hình, yêu cầu từ màn hình đăng nhập
 
 ```python
     def _on_database_configured(self, settings: DatabaseSettings):
@@ -1105,7 +1111,7 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
 
 `_apply_database()` không phải cập nhật trang nào. Hàm chỉ chạy khi chưa đăng nhập, lúc đó `self.frames` đang rỗng; các trang tạo sau sẽ nhận dịch vụ mới. Nếu bạn thêm một đối tượng sống lâu có giữ `database_service`, hãy cập nhật nó trong hàm này.
 
-### Dòng 848–881 — Đóng cửa sổ đăng nhập; mở lại cửa sổ đang có
+### Dòng 852–885 — Đóng cửa sổ đăng nhập; mở lại cửa sổ đang có
 
 ```python
     # ------------------------------------------------------------------
@@ -1144,7 +1150,7 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
             return
 ```
 
-### Dòng 883–918 — Tạo `LoginWindow` và nhận kết quả
+### Dòng 887–922 — Tạo `LoginWindow` và nhận kết quả
 
 ```python
         self._login_generation += 1
@@ -1187,7 +1193,7 @@ Không gọi thẳng `revoke()` trên luồng giao diện vì khi mất mạng, 
 
 `self.ui.post(hàm, tham số...)` chỉ xếp hàng. `LoginWindow` gọi callback xong rồi tự hủy; `login_success()` chạy ở nhịp kiểm tra hàng đợi sau đó. Nhờ vậy cửa sổ đăng nhập không bị hủy ngay giữa lúc hàm của nó còn đang chạy.
 
-### Dòng 920–965 — `login_success()` và `close_login_window()`
+### Dòng 924–969 — `login_success()` và `close_login_window()`
 
 ```python
     def login_success(self, auth):
@@ -1242,7 +1248,7 @@ Dòng "Gọi kiểm tra cập nhật" trong docstring là mô tả cũ. Hiện v
 
 Ví dụ với danh sách trang hiện tại: Admin được đưa vào Trang chủ, còn User và Guest vào trang Trò chuyện, vì Trang chủ chỉ dành cho Admin.
 
-### Dòng 967–1009 — Nút X và thu xuống khay
+### Dòng 971–1013 — Nút X và thu xuống khay
 
 ```python
     # ------------------------------------------------------------------
@@ -1292,7 +1298,7 @@ Ví dụ với danh sách trang hiện tại: Admin được đưa vào Trang ch
 
 Menu khay hiện không đi qua `on_quit()`: `TrayIcon` được giao thẳng một `lambda` gọi `on_closing(force_close=True)` và tự đưa nó qua `ui.post`. `on_quit()` chỉ còn được `quit_app_from_tray_icon()` ở khối dưới gọi.
 
-### Dòng 1011–1045 — Khôi phục cửa sổ, tạo icon khay, khay bị lỗi
+### Dòng 1015–1049 — Khôi phục cửa sổ, tạo icon khay, khay bị lỗi
 
 ```python
     def restore_window(self):
@@ -1332,7 +1338,7 @@ Menu khay hiện không đi qua `on_quit()`: `TrayIcon` được giao thẳng m�
         messagebox.showwarning("Khay hệ thống", "Không thể chạy biểu tượng khay. Cửa sổ được giữ mở.", parent=self)
 ```
 
-### Dòng 1048–1072 — Bắt lỗi toàn cục và báo lỗi khi chưa có cửa sổ
+### Dòng 1052–1076 — Bắt lỗi toàn cục và báo lỗi khi chưa có cửa sổ
 
 ```python
 def _install_exception_hooks():
@@ -1364,7 +1370,7 @@ def _show_fatal_error(message: str):
 
 Có ba lưới bắt lỗi, mỗi lưới lo một nơi: `report_callback_exception()` cho hàm do Tk gọi, `sys.excepthook` cho luồng chính, `threading.excepthook` cho luồng nền. Hai hook ở đây chỉ ghi nhật ký; người dùng không thấy hộp thoại nào.
 
-### Dòng 1075–1091 — `_discard_broken_window()`: hủy cửa sổ dở dang
+### Dòng 1079–1095 — `_discard_broken_window()`: hủy cửa sổ dở dang
 
 ```python
 def _discard_broken_window():                   # ◄ run_app() gọi khi App(...) ném ngoại lệ
@@ -1390,7 +1396,7 @@ def _discard_broken_window():                   # ◄ run_app() gọi khi App(..
 
 Hủy cửa sổ cũ trước còn để `_show_fatal_error()` tạo được cửa sổ gốc tạm của riêng nó.
 
-### Dòng 1094–1113 — `run_app()`: chặn mở hai lần, cài bản mới đang chờ
+### Dòng 1098–1117 — `run_app()`: chặn mở hai lần, cài bản mới đang chờ
 
 ```python
 def run_app():
@@ -1417,7 +1423,7 @@ def run_app():
 
 Mutex là một đối tượng có tên do Windows quản lý, dùng ở đây như tấm biển "đang có người". Tên bắt đầu bằng `Local\` nên chỉ có tác dụng trong một phiên đăng nhập Windows: hai người dùng trên cùng máy vẫn mở được mỗi người một bản. Khi tiến trình chết đột ngột, Windows tự gỡ mutex nên không có chuyện kẹt lại.
 
-### Dòng 1115–1134 — `run_app()`: đọc cấu hình CSDL
+### Dòng 1119–1138 — `run_app()`: đọc cấu hình CSDL
 
 ```python
             # Thông số kết nối CSDL không nằm trong mã nguồn. Thứ tự nạp (services/db_config.py):
@@ -1446,7 +1452,7 @@ Chú thích gốc chỉ nêu ba nguồn cấu hình. `load_draft()` còn đọc 
 
 `main.py` không gọi thẳng hàm nạp `.env`. `load_env_files()` trong `src/core/env.py` được `load_draft()` gọi khi cấu hình không bị quản trị viên khóa, và cũng được gọi khi có mã đọc biến môi trường lần đầu qua `core.env`.
 
-### Dòng 1135–1165 — `run_app()`: tạo `App`, chạy vòng lặp giao diện
+### Dòng 1139–1169 — `run_app()`: tạo `App`, chạy vòng lặp giao diện
 
 ```python
             try:
@@ -1484,7 +1490,7 @@ Chú thích gốc chỉ nêu ba nguồn cấu hình. `load_draft()` còn đọc 
 
 Hai lối ra bằng mã 1 ở đây khác nhau ở chỗ ai báo cho người dùng. `App(...)` ném lỗi thì `run_app()` phải tự hiện hộp thoại. `app.closing` là `True` thì `open_database_setup()` đã báo rồi, nên chỉ cần thoát lặng lẽ.
 
-### Dòng 1167–1195 — Khối `__main__`: chọn việc theo tham số dòng lệnh
+### Dòng 1171–1199 — Khối `__main__`: chọn việc theo tham số dòng lệnh
 
 ```python
 # Ví dụ chạy thử:

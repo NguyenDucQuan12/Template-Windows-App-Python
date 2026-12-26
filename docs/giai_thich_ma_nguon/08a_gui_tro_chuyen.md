@@ -4,7 +4,7 @@ Trang "Trò chuyện" cho phép người dùng hỏi đáp với Chatbot (một 
 
 | Tệp | Số dòng | Vai trò |
 |---|---|---|
-| [`src/gui/chat_window.py`](../../src/gui/chat_window.py) | 971 | Trang Trò chuyện `ChatPage`: kết nối, danh sách, gửi/nhận, lỗi, đổi tên, lưu trữ |
+| [`src/gui/chat_window.py`](../../src/gui/chat_window.py) | 965 | Trang Trò chuyện `ChatPage`: kết nối, danh sách, gửi/nhận, lỗi, đổi tên, lưu trữ |
 | [`src/gui/chat_widgets.py`](../../src/gui/chat_widgets.py) | 389 | Thanh thông báo, danh sách cuộc trò chuyện, ô nhập, hàm định dạng giờ/nguồn |
 
 > Số dòng trong tài liệu khớp với mã nguồn ngày 2026-12-25. Sau khi sửa mã, chạy
@@ -20,19 +20,19 @@ Trang "Trò chuyện" cho phép người dùng hỏi đáp với Chatbot (một 
 
 | Thành phần | Dòng | Nhiệm vụ |
 |---|---|---|
-| Hằng số, `CONNECTION`, `_Ask` | 50–90 | Thông số, bảng trạng thái kết nối, dữ liệu một câu hỏi đang xử lý |
-| `ChatPage.__init__` | 95–127 | Trạng thái ban đầu, dựng giao diện |
-| `_build_sidebar`, `_build_chat_area` | 130–201 | Cột trái (danh sách) và vùng chat bên phải |
-| `_set_scaling`, `_set_appearance_mode` | 204–214 | Đổi DPI / sáng-tối thì vẽ lại phần Markdown |
-| `on_show`, `on_hide`, `cleanup` | 217–230 | Vòng đời trang |
-| `connect`, `refresh`, `_on_connected`, `_schedule_retry` | 233–296 | Kết nối, thử lại tự động |
-| `_handle_error`, `_notify`, `_flash`, `_refresh_controls` | 299–391 | Xử lý lỗi, thông báo, bật/tắt nút |
-| `_watch_scroll`, `_write`, `_draw_*` | 394–496 | Khung hội thoại: cuộn, vẽ câu hỏi/trả lời |
-| `load_conversations`, `_describe`, `_touch` | 523–603 | Danh sách cuộc trò chuyện, chế độ admin |
-| `new_conversation`, `open_conversation`, `_show_conversation` | 606–691 | Mở / tạo cuộc trò chuyện |
-| `send`, `_start`, `_ask_worker`, `_on_stream_event`, `_redraw_stream`, `_tick` | 694–822 | Gửi câu hỏi, nhận stream, vẽ lại có giãn nhịp |
-| `_on_answer_done`, `stop`, `_on_answer_error`, `_fail`, `_retry`, `_edit` | 833–915 | Kết thúc, dừng, lỗi, hỏi lại |
-| `rename_current`, `archive_current` | 921–971 | Đổi tên, lưu trữ |
+| Hằng số, `CONNECTION`, `_Ask` | 51–91 | Thông số, bảng trạng thái kết nối, dữ liệu một câu hỏi đang xử lý |
+| `ChatPage.__init__` | 96–128 | Trạng thái ban đầu, dựng giao diện |
+| `_build_sidebar`, `_build_chat_area` | 131–202 | Cột trái (danh sách) và vùng chat bên phải |
+| `_set_scaling`, `_set_appearance_mode` | 205–215 | Đổi DPI / sáng-tối thì vẽ lại phần Markdown |
+| `on_show`, `on_hide`, `cleanup` | 218–231 | Vòng đời trang |
+| `connect`, `refresh`, `_on_connected`, `_schedule_retry` | 234–297 | Kết nối, thử lại tự động |
+| `_handle_error`, `_notify`, `_flash`, `_refresh_controls` | 300–392 | Xử lý lỗi, thông báo, bật/tắt nút |
+| `_watch_scroll`, `_write`, `_draw_*` | 395–497 | Khung hội thoại: cuộn, vẽ câu hỏi/trả lời |
+| `load_conversations`, `_describe`, `_touch` | 524–604 | Danh sách cuộc trò chuyện, chế độ admin |
+| `new_conversation`, `open_conversation`, `_show_conversation` | 607–692 | Mở / tạo cuộc trò chuyện |
+| `send`, `_start`, `_ask_worker`, `_on_stream_event`, `_redraw_stream`, `_tick` | 695–823 | Gửi câu hỏi, nhận stream, vẽ lại có giãn nhịp |
+| `_on_answer_done`, `stop`, `_on_answer_error`, `_fail`, `_retry`, `_edit` | 834–916 | Kết thúc, dừng, lỗi, hỏi lại |
+| `rename_current`, `archive_current` | 922–965 | Đổi tên, lưu trữ |
 
 ### Dòng 1–26 — Docstring đầu tệp
 
@@ -68,7 +68,7 @@ Mọi lệnh gọi mạng chạy nền bằng self._call; cập nhật giao di�
 
 Hai điểm quan trọng từ docstring: (1) trang **không có màn hình đăng nhập riêng**, nó dùng lại token của phiên đăng nhập phần mềm, còn máy chủ Chatbot tự tra token đó trong CSDL của app để biết người dùng là ai; (2) mọi lệnh gọi mạng chạy ở luồng nền qua `self._call`, giao diện chỉ được cập nhật trên luồng giao diện qua `self.ui`.
 
-### Dòng 27–48 — Import và logger
+### Dòng 27–49 — Import và logger
 
 ```python
 from __future__ import annotations  # ◄ cho phép dùng kiểu gợi ý ngay cả khi tên lớp khai báo phía sau (đánh giá chậm kiểu)
@@ -83,6 +83,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import customtkinter as ctk  # ◄ CustomTkinter, bộ widget giao diện của cả phần mềm
 
+from gui.app_toplevel import AppInputDialog  # ◄ hộp thoại hỏi một dòng chữ của ứng dụng, dùng ở nút "Đổi tên"
 from gui.base_page import BasePage  # ◄ lớp cơ sở có sẵn `run_async`, `ui`, `later`, `debounce`...
 # ◄ các hằng số màu, giới hạn và hàm định dạng dùng chung với `chat_widgets.py`
 from gui.chat_widgets import (HOVER_COLOR, MAX_QUESTION, MUTED_COLOR, NO_TITLE, TEXT_COLOR, Composer,
@@ -97,7 +98,7 @@ from utils.constants import COLOR, PERMISSION  # ◄ `COLOR` bảng màu chung, 
 logger = logging.getLogger(__name__)  # ◄ logger riêng của tệp; lỗi cố ý ghi gọn, không ghi nội dung hội thoại
 ```
 
-### Dòng 50–74 — Hằng số, câu gợi ý, bảng trạng thái kết nối
+### Dòng 51–75 — Hằng số, câu gợi ý, bảng trạng thái kết nối
 
 ```python
 TITLE_MAX = 60                      # tiêu đề tự đặt = 60 ký tự đầu của câu hỏi đầu tiên  # ◄ ký tự đầu của câu hỏi đầu tiên làm tiêu đề tự đặt
@@ -129,7 +130,7 @@ ANSWER_MARK = "answer_start"        # mốc đầu câu trả lời đang stream
 
 `COLOR[...]` lấy từ [`src/utils/constants.py`](../../src/utils/constants.py). Sáu trạng thái trong `CONNECTION` là tập đóng: `_set_connection` tra thẳng bảng này nên thêm trạng thái mới phải thêm cả vào đây.
 
-### Dòng 77–90 — `_Ask`: dữ liệu một câu hỏi đang xử lý
+### Dòng 78–91 — `_Ask`: dữ liệu một câu hỏi đang xử lý
 
 ```python
 # ◄ `@dataclass(eq=False)`: tự sinh `__init__` từ các trường; `eq=False` để so sánh `ask is self._ask` và dùng làm khóa theo danh tính, không so theo giá trị
@@ -152,7 +153,7 @@ class _Ask:  # ◄ lớp bọc mọi thứ về một lượt hỏi: câu hỏi,
 
 **Vì sao viết như vậy.** Mỗi câu hỏi là một đối tượng `_Ask` riêng. Các callback từ luồng nền luôn kèm `ask` và so với `self._ask`: nếu không còn là câu hiện tại (đã bấm Dừng, đã chuyển cuộc) thì kết quả muộn bị bỏ.
 
-### Dòng 92–127 — `ChatPage.__init__`: trạng thái ban đầu
+### Dòng 93–128 — `ChatPage.__init__`: trạng thái ban đầu
 
 ```python
 class ChatPage(BasePage):
@@ -198,9 +199,9 @@ class ChatPage(BasePage):
         self._refresh_controls()  # ◄ bật/tắt nút theo trạng thái ban đầu
 ```
 
-`_set_scaling` và `_set_appearance_mode` (dòng 204–214) có thể bị CustomTkinter gọi ngay trong lúc `super().__init__` đang chạy, trước khi `self.md` tồn tại; vì vậy chúng dùng `getattr(self, "md", None)`.
+`_set_scaling` và `_set_appearance_mode` (dòng 205–215) có thể bị CustomTkinter gọi ngay trong lúc `super().__init__` đang chạy, trước khi `self.md` tồn tại; vì vậy chúng dùng `getattr(self, "md", None)`.
 
-### Dòng 129–156 — `_build_sidebar`: cột trái
+### Dòng 130–157 — `_build_sidebar`: cột trái
 
 ```python
     # ------------------------------------------------------------ giao diện
@@ -237,7 +238,7 @@ class ChatPage(BasePage):
         self.refresh_button.grid(row=0, column=2)
 ```
 
-### Dòng 158–177 — `_build_chat_area`: tiêu đề cuộc trò chuyện và thanh thông báo
+### Dòng 159–178 — `_build_chat_area`: tiêu đề cuộc trò chuyện và thanh thông báo
 
 ```python
     def _build_chat_area(self) -> None:
@@ -265,7 +266,7 @@ class ChatPage(BasePage):
         self.notice = NoticeBar(area, row=1, column=0, sticky="ew", padx=8, pady=(0, 4))  # ◄ thanh thông báo nằm ngay trong trang (ẩn tới khi `show()`), thay cho hộp thoại chặn
 ```
 
-### Dòng 179–197 — `_build_chat_area`: khung hội thoại, trạng thái, ô nhập
+### Dòng 180–198 — `_build_chat_area`: khung hội thoại, trạng thái, ô nhập
 
 ```python
         # ◄ ô văn bản chỉ đọc chứa toàn bộ hội thoại; `spacing1/3` là khoảng cách trên/dưới mỗi đoạn
@@ -292,7 +293,7 @@ class ChatPage(BasePage):
         self.input_box, self.send_button = self.composer.textbox, self.composer.button  # ◄ tên tắt để các hàm khác dùng
 ```
 
-### Dòng 199–201 — `_on_new_shortcut`
+### Dòng 200–202 — `_on_new_shortcut`
 
 ```python
     def _on_new_shortcut(self, _event) -> str:
@@ -300,7 +301,7 @@ class ChatPage(BasePage):
         return "break"                                      # Ctrl+N của Text là "xuống một dòng"  # ◄ trả `"break"` để Tk không chạy xử lý mặc định (Ctrl+N của ô Text là "xuống một dòng")
 ```
 
-### Dòng 203–214 — Đổi DPI và sáng/tối
+### Dòng 204–215 — Đổi DPI và sáng/tối
 
 ```python
     # ------------------------------------------------------------ DPI / sáng tối
@@ -319,7 +320,7 @@ class ChatPage(BasePage):
             self.md.apply_style(mode=mode_string)  # ◄ đổi bảng màu chữ/khối mã của Markdown
 ```
 
-### Dòng 216–230 — Vòng đời trang: `on_show`, `on_hide`, `cleanup`
+### Dòng 217–231 — Vòng đời trang: `on_show`, `on_hide`, `cleanup`
 
 ```python
     # ------------------------------------------------------------ vòng đời
@@ -341,7 +342,7 @@ class ChatPage(BasePage):
         super().cleanup()  # ◄ cho `BasePage` dọn nốt (hủy `after`, đánh dấu trang đã chết)
 ```
 
-### Dòng 232–251 — `connect`: kiểm tra cấu hình, máy chủ, token
+### Dòng 233–252 — `connect`: kiểm tra cấu hình, máy chủ, token
 
 ```python
     # ------------------------------------------------------------ kết nối
@@ -367,7 +368,7 @@ class ChatPage(BasePage):
                    name="ChatConnect")
 ```
 
-### Dòng 253–296 — Làm mới, kết nối xong, đặt trạng thái, tự thử lại
+### Dòng 254–297 — Làm mới, kết nối xong, đặt trạng thái, tự thử lại
 
 ```python
     def refresh(self) -> None:  # ◄ nút "Làm mới"
@@ -418,7 +419,7 @@ class ChatPage(BasePage):
 
 **Vì sao viết như vậy.** Nhịp thử lại 10, 20, 40, 60 giây tránh dội máy chủ khi nó đang tắt; chỉ chạy khi trang hiện (`self._visible`) để không gọi mạng vô ích khi người dùng đang ở trang khác.
 
-### Dòng 298–340 — `_call`, `_notify` và `_handle_error`: phân loại lỗi
+### Dòng 299–341 — `_call`, `_notify` và `_handle_error`: phân loại lỗi
 
 ```python
     # ------------------------------------------------------------ lỗi & thông báo
@@ -470,7 +471,7 @@ class ChatPage(BasePage):
                 self._notify("Có lỗi không mong đợi khi gọi Chatbot. Xem tệp nhật ký để biết thêm.")  # ◄ người dùng chỉ thấy câu chung chung, chi tiết nằm trong nhật ký
 ```
 
-### Dòng 342–359 — `_reload_config`, `_set_status`, `_flash`
+### Dòng 343–360 — `_reload_config`, `_set_status`, `_flash`
 
 ```python
     def _reload_config(self) -> None:
@@ -494,7 +495,7 @@ class ChatPage(BasePage):
         self.debounce("chat_flash", 3000, clear)  # ◄ `debounce`: chạy `clear` sau 3 s, gọi `_flash` lần nữa thì hẹn cũ bị hủy
 ```
 
-### Dòng 361–391 — Tiện ích và `_refresh_controls`
+### Dòng 362–392 — Tiện ích và `_refresh_controls`
 
 ```python
     # ------------------------------------------------------------ tiện ích
@@ -532,7 +533,7 @@ class ChatPage(BasePage):
         self.archive_button.configure(state="normal" if editable and not self._closed else "disabled")
 ```
 
-### Dòng 393–432 — Khung hội thoại: theo dõi cuộn và nút "↓ Mới nhất"
+### Dòng 394–433 — Khung hội thoại: theo dõi cuộn và nút "↓ Mới nhất"
 
 ```python
     # ------------------------------------------------------------ khung hội thoại
@@ -578,7 +579,7 @@ class ChatPage(BasePage):
         self._update_jump_button()
 ```
 
-### Dòng 434–452 — `_write`: mở khóa, vẽ, khóa lại
+### Dòng 435–453 — `_write`: mở khóa, vẽ, khóa lại
 
 ```python
     def _write(self, draw: Callable[[], None], scroll: str = "auto") -> None:
@@ -604,7 +605,7 @@ class ChatPage(BasePage):
 
 **Vì sao viết như vậy.** Câu trả lời đang stream được vẽ lại liên tục. Nếu luôn cuộn xuống đáy thì người dùng không đọc được phần trên; vì vậy chế độ `"auto"` chỉ theo kịp khi họ vốn đang ở cuối.
 
-### Dòng 454–469 — `_show_welcome`: màn hình chào
+### Dòng 455–470 — `_show_welcome`: màn hình chào
 
 ```python
     def _show_welcome(self) -> None:
@@ -625,7 +626,7 @@ class ChatPage(BasePage):
         self._write(draw, scroll="top")  # ◄ vẽ và cuộn về đầu
 ```
 
-### Dòng 471–496 — `_draw_user`, `_draw_bot_label`, `_draw_answer`
+### Dòng 472–497 — `_draw_user`, `_draw_bot_label`, `_draw_answer`
 
 ```python
     def _draw_user(self, text: str, when: str = "") -> None:  # ◄ vẽ câu hỏi của người dùng
@@ -657,7 +658,7 @@ class ChatPage(BasePage):
         self.md.gap()  # ◄ khoảng cách cuối lượt
 ```
 
-### Dòng 498–520 — Sao chép và menu chuột phải
+### Dòng 499–521 — Sao chép và menu chuột phải
 
 ```python
     # ----- sao chép
@@ -685,7 +686,7 @@ class ChatPage(BasePage):
             self.menu.grab_release()  # ◄ `grab_release` để menu không giữ chuột sau khi đóng (lỗi hay gặp của `tk_popup` trên Windows)
 ```
 
-### Dòng 522–548 — `load_conversations`: tải danh sách
+### Dòng 523–549 — `load_conversations`: tải danh sách
 
 ```python
     # ------------------------------------------------------------ danh sách
@@ -717,7 +718,7 @@ class ChatPage(BasePage):
         return items
 ```
 
-### Dòng 550–576 — Tên chủ hội thoại cho admin
+### Dòng 551–577 — Tên chủ hội thoại cho admin
 
 ```python
     def _load_user_labels(self) -> Dict[str, str]:  # ◄ tạo bảng "app:<UserId>" sang "Tên (email)"
@@ -751,7 +752,7 @@ class ChatPage(BasePage):
         return f"{when}{state}"
 ```
 
-### Dòng 578–603 — Chế độ admin, `_find`, `_touch`
+### Dòng 579–604 — Chế độ admin, `_find`, `_touch`
 
 ```python
     def _toggle_admin(self) -> None:
@@ -783,7 +784,7 @@ class ChatPage(BasePage):
             self._redraw_list()
 ```
 
-### Dòng 605–625 — `_blocked_by_answer`, `new_conversation`
+### Dòng 606–626 — `_blocked_by_answer`, `new_conversation`
 
 ```python
     # ------------------------------------------------------------ một cuộc trò chuyện
@@ -810,7 +811,7 @@ class ChatPage(BasePage):
         self.composer.focus_input()  # ◄ đưa con trỏ vào ô nhập
 ```
 
-### Dòng 627–659 — `open_conversation`: mở một cuộc từ danh sách
+### Dòng 628–660 — `open_conversation`: mở một cuộc từ danh sách
 
 ```python
     def open_conversation(self, conversation_id: str, everything: bool = False) -> None:
@@ -848,7 +849,7 @@ class ChatPage(BasePage):
         self._redraw_list()
 ```
 
-### Dòng 661–691 — `_show_conversation`: vẽ cuộc đã tải
+### Dòng 662–692 — `_show_conversation`: vẽ cuộc đã tải
 
 ```python
     def _show_conversation(self, data: Dict[str, Any], read_only: bool = False, scroll: str = "end") -> None:
@@ -884,7 +885,7 @@ class ChatPage(BasePage):
         self._refresh_controls()  # ◄ cập nhật nút
 ```
 
-### Dòng 693–711 — `send`: kiểm tra trước khi gửi
+### Dòng 694–712 — `send`: kiểm tra trước khi gửi
 
 ```python
     # ------------------------------------------------------------ gửi câu hỏi
@@ -909,7 +910,7 @@ class ChatPage(BasePage):
         self._start(question)  # ◄ bắt đầu hỏi
 ```
 
-### Dòng 713–734 — `_start`: vẽ câu hỏi và chạy luồng nền
+### Dòng 714–735 — `_start`: vẽ câu hỏi và chạy luồng nền
 
 ```python
     def _start(self, question: str) -> None:
@@ -938,7 +939,7 @@ class ChatPage(BasePage):
                    on_error=lambda error: self._on_answer_error(ask, error), name="ChatAsk")
 ```
 
-### Dòng 736–752 — Mốc, `_draw_question`, `_draw_progress`
+### Dòng 737–753 — Mốc, `_draw_question`, `_draw_progress`
 
 ```python
     def _set_mark(self, name: str) -> None:
@@ -960,7 +961,7 @@ class ChatPage(BasePage):
             self.md.write(f"{ask.status}\n", "md_muted")  # ◄ chưa có chữ thì ghi trạng thái mờ
 ```
 
-### Dòng 754–777 — `_ask_worker` và `_on_created`
+### Dòng 755–778 — `_ask_worker` và `_on_created`
 
 ```python
     def _ask_worker(self, ask: _Ask) -> Optional[Dict[str, Any]]:
@@ -991,7 +992,7 @@ class ChatPage(BasePage):
         self._refresh_controls()  # ◄ cập nhật nút
 ```
 
-### Dòng 779–822 — Nhận stream, vẽ lại giãn nhịp, đếm giây
+### Dòng 780–823 — Nhận stream, vẽ lại giãn nhịp, đếm giây
 
 ```python
     def _on_stream_event(self, ask: _Ask, kind: str, data: Dict[str, Any]) -> None:  # ◄ xử lý một sự kiện stream (luồng giao diện)
@@ -1042,7 +1043,7 @@ class ChatPage(BasePage):
 
 **Vì sao viết như vậy.** Vẽ lại Markdown mỗi lần có mẩu chữ sẽ làm giao diện treo khi câu trả lời dài. Cách làm: gom nhiều mẩu vào một lần vẽ, và chờ lâu gấp ba thời gian lần vẽ trước. Ví dụ lần vẽ trước mất 100 ms thì lần sau hẹn sau 300 ms, giao diện rảnh ít nhất 2/3 thời gian.
 
-### Dòng 824–844 — `_finish`, `_on_answer_done`
+### Dòng 825–845 — `_finish`, `_on_answer_done`
 
 ```python
     def _finish(self) -> None:
@@ -1070,7 +1071,7 @@ class ChatPage(BasePage):
         self._refresh_controls()  # ◄ cập nhật nút
 ```
 
-### Dòng 846–875 — `stop`, `_on_answer_error`, `_fail`
+### Dòng 847–876 — `stop`, `_on_answer_error`, `_fail`
 
 ```python
     def stop(self) -> None:  # ◄ dừng câu đang trả lời
@@ -1106,7 +1107,7 @@ class ChatPage(BasePage):
         self._draw_failed(ask)  # ◄ vẽ phần lỗi
 ```
 
-### Dòng 877–915 — `_draw_failed`, `_drop_failed`, `_retry`, `_edit`
+### Dòng 878–916 — `_draw_failed`, `_drop_failed`, `_retry`, `_edit`
 
 ```python
     def _draw_failed(self, ask: _Ask, actions: bool = True) -> None:  # ◄ vẽ khối lỗi
@@ -1150,7 +1151,7 @@ class ChatPage(BasePage):
                 self._show_welcome()  # ◄ vẽ lại màn chào
 ```
 
-### Dòng 917–952 — Đổi tên: `_editable`, `rename_current`, `_ask_title`
+### Dòng 918–946 — Đổi tên: `_editable`, `rename_current`, `_ask_title`
 
 ```python
     # ------------------------------------------------------------ đổi tên / lưu trữ
@@ -1179,20 +1180,17 @@ class ChatPage(BasePage):
 
     def _ask_title(self, current: str) -> str:  # ◄ hộp nhập tiêu đề
         """Hộp nhập tiêu đề, điền sẵn tiêu đề hiện tại."""
-        dialog = ctk.CTkInputDialog(text="Tiêu đề mới:", title="Đổi tên cuộc trò chuyện")  # ◄ `CTkInputDialog` hộp thoại nhập chữ của CustomTkinter
-
-        # ◄ ô nhập của hộp thoại được tạo trễ vài mili giây
-        def prefill() -> None:                              # ô nhập của hộp thoại được tạo trễ vài mili giây
-            entry = getattr(dialog, "_entry", None)  # ◄ `_entry` là thuộc tính nội bộ của CustomTkinter
-            if entry is not None and entry.winfo_exists() and not entry.get():
-                entry.insert(0, current)  # ◄ điền sẵn
-                entry.select_range(0, "end")
-
-        self.later(120, prefill)  # ◄ hẹn 120 ms để ô nhập kịp tồn tại
+        # ◄ `self` (trang) làm mốc: hộp thoại hiện phía trên cửa sổ chính và giữ quyền nhập liệu
+        dialog = AppInputDialog(self, title="Đổi tên cuộc trò chuyện", text="Tiêu đề mới:",
+                                initial_value=current)  # ◄ tiêu đề hiện tại được điền sẵn và bôi đen
         return " ".join((dialog.get_input() or "").split())  # ◄ `get_input()` chặn tới khi đóng hộp thoại; gộp khoảng trắng
 ```
 
-### Dòng 954–971 — `archive_current`: lưu trữ
+`AppInputDialog` là hộp thoại hỏi một dòng chữ của ứng dụng, giải thích ở mục `src/gui/app_toplevel.py` của [04_gui_ha_tang.md](04_gui_ha_tang.md). Nó thay cho `ctk.CTkInputDialog` của thư viện: hộp thoại đó hiện ra hai lần với hai kích thước, mang icon CustomTkinter thay vì icon của ứng dụng, và tạo ô nhập trễ 10 ms nên trước đây hàm này phải hẹn 120 ms mới điền sẵn được tiêu đề cũ.
+
+`get_input()` trả `None` khi người dùng hủy. Biểu thức `(... or "")` đổi `None` thành chuỗi rỗng, `split()` rồi `" ".join()` bỏ khoảng trắng thừa ở hai đầu và giữa các từ. `rename_current` coi chuỗi rỗng là "không đổi tên".
+
+### Dòng 948–965 — `archive_current`: lưu trữ
 
 ```python
     def archive_current(self) -> None:

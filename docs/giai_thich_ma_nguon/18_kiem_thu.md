@@ -131,7 +131,7 @@ python -m pytest -q tests/test_updater.py::test_zip_slip_is_blocked
 
 ## Bản đồ bộ kiểm thử
 
-Tổng cộng 557 ca, chưa kể tệp kiểm thử dịch vụ gửi email. "Số ca" đếm hàm `test_...`: một hàm có nhiều bộ dữ liệu
+Tổng cộng 570 ca, chưa kể tệp kiểm thử dịch vụ gửi email. "Số ca" đếm hàm `test_...`: một hàm có nhiều bộ dữ liệu
 (`subTest`, `parametrize`) vẫn tính là một.
 
 | Tệp | Số dòng | Số ca | Loại | Phần mềm được kiểm |
@@ -145,7 +145,8 @@ Tổng cộng 557 ca, chưa kể tệp kiểm thử dịch vụ gửi email. "S�
 | [`tests/test_db_embedded_config.py`](../../tests/test_db_embedded_config.py) | 118 | 7 | quick | [`src/services/db_embedded_config.py`](../../src/services/db_embedded_config.py) |
 | [`tests/test_db_machine_config.py`](../../tests/test_db_machine_config.py) | 480 | 26 | quick | [`src/services/db_machine_config.py`](../../src/services/db_machine_config.py) |
 | [`tests/test_email_service.py`](../../tests/test_email_service.py) | — | — | quick | [`src/services/email_service.py`](../../src/services/email_service.py) |
-| [`tests/test_gui_chat.py`](../../tests/test_gui_chat.py) | 589 | 25 | full | [`src/gui/chat_window.py`](../../src/gui/chat_window.py), [`src/gui/chat_widgets.py`](../../src/gui/chat_widgets.py) |
+| [`tests/test_gui_app_toplevel.py`](../../tests/test_gui_app_toplevel.py) | 217 | 12 | full | [`src/gui/app_toplevel.py`](../../src/gui/app_toplevel.py) |
+| [`tests/test_gui_chat.py`](../../tests/test_gui_chat.py) | 609 | 26 | full | [`src/gui/chat_window.py`](../../src/gui/chat_window.py), [`src/gui/chat_widgets.py`](../../src/gui/chat_widgets.py) |
 | [`tests/test_gui_doc_examples.py`](../../tests/test_gui_doc_examples.py) | 56 | 1 (và 3 ca của ví dụ) | full | [`docs/vi_du/them_trang/report_window.py`](../vi_du/them_trang/report_window.py) |
 | [`tests/test_gui_home.py`](../../tests/test_gui_home.py) | 490 | 23 | full | [`src/gui/home_window.py`](../../src/gui/home_window.py) |
 | [`tests/test_gui_login_flows.py`](../../tests/test_gui_login_flows.py) | 242 | 6 | full | [`src/gui/login_gui.py`](../../src/gui/login_gui.py) |
@@ -829,6 +830,51 @@ Mã được giải thích ở [06a_gui_dang_nhap.md](06a_gui_dang_nhap.md).
 | `PasswordResetTests` | Mật khẩu quá dài bị chặn **trước** khi mã OTP bị tiêu; email chưa đăng ký được giải thích; OTP gửi đúng người |
 | `OAuthFailureTests` | Đăng nhập Google lỗi xong, lần đăng nhập bằng mật khẩu kế tiếp không bị hủy lặng lẽ |
 
+### `tests/test_gui_app_toplevel.py`
+
+**Bảo vệ điều gì.** Cửa sổ phụ của ứng dụng (đăng nhập, cấu hình CSDL, tạo tài khoản, đổi tên cuộc trò chuyện) hiện ra đúng một lần, đúng chỗ,
+mang icon của ứng dụng, và ô được chọn giữ được con trỏ nhập liệu. Lỗi từng xảy ra: bấm "Thêm tài khoản" thì một cửa
+sổ kiểu Tk hiện ra, biến mất, rồi hiện lại ở chỗ khác với icon khác. Mã được giải thích ở mục
+`src/gui/app_toplevel.py` của [04_gui_ha_tang.md](04_gui_ha_tang.md).
+
+**Cách dựng.** `SampleDialog` là một `AppToplevel` nhỏ (một ô nhập, một nút), dựng theo đúng thứ tự của hộp thoại
+thật: `title()`, `resizable(False, False)`, các widget, rồi `present()`. Nó đếm số lần cửa sổ được hiện (`<Map>`) và
+bị ẩn (`<Unmap>`), chỉ tính sự kiện của chính cửa sổ vì sự kiện của widget con cũng đi qua cửa sổ:
+
+```python
+    def _count(self, event, name):
+        if event.widget is self:            # sự kiện của widget con cũng đi qua cửa sổ: không đếm
+            setattr(self, name, getattr(self, name) + 1)
+```
+
+Lớp `AppToplevelTests`:
+
+| Ca | Hành vi được chốt |
+|---|---|
+| `test_window_stays_hidden_until_present_is_called` | Dựng xong mà chưa gọi `present()` thì cửa sổ chưa hiện lần nào |
+| `test_window_is_shown_exactly_once` | Số lần hiện, số lần ẩn đúng bằng (1, 0). Dùng thẳng `CTkToplevel` thì là (2, 1) |
+| `test_window_is_transparent_until_its_content_has_been_painted` | Vừa `present()` xong cửa sổ còn trong suốt; vẽ xong thì đục hoàn toàn |
+| `test_window_appears_even_when_no_paint_request_arrives` | Không có `<Expose>` nào thì hẹn giờ dự phòng vẫn cho cửa sổ hiện |
+| `test_closing_before_the_reveal_cancels_the_pending_callbacks` | Đóng cửa sổ trước khi kịp hiện: không còn lệnh `after` nào bị bỏ lại |
+| `test_application_icon_is_set_and_the_library_icon_is_refused` | Icon của ứng dụng được đặt; icon của CustomTkinter không tới được Tk |
+| `test_dialog_sits_over_its_visible_owner` | Cửa sổ mốc đang hiện: hộp thoại là cửa sổ con và cân giữa theo chiều ngang |
+| `test_hidden_owner_gives_a_standalone_window_in_the_middle_of_the_screen` | Cửa sổ mốc đang ẩn: cửa sổ độc lập ở giữa màn hình |
+| `test_modal_dialog_keeps_the_grab_and_the_chosen_field_keeps_the_focus` | Hộp thoại giữ quyền nhập liệu; con trỏ nằm ở ô đã chọn, không bị thư viện trả về cửa sổ cũ |
+
+Lớp `AppInputDialogTests` thử hộp hỏi một dòng chữ `AppInputDialog`. `get_input()` chờ tới khi hộp thoại đóng, nên
+hàm phụ `ask()` hẹn sẵn thao tác của "người dùng" bằng `after(150, ...)` trước khi gọi nó, và hẹn thêm một lệnh tự
+đóng sau 5 giây để một lỗi không làm treo cả bộ kiểm thử:
+
+| Ca | Hành vi được chốt |
+|---|---|
+| `test_typed_text_is_returned_when_the_user_presses_enter` | Gõ chữ rồi nhấn Enter: `get_input()` trả đúng chữ đã gõ |
+| `test_initial_value_is_prefilled_selected_and_the_dialog_is_modal` | Giá trị điền sẵn có trong ô và được bôi đen; hộp thoại giữ quyền nhập liệu, con trỏ ở ô nhập |
+| `test_cancel_escape_and_the_close_button_all_return_none` | Nút "Hủy", phím Esc, nút X: đều trả `None` dù đã gõ chữ |
+
+**Khi nào phải sửa.** Nâng phiên bản CustomTkinter: chạy tệp này trước tiên. Ca thứ hai đỏ nghĩa là thư viện đã đổi
+cách hẹn giờ trong `CTkToplevel` và `AppToplevel` phải được chỉnh theo. Ca về icon thay `tkinter.Wm.wm_iconbitmap`
+bằng hàm giả và chỉ xét lời gọi của chính hộp thoại, vì cửa sổ gốc dùng chung của bộ kiểm thử cũng tự đặt icon.
+
 ### `tests/test_gui_chat.py`
 
 **Bảo vệ điều gì.** Trang Trò chuyện: nhận chữ dần dần, dừng, thử lại, mất kết nối, hết phiên, chế độ xem của quản trị
@@ -840,7 +886,7 @@ chuột thật. Sau mỗi ca, `_close_page()` tự gọi `assert_no_tk_errors()`
 
 | Lớp | Hành vi được chốt |
 |---|---|
-| `ChatConversationTests` | Mở, hỏi, đổi tên, lưu trữ, sao chép; chữ hiện ra khi còn đang nhận; chuyển nhanh giữa hai cuộc chỉ hiện cuộc cuối |
+| `ChatConversationTests` | Mở, hỏi, đổi tên (hộp nhập được điền sẵn tiêu đề cũ, câu trả lời được bỏ khoảng trắng thừa, bấm Hủy thì không đổi), lưu trữ, sao chép; chữ hiện ra khi còn đang nhận; chuyển nhanh giữa hai cuộc chỉ hiện cuộc cuối |
 | `ChatFailureTests` | Dừng thì mở khóa ngay và giữ phần đã có; đứt giữa chừng thử lại được trong cùng cuộc; lỗi lạ không khóa trang |
 | `ChatConnectionTests` | Hết phiên thì mời đăng xuất; tự nối lại khi trang đang hiện, không thử khi trang ẩn; đóng trang thì hủy câu trả lời |
 | `ChatAdminTests` | Hội thoại người khác chỉ đọc; tài khoản thường không thấy công tắc |
