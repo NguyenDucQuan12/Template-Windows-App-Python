@@ -35,7 +35,7 @@ CONFIG = {
     "server": "localhost",                  # VD: r"MAYCHU\SQLEXPRESS"
     "database": "DucQuanApp",               # Nên chọn bản DB thử có dữ liệu thật tương đương
     "user_name": "ducquanapp_login",        # Thay bằng SQL login có quyền đọc/EXEC
-    "password": "123456789",                # Nhập trực tiếp; để rỗng sẽ hỏi khi bấm Run
+    "password": "",                         # Nhập trực tiếp; để rỗng sẽ hỏi khi bấm Run
 
     "capacities": [4, 6, 8],                # Số giới hạn kết nối tới Database đồng thời (semaphore) để thử nghiệm. Có thể đặt nhiều mức, ví dụ [4, 6, 8] hoặc mỗi 4.
     "workers": None,                        # Là số luồng phát yêu cầu đồng thời. Có nghĩa là có bao nhiêu luồng Python cùng chạy. Nếu luồng nhiều hơn capacity, các luồng sẽ chờ lấy slot semaphore. None nghĩa là workers = capacity.

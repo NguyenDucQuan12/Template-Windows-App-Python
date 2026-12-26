@@ -17,6 +17,8 @@ import pyodbc
 # sys.path.append(PROJECT_DIR)
 from core.env import env_secret, env_text
 from services.hash import Hash
+from services.secret_store import get_secret
+from utils.constants import LIST_PERMISSION
 from utils.utils import get_odbc_drivers_for_sql_server
 from utils.db_concurrency import DatabaseConcurrencyMixin, DatabaseCapacityTimeout, DatabaseReentrantCall
 
@@ -77,6 +79,8 @@ ERRORS = {
     51115: ('AUTH_CHANGED', 'Thông tin xác thực đã thay đổi; hãy xác thực lại.'),
     51116: ('INVALID_HASH', 'Hash mật khẩu không hợp lệ.'),
     51117: ('AMBIGUOUS_EMAIL', 'Email khớp nhiều tài khoản; cần kiểm tra dữ liệu.'),
+    # usp_User_UnlinkExternal: số dòng bị xóa/cập nhật khác dự kiến -> procedure tự hủy giao dịch
+    51118: ('UNEXPECTED_ROWS', 'Dữ liệu vừa bị thay đổi ở nơi khác; hãy tải lại rồi thử lại.'),
     2601: ('DUPLICATE', 'Dữ liệu đã tồn tại.'),
     2627: ('DUPLICATE', 'Dữ liệu đã tồn tại.'),
     547: ('RELATED_DATA', 'Dữ liệu liên quan không cho phép thao tác này.'),
@@ -225,15 +229,29 @@ def _error(code, message):
             'columns': [], 'records': [], 'result_sets': []}
 
 
+# Khóa mặc định cũ của mẫu: ai đọc mã nguồn cũng biết, chỉ còn giữ để bản cài đặt cũ không hỏng OTP đang chờ
+_DEFAULT_OTP_HMAC_KEY = '123456'
+_default_otp_key_warned = False
+
+
 def _otp_hmac_key():
     """
-    Khóa HMAC dùng để băm mã OTP trước khi lưu vào CSDL.
-    Nên đặt biến môi trường OTP_HMAC_KEY (hoặc khai báo trong tệp .env) GIỐNG NHAU trên mọi máy
-    dùng chung CSDL. Chưa đặt thì dùng khóa mặc định cũ để tương thích.
+    Khóa HMAC dùng để băm mã OTP trước khi lưu vào CSDL. Phải GIỐNG NHAU trên mọi máy dùng chung CSDL.
+    Lấy qua kho khóa bí mật (services/secret_store.py) với tên OTP_HMAC_KEY: biến môi trường / tệp .env
+    (viết được dạng đã mã hóa "dpapi:..."), kho của máy, hoặc khóa nhúng sẵn trong exe (tools/embed_secrets.py).
+    Chưa cấp ở đâu thì dùng khóa mặc định cũ để tương thích, và ghi MỘT cảnh báo vào log.
     Đổi khóa chỉ làm các mã OTP đang chờ (tối đa 15 phút) hết hiệu lực.
-    Giá trị trong .env có thể viết dạng đã mã hóa "dpapi:..." (xem core/env.py).
     """
-    return (env_secret('OTP_HMAC_KEY') or '123456').encode('utf-8')
+    global _default_otp_key_warned  # pylint: disable=global-statement
+    key = get_secret('OTP_HMAC_KEY')
+    if key:
+        return key.encode('utf-8')
+    if not _default_otp_key_warned:
+        _default_otp_key_warned = True
+        logger.warning("Chưa cấp OTP_HMAC_KEY: mã OTP đang được băm bằng khóa mặc định mà ai cũng biết. "
+                       "Đặt OTP_HMAC_KEY trong .env hoặc nhúng bằng tools/embed_secrets.py "
+                       "(xem docs/HUONG_DAN_KHOA_BI_MAT.md).")
+    return _DEFAULT_OTP_HMAC_KEY.encode('utf-8')
 
 
 class MyDatabase(DatabaseConcurrencyMixin):
@@ -1005,6 +1023,10 @@ class MyDatabase(DatabaseConcurrencyMixin):
         """
         # Chuẩn hóa privilege, nếu không hợp lệ thì raise ValueError.
         privilege = _text(privilege, 'Quyền', 50)
+        # Chỉ nhận quyền có trong LIST_PERMISSION (utils/constants.py). Cột Privilege không có ràng buộc CHECK,
+        # nên một quyền gõ sai (ví dụ "admin") sẽ làm tài khoản đó không mở được trang nào.
+        if privilege not in LIST_PERMISSION:
+            raise ValueError(f"Quyền không hợp lệ, chỉ nhận: {', '.join(LIST_PERMISSION)}")
         try:
             # Sử dụng transaction để đảm bảo tính nhất quán khi thay đổi quyền của người dùng.
             with self._transaction() as cursor:
@@ -1265,7 +1287,7 @@ class MyDatabase(DatabaseConcurrencyMixin):
         Lưu mã OTP và thời gian hết hạn vào cơ sở dữ liệu.
         - email: email của người dùng.
         - otp: mã OTP.
-        - time_expired: thời gian hết hạn của OTP (datetime có timezone).
+        - time_expired: thời gian hết hạn của OTP (datetime có timezone), tính theo đồng hồ của máy này.
         - purpose: mục đích của OTP (mặc định là 'reset_password').
         - return: kết quả thành công hoặc thất bại.
         """
@@ -1274,7 +1296,11 @@ class MyDatabase(DatabaseConcurrencyMixin):
         otp = _text(otp, 'OTP', 50, strip=False)
         if not isinstance(time_expired, datetime) or time_expired.tzinfo is None or time_expired.utcoffset() is None:
             raise ValueError('Hạn OTP phải là datetime có timezone')
-        expires = time_expired.astimezone(timezone.utc).replace(tzinfo=None)
+        # Chỉ gửi THỜI LƯỢNG còn lại (giây); mốc hết hạn do máy chủ SQL tự tính bằng đồng hồ của nó, vì bước kiểm
+        # tra mã cũng so với đồng hồ đó. Gửi thẳng mốc giờ của máy này thì máy có đồng hồ lệch vài phút sẽ không xin
+        # được mã (lỗi 51300) hoặc nhận mã gần như hết hạn. Chặn hai đầu để giá trị luôn vừa kiểu INT của SQL.
+        ttl_seconds = int((time_expired - datetime.now(timezone.utc)).total_seconds())
+        ttl_seconds = max(-1, min(ttl_seconds, 86400))
 
         # Tạo challenge_id ngẫu nhiên để phân biệt các lần phát hành OTP khác nhau.
         challenge_id = uuid.uuid4().hex
@@ -1284,11 +1310,12 @@ class MyDatabase(DatabaseConcurrencyMixin):
                 # Tạo digest từ user_id, purpose, challenge_id và otp để lưu vào cơ sở dữ liệu.
                 digest = self._otp_digest(user['UserId'], purpose, challenge_id, otp)
                 # Thực hiện truy vấn SQL để kiểm tra thời gian hết hạn, xóa các bản ghi OTP cũ và chèn bản ghi OTP mới vào bảng UserOTP.
-                # Nếu thời gian hết hạn không hợp lệ, ném lỗi 51300 với thông báo 'OTP expiration invalid'.
+                # Nếu thời lượng không hợp lệ (đã qua, hoặc quá 15 phút), ném lỗi 51300 với thông báo 'OTP expiration invalid'.
                 cursor.execute("""
-                    DECLARE @Expires DATETIME2(7)=?;
-                    IF @Expires<=SYSUTCDATETIME() OR @Expires>DATEADD(MINUTE,15,SYSUTCDATETIME())
+                    DECLARE @Ttl INT=?;
+                    IF @Ttl<=0 OR @Ttl>900
                         THROW 51300,N'OTP expiration invalid',1;
+                    DECLARE @Expires DATETIME2(7)=DATEADD(SECOND,@Ttl,SYSUTCDATETIME());
                     DELETE dbo.UserOTP 
                     WHERE 
                         UserId=? 
@@ -1300,7 +1327,7 @@ class MyDatabase(DatabaseConcurrencyMixin):
                         inserted.ExpiresAt
                     VALUES
                         (?,?,?,?,@Expires,?);
-                    """, (expires, user['UserId'], purpose, user['UserId'], purpose, challenge_id, digest, user['AuthVersion']))
+                    """, (ttl_seconds, user['UserId'], purpose, user['UserId'], purpose, challenge_id, digest, user['AuthVersion']))
 
                 # Đọc kết quả từ con trỏ và trả về kết quả thành công với các bản ghi đã chèn vào.
                 sets = self._read_sets(cursor)
@@ -1354,17 +1381,18 @@ class MyDatabase(DatabaseConcurrencyMixin):
                 if not rows or rows[0]['AuthVersion'] != user['AuthVersion']:
                     return _error('INVALID_OTP', 'Mã xác minh không hợp lệ hoặc hết hạn.')
 
-                # Lấy bản ghi đầu tiên và tạo digest từ user_id, purpose, challenge_id và otp để so sánh với CodeHash trong cơ sở dữ liệu. Nếu không hợp lệ, cập nhật số lần thử và thời gian sử dụng.
+                # Lấy bản ghi đầu tiên và tạo digest từ user_id, purpose, challenge_id và otp để so sánh với CodeHash trong cơ sở dữ liệu.
                 row = rows[0]
                 expected = self._otp_digest(user['UserId'], purpose, row['ChallengeId'], otp)
                 # So sánh constant-time giữa expected và CodeHash trong cơ sở dữ liệu để tránh timing attack.
                 valid = hmac.compare_digest(expected, bytes(row['CodeHash']))
-                # Tăng số lần thử và cập nhật thời gian sử dụng nếu mã không hợp lệ. Nếu mã hợp lệ, chỉ tăng số lần thử.
+                # Lần thử nào cũng tăng Attempts (đúng hay sai). Mã ĐÚNG thì ghi thêm ConsumedAt = đã dùng, để mã
+                # không dùng lại được; mã SAI thì giữ nguyên ConsumedAt (NULL) và chỉ mất một lượt thử.
                 cursor.execute("""
                     UPDATE dbo.UserOTP 
                     SET 
                         Attempts=Attempts+1,
-                        -- Cập nhật thời gian sử dụng nếu mã không hợp lệ
+                        -- Mã đúng (?=1): đánh dấu đã dùng; mã sai: giữ nguyên
                         ConsumedAt= CASE 
                                     WHEN ?=1 
                                     THEN SYSUTCDATETIME()
@@ -1376,7 +1404,7 @@ class MyDatabase(DatabaseConcurrencyMixin):
                     """, (int(valid), user['UserId'], purpose))
                 self._read_sets(cursor)
 
-            # Nếu mã không hợp lệ, cập nhật số lần thử và thời gian sử dụng.
+            # Mã sai: giao dịch ở trên đã ghi nhận một lượt thử; trả lỗi chung (không nói rõ sai hay hết hạn).
             if not valid:
                 return _error('INVALID_OTP', 'Mã xác minh không hợp lệ hoặc hết hạn.')
 

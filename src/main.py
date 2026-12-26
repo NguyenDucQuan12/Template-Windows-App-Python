@@ -29,11 +29,13 @@ from core.paths import data_path, user_data_dir
 from core.ui_dispatcher import get_dispatcher
 
 # Giao diện
+from gui import appearance
 from gui.db_setup_dialog import DatabaseSetupDialog
 from gui.dpi import flush_pending_scaling, install_smooth_dpi_scaling
 from gui.login_gui import LoginWindow
 from gui.navigation import NavItem, NavigationBar, build_logout_item, build_nav_items, create_page
 from gui.theme import apply_ttk_theme
+from gui.top_bar import TopBar
 from gui.tray_icon import TrayIcon
 
 # Import các module dịch vụ, cơ sở dữ liệu, xác thực, và tiện ích
@@ -45,7 +47,9 @@ from services.auth_adapter import DatabaseAuthAdapter, AuthSession
 from services.database_service import MyDatabase
 from services.db_config import (DatabaseConfigError, DatabaseNotConfiguredError, DatabaseSettings,
                                 configuration_locked)
-from services import db_machine_config
+from services import db_machine_config, secret_cli
+from services.notification_service import (Notification, NotificationCenter, NotificationServerSettings,
+                                           NotificationServerSource)
 from services.update_service import (SELF_TEST_FLAG, UpdateService, apply_on_startup,
                                      load_update_config, pop_skip_update_flag, run_self_test)
 from utils.secure_session_store import SessionStore, StoreError
@@ -59,6 +63,9 @@ from utils.constants import (
     FILE_PATH,
     IMAGE,
     LOGOUT_NAV,
+    NOTIFICATION_TOAST_WHEN_HIDDEN,
+    PERMISSION,
+    SCHEDULE_NAV,
     UPDATE_CHECK_INTERVAL_MS,
     UPDATE_CHECK_JITTER_MS,
     UPDATE_FIRST_CHECK_MS,
@@ -126,8 +133,16 @@ class App(ctk.CTk):
         self.geometry("1600x800")
         self.withdraw() # Ẩn cửa sổ chính trước khi đăng nhập
 
-        # Thiết lập giao diện có hàng 0 và cột thứ 1 tự động co giãn theo kích thước cửa sổ
-        self.grid_rowconfigure(0, weight=1)
+        # Giao diện sáng/tối: dùng lại lựa chọn người dùng đã lưu ở lần trước (xem gui/appearance.py).
+        # Áp dụng TRƯỚC khi tạo widget để cửa sổ đăng nhập mở ra đã đúng màu, không nháy đổi màu.
+        self._ui_settings_path = data_path(FILE_PATH["UI_SETTINGS"], for_write=True)
+        self._appearance_mode = appearance.apply_saved_mode(self._ui_settings_path)
+
+        # Bố cục cửa sổ chính (lưới 2 hàng x 2 cột):
+        #   cột 0 = thanh điều hướng (chiếm cả 2 hàng) | cột 1, hàng 0 = thanh trên cùng (cao cố định)
+        #                                               | cột 1, hàng 1 = trang đang mở (co giãn theo cửa sổ)
+        self.grid_rowconfigure(0, weight=0)
+        self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(1, weight=1)
 
         # Trạng thái vòng đời
@@ -180,6 +195,15 @@ class App(ctk.CTk):
         )
         set_default_scheduler(self.scheduler)
 
+        # Kho thông báo dùng chung: chuông ở thanh trên cùng đọc kho này. Trang nào cũng tự báo được:
+        #     self.context.notifications.add("Tiêu đề", "Nội dung", severity="success")
+        # Nguồn lấy thông báo từ máy chủ Notification Server chỉ chạy trong lúc có người đăng nhập
+        # (xem _start_notifications); chưa cấu hình máy chủ thì chuông vẫn dùng được cho thông báo nội bộ.
+        self.notifications = NotificationCenter()
+        self._notification_source: Optional[NotificationServerSource] = None
+        # Tác vụ tự động chạy lỗi / bị lỡ giờ -> báo lên chuông (hàm được gọi từ luồng của bộ lập lịch)
+        self.scheduler.add_listener(self._on_scheduler_event)
+
         # Các dịch vụ dùng chung truyền cho những trang có khai báo tham số `app_context`
         self.context = AppContext(
             app=self,
@@ -187,6 +211,7 @@ class App(ctk.CTk):
             scheduler=self.scheduler,
             ui=self.ui,
             get_session=lambda: self.current_auth,
+            notifications=self.notifications,
         )
 
         # Trình quản lý tác vụ tự động: ghép các tác vụ đã khai báo với lịch do Admin đặt ở trang "Lập lịch"
@@ -210,6 +235,9 @@ class App(ctk.CTk):
 
         # Tạo navigation ứng dụng phía bên trái của phần mềm
         self.create_navigation()
+        # Thanh trên cùng: tên trang đang mở, tài khoản đang đăng nhập và chuông thông báo
+        self.top_bar = TopBar(self, self.notifications, on_new_notification=self._on_new_notification)
+        self.top_bar.grid(row=0, column=1, sticky="ew")
 
         # Biểu tượng khay hệ thống: thuộc về ứng dụng, không thuộc người dùng đang đăng nhập
         self.tray = TrayIcon(
@@ -267,19 +295,94 @@ class App(ctk.CTk):
             on_logout=self.logout,
             on_appearance_change=self.change_appearance_mode_event,
         )
-        self.navigation_frame.grid(row=0, column=0, sticky="nsew")
+        # rowspan=2: thanh điều hướng cao bằng cả thanh trên cùng (hàng 0) lẫn vùng trang (hàng 1)
+        self.navigation_frame.grid(row=0, column=0, rowspan=2, sticky="nsew")
         self.nav_buttons = self.navigation_frame.buttons
         self.logout_button = self.navigation_frame.logout_button
         self.appearance_mode_menu = self.navigation_frame.appearance_mode_menu
 
-        # Mặc định dark
-        ctk.set_appearance_mode("dark")
+        # Ô chọn sáng/tối hiển thị đúng chế độ đã áp dụng lúc khởi động (lựa chọn đã lưu của người dùng)
+        self.appearance_mode_menu.set(appearance.menu_label(self._appearance_mode))
 
     def change_appearance_mode_event(self, new_appearance_mode):
         """
-        Thay đổi chế độ sáng/tối của chương trình
+        Thay đổi chế độ sáng/tối của chương trình và ghi nhớ cho lần mở sau
         """
-        ctk.set_appearance_mode(new_appearance_mode)
+        self._appearance_mode = appearance.set_mode(new_appearance_mode, path=self._ui_settings_path)
+
+    # ------------------------------------------------------------------
+    # Thông báo (chuông ở thanh trên cùng)
+    # ------------------------------------------------------------------
+    def _start_notifications(self):
+        """
+        Sau khi đăng nhập: bắt đầu lấy thông báo từ máy chủ Notification Server ở luồng nền.
+        Chưa khai báo NOTIFICATION_API_URL / tài khoản thì bỏ qua - chuông vẫn nhận thông báo nội bộ.
+        Thông số đọc qua services.secret_store nên người dùng cuối không cần biết (xem docs/HUONG_DAN_THONG_BAO.md).
+        """
+        self._stop_notifications()
+        try:
+            settings = NotificationServerSettings.load()
+            source = NotificationServerSource(self.notifications, settings)
+            started = source.start()
+        except Exception: # pylint: disable=broad-except
+            # Thông báo là tính năng phụ: lỗi ở đây không được chặn việc đăng nhập
+            logger.exception("Không khởi động được nguồn thông báo từ máy chủ")
+            return
+        if started:
+            self._notification_source = source
+            logger.info("Thông báo: đang lấy từ máy chủ %s", settings.api_url)
+        else:
+            logger.info("Thông báo: chưa nối máy chủ (%s); chỉ dùng thông báo trong phần mềm",
+                        settings.problem())
+
+    def _stop_notifications(self):
+        """Dừng lấy thông báo từ máy chủ (khi đăng xuất/thoát). Không chờ luồng nền để giao diện không khựng."""
+        source, self._notification_source = self._notification_source, None
+        if source is not None:
+            try:
+                source.stop(timeout=0)
+            except Exception: # pylint: disable=broad-except
+                logger.exception("Lỗi khi dừng nguồn thông báo")
+
+    def _on_new_notification(self, notification: Notification):
+        """
+        Có thông báo mới (chạy trên luồng giao diện). Cửa sổ đang ẩn ở khay hệ thống hoặc thu nhỏ thì hiện
+        bong bóng cạnh biểu tượng khay để người dùng biết; đang mở thì huy hiệu trên chuông là đủ.
+        """
+        if self._closing or not NOTIFICATION_TOAST_WHEN_HIDDEN or self.permission is None:
+            return
+        try:
+            hidden = self.state() in ("withdrawn", "iconic")
+        except TclError:
+            return
+        if hidden:
+            self.tray.notify((notification.body or notification.title)[:240], notification.title[:60])
+
+    def _on_scheduler_event(self, event):
+        """
+        Bộ lập lịch báo kết quả một công việc (gọi từ LUỒNG NỀN - chỉ ghi vào kho thông báo, kho tự lo
+        việc chuyển về luồng giao diện). Chỉ báo khi có vấn đề; chạy thành công thì không làm phiền.
+        """
+        if not self._can_manage_schedule():
+            # Người dùng thường (hoặc lúc chưa ai đăng nhập) không xử lý được tác vụ hệ thống, và nội dung
+            # lỗi có thể chứa tên máy chủ, đường dẫn... Lỗi vẫn nằm trong tệp log và ở trang Lập lịch.
+            return
+        if event.kind == "error":
+            self.notifications.add(f"Tác vụ tự động lỗi: {event.name}", str(event.error or "")[:300],
+                                   severity="error", kind="scheduler")
+        elif event.kind == "missed":
+            self.notifications.add(f"Tác vụ tự động bị lỡ giờ chạy: {event.name}",
+                                   "Phần mềm không chạy vào giờ đã hẹn. Xem trang Lập lịch.",
+                                   severity="warning", kind="scheduler")
+
+    def _can_manage_schedule(self) -> bool:
+        """
+        Người đang đăng nhập có quản lý tác vụ tự động không: là người mở được trang "Lập lịch"
+        (app đã bỏ trang đó khỏi thanh điều hướng thì tính là Admin). Gọi được từ luồng nền.
+        """
+        item = self.nav_items.get(SCHEDULE_NAV)
+        allowed = item.required_permissions if item is not None else (PERMISSION["ADMIN"],)
+        return self.permission in allowed
 
     # ------------------------------------------------------------------
     # Công việc tự động hằng ngày
@@ -327,6 +430,14 @@ class App(ctk.CTk):
             self.permission = None
             self.current_auth = None
             self.current_session_token = None
+
+            # Thông báo thuộc về phiên vừa kết thúc: dừng nguồn máy chủ và xóa hết để người đăng nhập sau
+            # không thấy thông báo của người trước
+            self._stop_notifications()
+            self.notifications.clear()
+            self.top_bar.close_popups()
+            self.top_bar.set_user(None)
+            self.top_bar.set_title("")
 
             # Ẩn cửa sổ chính, xóa các frame và ẩn các nút nav
             self.withdraw()
@@ -434,11 +545,35 @@ class App(ctk.CTk):
         logger.info("Bản %s yêu cầu khởi động lại: sẽ khởi động lại sau %d phút", staged.version, minutes)
         message = (f"Đã tải bản cập nhật quan trọng {staged.version}. Phần mềm sẽ tự khởi động lại sau "
                    f"{minutes} phút, hãy lưu công việc đang làm.")
-        if not self.tray.notify(message, APP_NAME_SYSTEM) and self.state() != "withdrawn":
-            # Chưa có biểu tượng khay (ví dụ đang ở màn hình đăng nhập): báo bằng hộp thoại.
-            # Hộp thoại chặn giao diện cho tới khi bấm OK, nhưng đồng hồ vẫn tính từ lúc này.
-            self.after(0, lambda: messagebox.showinfo("Cập nhật phần mềm", message, parent=self))
+        if not self.tray.notify(message, APP_NAME_SYSTEM):
+            # Chưa có biểu tượng khay: đang ở màn hình đăng nhập hoặc hộp thoại cấu hình CSDL. Lúc đó cửa sổ
+            # chính đang ẩn nên hộp thoại phải gắn với cửa sổ ĐANG HIỆN, nếu không người dùng không được báo
+            # gì mà phần mềm vẫn tự khởi động lại. Hộp thoại chặn giao diện cho tới khi bấm OK, nhưng đồng
+            # hồ vẫn tính từ lúc này.
+            parent = self._visible_window()
+            if parent is not None:
+                def show_notice():
+                    try:
+                        messagebox.showinfo("Cập nhật phần mềm", message, parent=parent)
+                    except TclError:
+                        pass    # Cửa sổ vừa đóng: bỏ qua, phần mềm vẫn khởi động lại đúng hẹn
+                self.after(0, show_notice)
         self.after(UPDATE_FORCE_RESTART_DELAY_MS, self.restart_for_update)
+
+    def _visible_window(self):
+        """
+        Cửa sổ đang hiện trên màn hình để gắn hộp thoại: hộp thoại cấu hình CSDL / màn hình đăng nhập nếu đang
+        mở, không thì cửa sổ chính. Trả None khi mọi cửa sổ đang ẩn (chương trình nằm dưới khay hệ thống).
+        """
+        for window in (self._database_dialog, self._login_window, self):
+            if window is None:
+                continue
+            try:
+                if window.winfo_exists() and window.state() != "withdrawn":
+                    return window
+            except TclError:
+                continue
+        return None
 
     def restart_for_update(self):
         """Giao cho Updater cài bản đã tải rồi mở lại phần mềm; phần mềm này thoát ngay."""
@@ -447,6 +582,10 @@ class App(ctk.CTk):
         if self.update_service.spawn_apply(relaunch=True, app_args=sys.argv[1:]):
             self._update_handed_off = True
             self.on_closing(force_close=True)
+        else:
+            # Không giao được cho Updater (lý do đã nằm trong log): bỏ cờ để lượt kiểm tra cập nhật kế tiếp
+            # báo và hẹn lại, thay vì im lặng mãi tới khi người dùng tự thoát phần mềm.
+            self._force_restart_pending = False
 
     def _install_update_on_exit(self):
         """Phần mềm đang thoát mà có bản mới đã tải: Updater cài sau khi phần mềm tắt hẳn."""
@@ -524,8 +663,11 @@ class App(ctk.CTk):
         # hoàn tất ngay để trang không hiện lên với tỉ lệ cũ.
         flush_pending_scaling(self)
         frame = self.frames[nav_name]
-        frame.grid(row=0, column=1, sticky="nsew")
+        # Hàng 1: ngay dưới thanh trên cùng (hàng 0)
+        frame.grid(row=1, column=1, sticky="nsew")
         self.active_nav = nav_name
+        self.top_bar.set_title(nav_name)
+        self.top_bar.close_popups()
         self._update_nav_button_colors(nav_name)
         self._call_page_hook(frame, "on_show")
         logger.info("Người dùng đã truy cập vào %s", nav_name)
@@ -540,6 +682,11 @@ class App(ctk.CTk):
     # ------------------------------------------------------------------
     # Đóng ứng dụng
     # ------------------------------------------------------------------
+    @property
+    def closing(self) -> bool:
+        """Ứng dụng đang hoặc đã đóng (destroy() đã được gọi)."""
+        return self._closing
+
     def on_closing(self, force_close=False):
         """
         Đóng ứng dụng, hỏi xác nhận nếu không phải force_close.
@@ -566,6 +713,8 @@ class App(ctk.CTk):
         self.current_auth = None
         self.current_session_token = None
 
+        # Dừng luồng lấy thông báo từ máy chủ trước khi hủy giao diện
+        self._stop_notifications()
         self._clear_session_frames()
         self._destroy_login_window()
         dialog, self._database_dialog = self._database_dialog, None
@@ -790,6 +939,9 @@ class App(ctk.CTk):
         self.current_auth = auth
         self.current_session_token = auth.token
         self.permission = auth.permission
+        # Thanh trên cùng: hiện tài khoản vừa đăng nhập; bắt đầu lấy thông báo từ máy chủ (nếu đã cấu hình)
+        self.top_bar.set_user(auth.email, auth.permission)
+        self._start_notifications()
         self.deiconify()
         # Tạo tray_icon cho phần mềm nếu đã login thành công
         self.create_tray_icon()
@@ -846,6 +998,7 @@ class App(ctk.CTk):
         if not self.tray.ready:
             self.create_tray_icon()
             return
+        self.top_bar.close_popups()
         self.withdraw()
         # Lần đầu thu xuống khay trong phiên: nhắc rằng chương trình vẫn đang chạy và cách thoát hẳn
         if not self._tray_hint_shown:
@@ -919,6 +1072,25 @@ def _show_fatal_error(message: str):
         logger.exception("Không hiển thị được hộp thoại báo lỗi khởi động")
 
 
+def _discard_broken_window():
+    """
+    App.__init__() lỗi giữa chừng: hủy cửa sổ dở dang để nó không nằm trơ trên màn hình cạnh hộp thoại báo
+    lỗi, và để bộ lập lịch (nếu đã chạy) dừng lại.
+    """
+    root = getattr(tkinter, "_default_root", None)
+    if root is None:
+        return
+    try:
+        root.destroy()              # App.destroy(): dọn đầy đủ nếu lỗi xảy ra ở cuối __init__
+    except Exception: # pylint: disable=broad-except
+        # Lỗi xảy ra sớm nên App.destroy() thiếu thứ để dọn: hủy thẳng cửa sổ bằng lớp cơ sở
+        logger.debug("Không dọn được cửa sổ dở dang theo cách đầy đủ, hủy trực tiếp", exc_info=True)
+        try:
+            (ctk.CTk if isinstance(root, ctk.CTk) else tkinter.Tk).destroy(root)
+        except Exception: # pylint: disable=broad-except
+            logger.debug("Không hủy được cửa sổ dở dang", exc_info=True)
+
+
 def run_app():
     """
     Kiểm tra xem ứng dụng đã chạy chưa, nếu đã chạy thì không mở lại.
@@ -960,8 +1132,23 @@ def run_app():
             else:
                 logger.warning("Chưa có cấu hình kết nối cơ sở dữ liệu dùng được: %s", database_problem)
 
-            app = App(database_service, database_settings=database_settings,
-                      database_problem=database_problem)
+            try:
+                app = App(database_service, database_settings=database_settings,
+                          database_problem=database_problem)
+            except Exception as exc: # pylint: disable=broad-except
+                # Lỗi khi dựng cửa sổ chính (thiếu tệp ảnh, một thành phần giao diện lỗi...). Không bắt ở đây
+                # thì chương trình tắt im lặng: người dùng nhấp đúp mà không thấy gì, chỉ có dòng trong log.
+                logger.exception("Không khởi tạo được cửa sổ chính")
+                _discard_broken_window()
+                _show_fatal_error(
+                    "Không thể khởi động phần mềm.\n"
+                    f"{type(exc).__name__}: {exc}\n\n"
+                    "Chi tiết nằm trong tệp log. Hãy liên hệ bộ phận IT.")
+                return 1
+            if app.closing:
+                # Ứng dụng đã tự đóng ngay trong lúc khởi tạo: cấu hình CSDL bị khóa mà không dùng được
+                # (người dùng đã được báo bằng hộp thoại). Cửa sổ không còn nên không chạy vòng lặp sự kiện.
+                return 1
             # Lắng nghe yêu cầu "hiện cửa sổ" từ lần mở chương trình thứ hai
             activation = ActivationSignal(ACTIVATION_SIGNAL_NAME)
             activation.listen(lambda: app.ui.post(app.restore_window))
@@ -994,6 +1181,13 @@ if __name__ == "__main__":
         # redirect_std=False: kết quả phải hiện trên cửa sổ dòng lệnh, không chỉ trong tệp log
         setup_logging(logging.INFO, redirect_std=False)
         sys.exit(db_machine_config.run_cli(sys.argv[1:]))
+    # Lệnh quản trị kho khóa bí mật dùng chung cho cả máy (mật khẩu email, tài khoản dịch vụ...), ví dụ:
+    #   DucQuan.exe --provision-secrets D:\secrets_provision.json --delete-source   (cần Run as administrator)
+    #   DucQuan.exe --show-machine-secrets  |  DucQuan.exe --remove-machine-secrets
+    # Xem services/secret_cli.py và docs/HUONG_DAN_KHOA_BI_MAT.md.
+    if secret_cli.wants_cli(sys.argv[1:]):
+        setup_logging(logging.INFO, redirect_std=False)
+        sys.exit(secret_cli.run_cli(sys.argv[1:]))
     # Tắt hỗ trợ HIGH DPI của customtkinter, tuy nhiên nếu kích thước màn hình lớn hơn 100% khiến giao diện bị mờ
     # chức năng này tự động bật, và có thể làm co giãn kích thước theo độ phân giải màn hình, cũng gây ra lỗi chữ bé hơn trong các treeview được đặt vào frame
     # ctk.deactivate_automatic_dpi_awareness()

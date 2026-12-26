@@ -27,7 +27,7 @@ from utils.secure_session_store import SessionStore, StoreError, scrub_legacy_co
 from services.auth_adapter import DatabaseAuthAdapter, AuthSession, AuthError, InvalidSession, BackendUnavailable, REMEMBER_DAYS
 from services.database_service import MyDatabase
 from services.email_service import InternalEmailSender
-from auth.google_auth import GoogleAuthService
+from auth.google_auth import GoogleAuthError, GoogleAuthService
 
 
 
@@ -35,6 +35,31 @@ logger = logging.getLogger(__name__)
 
 # Sau khi gửi OTP, khóa nút "Lấy OTP" bấy nhiêu giây để tránh gửi mail liên tục
 OTP_RESEND_COOLDOWN_SECONDS = 30
+# Mã OTP gửi qua email dài bấy nhiêu ký tự: (OTP_LENGTH - 1) chữ/số + 1 ký hiệu ở cuối
+OTP_LENGTH = 8
+# Chữ và số dùng trong OTP, đã bỏ các ký tự dễ nhìn nhầm khi đọc từ email rồi gõ lại: 0/O và 1/l/I
+OTP_ALPHABET = "".join(char for char in string.ascii_letters + string.digits if char not in "0O1lI")
+# Ký hiệu cuối mã OTP: chỉ dùng ký hiệu gõ được trên mọi bàn phím
+OTP_SYMBOLS = "*%#$@"
+# Thời gian tối đa (giây) để người dùng đăng nhập Google/Facebook xong trên trình duyệt: chọn tài khoản,
+# nhập mật khẩu, xác thực 2 bước. Trang chủ cũng chờ 120 giây khi liên kết tài khoản Google.
+OAUTH_TIMEOUT_SECONDS = 120
+# Thời gian tối đa (giây) cho một thao tác với máy chủ (đăng nhập, gửi OTP, đổi mật khẩu...)
+OPERATION_TIMEOUT_SECONDS = 45
+# Giới hạn độ dài mật khẩu của CSDL (services/database_service.py kiểm tra cùng con số này)
+MAX_PASSWORD_LENGTH = 1024
+
+# Màu của cửa sổ đăng nhập. Mỗi màu là một cặp (giao diện sáng, giao diện tối): CustomTkinter tự lấy
+# đúng màu theo chế độ đang dùng và tự vẽ lại khi người dùng đổi chế độ (xem gui/appearance.py).
+WINDOW_COLOR = ("#ffffff", "#242424")           # Nền cửa sổ = màu viền của ảnh nền tương ứng
+CARD_COLOR = ("#D9D9D9", "#333333")             # Khung bo góc chứa biểu mẫu
+TEXT_COLOR = ("black", "#f2f2f2")               # Chữ trên khung
+MUTED_TEXT_COLOR = ("#404040", "#b5b5b5")       # Chữ phụ (liên kết cấu hình CSDL)
+ENTRY_COLOR = ("black", "#161616")              # Nền ô nhập
+ENTRY_TEXT_COLOR = ("white", "white")           # Chữ trong ô nhập
+ENTRY_PLACEHOLDER_COLOR = ("white", "#c8c8c8")  # Chữ gợi ý khi ô nhập còn trống
+LINK_HOVER_COLOR = ("#c4c4c4", "#454545")       # Nền của nút dạng liên kết khi rê chuột vào
+PRIMARY_COLOR = "#0085FF"                       # Nút hành động chính (Đăng nhập, Lấy OTP...)
 
 
 class NewAccountError(AuthError):
@@ -109,14 +134,16 @@ class LoginWindow(ctk.CTkToplevel):
 
         # Thiết lập thông tin chương trình
         self.title("Đăng nhập phần mềm")
-        self.config(bg="white")
+        self.configure(fg_color=WINDOW_COLOR)
         self.resizable(False, False)
 
         # Lắng nghe sự kiện đóng cửa sổ
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
 
-        # Background cho giao diện đăng nhập (ảnh được thu nhỏ về vừa kích thước hiển thị để đỡ tốn bộ nhớ)
-        self._bg_image = self._load_image(IMAGE["LOGIN_BACKGROUND_IMG"], (500, 500))
+        # Background cho giao diện đăng nhập (ảnh được thu nhỏ về vừa kích thước hiển thị để đỡ tốn bộ nhớ).
+        # Có hai ảnh: nền trắng cho giao diện sáng, nền tối cho giao diện tối; CustomTkinter tự chọn ảnh.
+        self._bg_image = self._load_image(IMAGE["LOGIN_BACKGROUND_LIGHT_IMG"], (500, 500),
+                                          dark_image_path=IMAGE["LOGIN_BACKGROUND_DARK_IMG"])
         ctk.CTkLabel(self, image=self._bg_image, text="", width=500, height=500).grid(row=0, column=0)
 
         # Tạo frame đăng nhập
@@ -134,15 +161,36 @@ class LoginWindow(ctk.CTkToplevel):
             self._schedule(200, self.try_auto_login_from_session)
 
     @staticmethod
-    def _load_image(image_path, size):
+    def _load_image(image_path, size, dark_image_path=None):
         """
-        Nạp ảnh cho giao diện; ảnh thiếu/hỏng thì trả None thay vì làm sập cửa sổ đăng nhập
+        Nạp ảnh cho giao diện; ảnh thiếu/hỏng thì trả None thay vì làm sập cửa sổ đăng nhập.
+        `dark_image_path`: ảnh dùng riêng cho giao diện tối (bỏ trống = dùng chung một ảnh).
         """
         try:
-            return load_ctk_image(image_path, None, size)
+            return load_ctk_image(image_path, dark_image_path, size)
         except (OSError, ValueError) as error:
             logger.error("Không nạp được ảnh %s: %s", image_path, error)
             return None
+
+    def _make_card(self):
+        """Khung bo góc chứa biểu mẫu (dùng chung cho đăng nhập, quên mật khẩu, tạo tài khoản)."""
+        # bg_color là màu phía sau bốn góc bo tròn: phải trùng màu nền cửa sổ thì góc mới không lộ viền
+        return ctk.CTkFrame(self, fg_color=CARD_COLOR, bg_color=WINDOW_COLOR, height=350, width=300,
+                            corner_radius=20)
+
+    @staticmethod
+    def _make_entry(parent, placeholder, width=200, show=""):
+        """Ô nhập dùng chung cho cả ba biểu mẫu. `show="*"`: che ký tự (ô mật khẩu)."""
+        return ctk.CTkEntry(parent, placeholder_text=placeholder, width=width, height=45, corner_radius=15,
+                            font=("", 16, "bold"), show=show, fg_color=ENTRY_COLOR,
+                            text_color=ENTRY_TEXT_COLOR, placeholder_text_color=ENTRY_PLACEHOLDER_COLOR)
+
+    @staticmethod
+    def _make_link_button(parent, text, command, font_size=12, anchor="center"):
+        """Nút trông như một dòng chữ (không nền); rê chuột vào thì nền đổi màu nhẹ."""
+        return ctk.CTkButton(parent, text=text, cursor="hand2", text_color=TEXT_COLOR, font=("", font_size),
+                             fg_color="transparent", hover_color=LINK_HOVER_COLOR, anchor=anchor,
+                             command=command)
 
     def _set_icon(self):
         """
@@ -182,22 +230,20 @@ class LoginWindow(ctk.CTkToplevel):
         Tạo giao diện đăng nhập
         """
         # Frame đăng nhập
-        self.login_frame = ctk.CTkFrame(self, fg_color="#D9D9D9", bg_color="white", height=350, width=300, corner_radius=20)
+        self.login_frame = self._make_card()
         self.login_frame.grid(row=0, column=1, padx=40)
 
         # Thông báo chào mừng login
-        self.welcome_label = ctk.CTkLabel(self.login_frame, text="Chào mừng quay trở lại! \nĐăng nhập để tiếp tục", text_color="black", font=("",25,"bold"))
+        self.welcome_label = ctk.CTkLabel(self.login_frame, text="Chào mừng quay trở lại! \nĐăng nhập để tiếp tục", text_color=TEXT_COLOR, font=("",25,"bold"))
         self.welcome_label.grid(row=0, column=0, sticky="nw", pady=30, padx=10)
 
         # Ô nhập tên đăng nhập
-        self.email_login = ctk.CTkEntry(self.login_frame, text_color="white", placeholder_text="Email đăng nhập", fg_color="black", placeholder_text_color="white",
-                                font=("",16,"bold"), width=200, corner_radius=15, height=45)
+        self.email_login = self._make_entry(self.login_frame, "Email đăng nhập")
         self.email_login.grid(row=1,column=0,sticky="nwe",padx=30)
 
         # Ô nhập password
         self.show_password_var = ctk.BooleanVar()
-        self.passwd_entry = ctk.CTkEntry(self.login_frame,text_color="white",placeholder_text="Mật khẩu",fg_color="black",placeholder_text_color="white",
-                                font=("",16,"bold"), width=200,corner_radius=15, height=45, show="*")
+        self.passwd_entry = self._make_entry(self.login_frame, "Mật khẩu", show="*")
         self.passwd_entry.grid(row=2,column=0,sticky="nwe",padx=30,pady=(20,0))
 
         # Gắn sự kiện Enter cho cả hai ô nhập: email và password, khi nhấn enter tự động đăng nhập
@@ -205,12 +251,12 @@ class LoginWindow(ctk.CTkToplevel):
         self.passwd_entry.bind("<Return>", lambda event: self.check_login())  # Khi nhấn Enter trên password
 
         # Hiển thị password
-        self.show_password = ctk.CTkCheckBox(master=self.login_frame, text="Hiện mật khẩu", font=('', 12), text_color="black", height=10,
+        self.show_password = ctk.CTkCheckBox(master=self.login_frame, text="Hiện mật khẩu", font=('', 12), text_color=TEXT_COLOR, height=10,
                                              command=lambda: self.toggle_password(self.passwd_entry, self.show_password_var), variable=self.show_password_var)
         self.show_password.grid(row=3,column=0,sticky="nw", padx=(30,0))
 
         # Quên mật khẩu
-        self.forget_password_label = ctk.CTkLabel(master=self.login_frame, text="Quên mật khẩu?", font=('', 10), text_color="black")
+        self.forget_password_label = ctk.CTkLabel(master=self.login_frame, text="Quên mật khẩu?", font=('', 10), text_color=TEXT_COLOR)
         self.forget_password_label.grid(row=3,column=0,sticky="ne", padx= (0,10))
 
         # Chuyển đổi hình dạng chuột khi di chuyển vào label và quay về hình dạng ban đầu khi di chuột rời label
@@ -223,24 +269,25 @@ class LoginWindow(ctk.CTkToplevel):
         # Biến boolean để lưu trạng thái checkbox
         self.remember_var = ctk.BooleanVar(value=False)
         # Checkbox ghi nhớ đăng nhập
-        self.remember_check = ctk.CTkCheckBox(master=self.login_frame, text=f"Ghi nhớ đăng nhập {REMEMBER_DAYS} ngày", variable=self.remember_var, text_color= "black")
+        self.remember_check = ctk.CTkCheckBox(master=self.login_frame, text=f"Ghi nhớ đăng nhập {REMEMBER_DAYS} ngày", variable=self.remember_var, text_color=TEXT_COLOR)
         self.remember_check.grid(row=4, column=0, columnspan=2, sticky = "nw", padx=(30, 0))
 
         # Mở cửa sổ tạo tài khoản mới
-        create_acc_btn = ctk.CTkButton(self.login_frame, text="Tạo tài khoản!", cursor="hand2", text_color="black", font=("",15),
-                                fg_color= "transparent", hover_color= "#D9D9D9", anchor= "nw", command=self.open_create_account_frame)
+        create_acc_btn = self._make_link_button(self.login_frame, "Tạo tài khoản!", self.open_create_account_frame,
+                                                font_size=15, anchor="nw")
         create_acc_btn.grid(row=5,column=0,sticky="w",pady=20,padx=20)
 
         # Nút đăng nhập
-        login_btn = ctk.CTkButton(self.login_frame, text="Đăng nhập", font=("",15,"bold"), height=40, width=60, fg_color="#0085FF", cursor="hand2",
+        login_btn = ctk.CTkButton(self.login_frame, text="Đăng nhập", font=("",15,"bold"), height=40, width=60, fg_color=PRIMARY_COLOR, cursor="hand2",
                         corner_radius=15, command= self.check_login)
         login_btn.grid(row=5,column=0,sticky="ne",pady=20, padx=35)
 
         # Phương thức đăng nhập khác
-        another_login = ctk.CTkLabel(master=self.login_frame, text="Hoặc đăng nhập bằng:", font=("",15), text_color="black", anchor= "center")
+        another_login = ctk.CTkLabel(master=self.login_frame, text="Hoặc đăng nhập bằng:", font=("",15), text_color=TEXT_COLOR, anchor= "center")
         another_login.grid(row=6,column=0, padx= (0,10))
 
-        # Google login (logo được nạp một lần và dùng lại mỗi khi quay về form đăng nhập)
+        # Google login (logo được nạp một lần và dùng lại mỗi khi quay về form đăng nhập).
+        # Hai nút Google/Facebook giữ nền trắng chữ đen ở cả hai giao diện cho hợp với logo của hãng.
         g_logo = self._load_image(IMAGE["GOOGLE_LOGO_IMG"], (20, 20))
         self.g_button = ctk.CTkButton(master=self.login_frame, width=100, image=g_logo, text="Google", corner_radius=6, fg_color="white",
                                       text_color="black", compound="left", hover_color="#f0f0f0", anchor="w", cursor="hand2", command= self.login_with_google_click)
@@ -253,8 +300,10 @@ class LoginWindow(ctk.CTkToplevel):
         self.fb_button.grid(row=7,column=0,sticky="e",pady=(0,20), padx=35)
 
         # Một khoảng đệm để sau này hiện thông báo đang xác thực và đi kèm là thanh tiến trình hiển thị
-        self.status_label = ctk.CTkLabel(self.login_frame, text="", text_color="black", wraplength=300)
+        self.status_label = ctk.CTkLabel(self.login_frame, text="", text_color=TEXT_COLOR, wraplength=300)
         self.status_label.grid(row=8, column=0, padx=20, pady=5)
+        # Trong lúc chờ đăng nhập Google trên trình duyệt, bấm vào dòng trạng thái để thôi chờ
+        self.status_label.bind("<Button-1>", self._cancel_oauth_wait)
         self.progress = ctk.CTkProgressBar(self.login_frame, mode="indeterminate")
         self.progress.grid(row=9, column=0, padx=20, pady=5, sticky="ew")
         # Ẩn bằng hide_grid_widget thay cho grid_remove(): CustomTkinter tự hiện lại widget ẩn bằng
@@ -266,7 +315,7 @@ class LoginWindow(ctk.CTkToplevel):
         if self.on_configure_database is not None:
             self.database_setup_label = ctk.CTkLabel(
                 master=self.login_frame, text="⚙ Cấu hình kết nối CSDL", font=("", 11),
-                text_color="#404040", cursor="hand2")
+                text_color=MUTED_TEXT_COLOR, cursor="hand2")
             self.database_setup_label.grid(row=10, column=0, sticky="e", padx=(0, 14), pady=(0, 8))
             self.database_setup_label.bind("<Button-1>", self._open_database_setup)
 
@@ -293,39 +342,34 @@ class LoginWindow(ctk.CTkToplevel):
         self.login_frame.destroy()
 
         # Tạo frame quên mật khẩu
-        self.forgot_password_frame = ctk.CTkFrame(self, fg_color="#D9D9D9", bg_color="white", height=350, width=300, corner_radius=20)
+        self.forgot_password_frame = self._make_card()
         self.forgot_password_frame.grid(row=0, column=1, padx=(10,40))
 
         # Tiêu đề và các trường nhập mật khẩu mới
-        title = ctk.CTkLabel(self.forgot_password_frame, text="Thay đổi mật khẩu", text_color="black", font=("",25,"bold"))
+        title = ctk.CTkLabel(self.forgot_password_frame, text="Thay đổi mật khẩu", text_color=TEXT_COLOR, font=("",25,"bold"))
         title.grid(row=0, column=0, columnspan = 2, sticky="nwes", pady=20, padx=10)
 
-        self.email_account = ctk.CTkEntry(self.forgot_password_frame, text_color="white", placeholder_text="Email đã đăng ký", fg_color="black", placeholder_text_color="white",
-                                      font=("", 16, "bold"), width=260, corner_radius=15, height=45)
+        self.email_account = self._make_entry(self.forgot_password_frame, "Email đã đăng ký", width=260)
         self.email_account.grid(row=1, column=0, columnspan = 2, padx = 5, pady=(20, 10))
 
-        self.otp_reset = ctk.CTkEntry(self.forgot_password_frame, text_color="white", placeholder_text="Nhập OTP", fg_color="black", placeholder_text_color="white",
-                                      font=("", 16, "bold"), width=150, corner_radius=15, height=45)
+        self.otp_reset = self._make_entry(self.forgot_password_frame, "Nhập OTP", width=150)
         self.otp_reset.grid(row=2, column=0, padx = 5, pady=5)
 
-        self.get_otp_button = ctk.CTkButton(self.forgot_password_frame, text="Lấy OTP", font=("", 15, "bold"), fg_color="#0085FF", cursor="hand2",
+        self.get_otp_button = ctk.CTkButton(self.forgot_password_frame, text="Lấy OTP", font=("", 15, "bold"), fg_color=PRIMARY_COLOR, cursor="hand2",
                                    corner_radius=15, width= 100, command= self.get_otp_for_reset_password)
         self.get_otp_button.grid(row=2, column=1, pady=5)
 
-        self.new_password = ctk.CTkEntry(self.forgot_password_frame, text_color="white", placeholder_text="Mật khẩu mới", fg_color="black", placeholder_text_color="white",
-                                      font=("", 16, "bold"), width=260, corner_radius=15, height=45, show = "*")
+        self.new_password = self._make_entry(self.forgot_password_frame, "Mật khẩu mới", width=260, show="*")
         self.new_password.grid(row=3, column=0, columnspan = 2, padx = 5, pady=5)
 
-        self.new_password_again = ctk.CTkEntry(self.forgot_password_frame, text_color="white", placeholder_text="Nhập lại mật khẩu", fg_color="black", placeholder_text_color="white",
-                                      font=("", 16, "bold"), width=260, corner_radius=15, height=45, show = "*")
+        self.new_password_again = self._make_entry(self.forgot_password_frame, "Nhập lại mật khẩu", width=260, show="*")
         self.new_password_again.grid(row=4, column=0, columnspan = 2, padx = 5, pady=10)
 
-        reset_btn = ctk.CTkButton(self.forgot_password_frame, text="Đặt lại mật khẩu", font=("", 15, "bold"), fg_color="#0085FF", cursor="hand2",
+        reset_btn = ctk.CTkButton(self.forgot_password_frame, text="Đặt lại mật khẩu", font=("", 15, "bold"), fg_color=PRIMARY_COLOR, cursor="hand2",
                                    corner_radius=15, command= self.reset_password)
         reset_btn.grid(row=5, column=0, columnspan = 2, pady=5)
 
-        back_btn = ctk.CTkButton(self.forgot_password_frame, text="Quay về trang đăng nhập", text_color="black", font=("", 12), cursor="hand2",
-                                  fg_color= "transparent", hover_color= "#D9D9D9", command=self.back_to_login_frame)
+        back_btn = self._make_link_button(self.forgot_password_frame, "Quay về trang đăng nhập", self.back_to_login_frame)
         back_btn.grid(row=6, column=0, columnspan = 2, pady=5)
 
         # Nếu vừa gửi OTP ít giây trước rồi quay lại form này thì nút "Lấy OTP" vẫn phải khóa
@@ -342,37 +386,32 @@ class LoginWindow(ctk.CTkToplevel):
         self.login_frame.destroy()
 
         # Tạo frame tạo tài khoản
-        self.create_account_frame = ctk.CTkFrame(self, fg_color="#D9D9D9", bg_color="white", height=350, width=300, corner_radius=20)
+        self.create_account_frame = self._make_card()
         self.create_account_frame.grid(row=0, column=1, padx=40)
 
         # Tiêu đề và các trường nhập tài khoản mới
-        title = ctk.CTkLabel(self.create_account_frame, text="Tạo tài khoản mới", font=("", 20, "bold"), text_color="black")
+        title = ctk.CTkLabel(self.create_account_frame, text="Tạo tài khoản mới", font=("", 20, "bold"), text_color=TEXT_COLOR)
         title.grid(row=0, column=0, pady=20, padx = 20)
 
         # Các mục để nhập thông tin tài khoản
-        self.email_entry = ctk.CTkEntry(self.create_account_frame, text_color="white", placeholder_text="Email đăng ký", fg_color="black", placeholder_text_color="white",
-                                      font=("", 16, "bold"), width=200, corner_radius=15, height=45)
+        self.email_entry = self._make_entry(self.create_account_frame, "Email đăng ký")
         self.email_entry.grid(row=1, column=0, pady=(5,10), padx = 40)
 
-        self.username_entry = ctk.CTkEntry(self.create_account_frame, text_color="white", placeholder_text="Tên người dùng", fg_color="black", placeholder_text_color="white",
-                                      font=("", 16, "bold"), width=200, corner_radius=15, height=45)
+        self.username_entry = self._make_entry(self.create_account_frame, "Tên người dùng")
         self.username_entry.grid(row=2, column=0, pady=(10,10), padx = 40)
 
-        self.password_entry = ctk.CTkEntry(self.create_account_frame, text_color="white", placeholder_text="Mật khẩu", fg_color="black", placeholder_text_color="white",
-                                      font=("", 16, "bold"), width=200, corner_radius=15, height=45, show = "*")
+        self.password_entry = self._make_entry(self.create_account_frame, "Mật khẩu", show="*")
         self.password_entry.grid(row=3, column=0, pady=(10,10), padx = 40)
 
-        self.password_confirm_entry = ctk.CTkEntry(self.create_account_frame, text_color="white", placeholder_text="Xác nhận mật khẩu", fg_color="black", placeholder_text_color="white",
-                                      font=("", 16, "bold"), width=200, corner_radius=15, height=45, show = "*")
+        self.password_confirm_entry = self._make_entry(self.create_account_frame, "Xác nhận mật khẩu", show="*")
         self.password_confirm_entry.grid(row=4, column=0, pady=(10,20), padx = 40)
 
         # Nút bấm tạo tài khoản và quay trở về trang đăng nhập
-        create_btn = ctk.CTkButton(self.create_account_frame, text="Tạo tài khoản", font=("", 15, "bold"), fg_color="#0085FF", cursor="hand2",
+        create_btn = ctk.CTkButton(self.create_account_frame, text="Tạo tài khoản", font=("", 15, "bold"), fg_color=PRIMARY_COLOR, cursor="hand2",
                                     corner_radius=15 , command= self.create_new_account)
         create_btn.grid(row=5, column=0, pady=(10,5), padx = 20)
 
-        back_btn = ctk.CTkButton(self.create_account_frame, text="Quay về trang đăng nhập", text_color="black", font=("", 12), cursor="hand2",
-                                 fg_color= "transparent", hover_color= "#D9D9D9", command=self.back_to_login_frame)
+        back_btn = self._make_link_button(self.create_account_frame, "Quay về trang đăng nhập", self.back_to_login_frame)
         back_btn.grid(row=6, column=0, pady=(5,10), padx = 20)
 
     def toggle_password(self, pwd_entry: ctk.CTkEntry, show_password_var: ctk.BooleanVar):
@@ -462,7 +501,7 @@ class LoginWindow(ctk.CTkToplevel):
         self._operation += 1
         # Tạo tín hiệu hủy cho lần chạy này và đặt thời gian chờ cho thao tác này là 45s
         self._cancel = threading.Event()
-        self._deadline = time.monotonic() + 45
+        self._deadline = time.monotonic() + OPERATION_TIMEOUT_SECONDS
         # Đánh dấu là chương trình bận để bắt đầu thao tác này
         self._set_busy(True)
         return self._operation
@@ -554,6 +593,10 @@ class LoginWindow(ctk.CTkToplevel):
                 if self._oauth_waiting:
                     self._oauth_waiting = False
                     provider, remember, info = result
+                    # Bước trên trình duyệt đã xong: tính lại mốc hết giờ cho bước kiểm tra với CSDL,
+                    # để người dùng đăng nhập chậm trên trình duyệt không làm bước này bị cắt ngang
+                    self._deadline = time.monotonic() + OPERATION_TIMEOUT_SECONDS
+                    self.status_label.configure(text="Đang xác thực…")
                     # Xác thực đăng nhập
                     self._submit(self.adapter.oauth_login, provider, info, remember, operation=operation)
 
@@ -561,6 +604,10 @@ class LoginWindow(ctk.CTkToplevel):
 
             # Mở lại form
             self._set_busy(False)
+            # Thao tác đã kết thúc (thành công hay lỗi) nên chắc chắn không còn chờ trình duyệt nữa. Thiếu dòng
+            # này thì sau một lần đăng nhập Google báo lỗi, bấm vào dòng trạng thái "Đang xác thực…" ở lần đăng
+            # nhập kế tiếp sẽ bị hiểu là "hủy chờ Google" và lần đăng nhập đó bị hủy mà không báo gì.
+            self._oauth_waiting = False
 
             # Xử lý đăng nhập
             if kind == "auth":
@@ -613,7 +660,7 @@ class LoginWindow(ctk.CTkToplevel):
             messagebox.showwarning("Đăng nhập", "Hãy nhập email hợp lệ và mật khẩu.", parent=self)
             return
 
-        if len(password) > 1024:
+        if self.password_too_long(password):
             messagebox.showwarning("Đăng nhập", "Mật khẩu vượt giới hạn độ dài của ứng dụng.", parent=self)
             return
 
@@ -771,8 +818,10 @@ class LoginWindow(ctk.CTkToplevel):
         # Tắt autologin và chuyển sang chờ kết quả từ Oauth
         self._auto_login_allowed = False
         self._oauth_waiting = True
-        # Thời gian chờ cho việc đăng nhập là tối đa 40s
-        self._deadline = time.monotonic() + 40
+        # Mốc hết giờ của cửa sổ này dài hơn thời gian chờ của dịch vụ OAuth 10 giây, để dịch vụ kịp tự
+        # báo "hết giờ" trước; người dùng không muốn chờ có thể bấm vào dòng trạng thái để hủy.
+        self._deadline = time.monotonic() + OAUTH_TIMEOUT_SECONDS + 10
+        self.status_label.configure(text="Đang chờ bạn đăng nhập trên trình duyệt…\n(bấm vào dòng này để hủy)")
         try:
             # Lấy hàm service nếu được truyền vào
             factory = self.oauth_factories.get(provider)
@@ -802,16 +851,22 @@ class LoginWindow(ctk.CTkToplevel):
                     if not cancel.is_set() and not self._closed:
                         self._events.put((operation, "oauth_info", (provider, remember, info)))
 
-            def failure(_error):
+            def failure(error):
                 """
                 Nếu lỗi thì đưa thông tin lỗi vào hàng đợi để hiển thị thông báo
                 """
+                # Thông báo của GoogleAuthError đã được viết sẵn cho người dùng (không chứa URL hay token),
+                # ví dụ "Không tìm thấy cấu hình đăng nhập Google." -> hiện nguyên văn để biết đường xử lý.
+                # Lỗi loại khác có thể mang thông tin nhạy cảm: chỉ ghi tên loại lỗi và báo chung chung.
+                known = isinstance(error, GoogleAuthError)
+                logger.error("Đăng nhập qua %s thất bại: %s", provider, error if known else type(error).__name__)
+                message = str(error) if known else "Không thể đăng nhập qua nhà cung cấp. Hãy thử lại."
                 with self._delivery_lock:
                     if not cancel.is_set() and not self._closed:
-                        self._events.put((operation, "error", AuthError("Không thể đăng nhập qua nhà cung cấp. Hãy thử lại.")))
+                        self._events.put((operation, "error", AuthError(message)))
 
-            # Bắt đầu Oauth với timeout là 30s
-            service.start_login(on_success=success, on_error=failure, timeout_seconds=30)
+            # Bắt đầu Oauth; dịch vụ tự báo lỗi nếu quá OAUTH_TIMEOUT_SECONDS mà trình duyệt chưa trả kết quả
+            service.start_login(on_success=success, on_error=failure, timeout_seconds=OAUTH_TIMEOUT_SECONDS)
 
         except Exception as error:     # pylint: disable=broad-except
             # Nếu lỗi thì thoát trạng thái chờ và mở form để người dùng thao tác mới
@@ -819,6 +874,18 @@ class LoginWindow(ctk.CTkToplevel):
             self._set_busy(False)
             messagebox.showwarning("Đăng nhập", str(error) if isinstance(error, AuthError)
                                    else "Không thể khởi tạo đăng nhập OAuth.", parent=self)
+
+    def _cancel_oauth_wait(self, _event=None):
+        """
+        Người dùng bấm vào dòng trạng thái trong lúc chờ đăng nhập trên trình duyệt: thôi chờ, mở lại biểu mẫu.
+        Luồng OAuth tự kết thúc khi hết giờ; kết quả tới muộn bị bỏ qua vì tín hiệu hủy đã bật.
+        """
+        if not self._oauth_waiting or self._closed:
+            return
+        self._cancel.set()              # Đánh dấu hủy: callback của OAuth sẽ không gửi kết quả về nữa
+        self._operation += 1            # Mọi kết quả mang mã thao tác cũ đều bị _poll() bỏ qua
+        self._oauth_waiting = False
+        self._set_busy(False)           # Mở lại biểu mẫu, xóa dòng trạng thái, ẩn thanh tiến trình
 
     def login_with_google_click(self):
         """
@@ -831,6 +898,14 @@ class LoginWindow(ctk.CTkToplevel):
         Đăng nhập bằng dịch vụ Facebook
         """
         self._start_oauth("facebook")
+
+    @staticmethod
+    def password_too_long(password):
+        """
+        Mật khẩu có vượt giới hạn của CSDL không. Đếm theo đơn vị UTF-16 giống cột NVARCHAR
+        (một biểu tượng cảm xúc tính là 2), khớp với cách services/database_service.py kiểm tra.
+        """
+        return len(password.encode("utf-16-le", "surrogatepass")) // 2 > MAX_PASSWORD_LENGTH
 
     @staticmethod
     def is_valid_email(email):
@@ -861,22 +936,15 @@ class LoginWindow(ctk.CTkToplevel):
 
     def generate_random_otp(self):
         """
-        Tạo OTP (One Time Password) ngẫu nhiên bằng thư viện secrets và string
+        Tạo OTP (One Time Password) ngẫu nhiên dài OTP_LENGTH ký tự: chữ/số, kết thúc bằng một ký hiệu.
+        Dùng thư viện `secrets` (nguồn ngẫu nhiên an toàn của hệ điều hành) chứ không dùng `random`,
+        vì số của `random` đoán trước được.
         """
-        # Các ký tự được thêm cuối cùng
-        symbols = ['*', '%', '£', '#', '$']
-
-        password = ""
-        # Tạo 8 ký tự cho mật khẩu
-        for _ in range(9):
-            # Mật khẩu chứa các ký tự chữ cái (thường và hoa) cùng với các chữ số
-            # Nếu chỉ muốn các chữ cái thường thì sử dụng: ascii_lowercase, chữ cái hoa thì sử dụng: ascii_uppercase
-            password += secrets.choice(string.ascii_letters + string.digits)
+        # (OTP_LENGTH - 1) ký tự đầu lấy từ bảng chữ/số đã bỏ ký tự dễ nhìn nhầm (xem OTP_ALPHABET ở đầu tệp)
+        otp = "".join(secrets.choice(OTP_ALPHABET) for _ in range(OTP_LENGTH - 1))
 
         # Thêm 1 ký tự đặc biệt vào sau cùng
-        password += secrets.choice(symbols)
-
-        return password
+        return otp + secrets.choice(OTP_SYMBOLS)
 
     def get_otp_for_reset_password(self):
         """
@@ -895,7 +963,7 @@ class LoginWindow(ctk.CTkToplevel):
         current_time = datetime.now(timezone.utc)
         expired_otp_time = current_time + timedelta(minutes=10)
 
-        # Backend tự sinh, gửi, hash, giới hạn thử và kiểm tra OTP; exe không đọc OTP DB.
+        # Mã được sinh tại đây và gửi qua email; CSDL chỉ giữ bản băm của mã và tự tính hạn dùng theo giờ máy chủ.
         # Kết quả loại "otp_sent" được xử lý trên luồng giao diện (khóa nút Lấy OTP 30 giây).
         self._submit(self.get_otp_for_reset_password_in_thread, gen_otp, expired_otp_time, email, kind="otp_sent")
 
@@ -918,6 +986,9 @@ class LoginWindow(ctk.CTkToplevel):
             # Kiểm tra xem có tồn tại kết quả trả về không
             if not check_mail_result["data"]:
                 raise NewAccountError(f"Tài khoản {email} chưa được đăng ký trên CSDL.")
+        elif check_mail_result.get("code") == "NOT_FOUND":
+            # get_username() báo "không tìm thấy" bằng success=False + mã NOT_FOUND: đây không phải sự cố
+            raise NewAccountError(f"Tài khoản {email} chưa được đăng ký trên CSDL.")
         else:
             raise NewAccountError(f"Xảy ra lỗi: {check_mail_result['message']}. \nVui lòng liên hệ bộ phận IT")
 
@@ -951,6 +1022,11 @@ class LoginWindow(ctk.CTkToplevel):
         confirm = self.new_password_again.get()
         if not self.is_valid_email(email) or not otp or not password or password != confirm:
             messagebox.showwarning("Đặt lại mật khẩu", "Kiểm tra email, OTP và hai mật khẩu phải trùng nhau.", parent=self)
+            return
+        if self.password_too_long(password):
+            # Kiểm tra TRƯỚC khi gửi đi: mã OTP chỉ dùng được một lần, để CSDL từ chối mật khẩu sau khi
+            # đã kiểm OTP thì người dùng mất mã và phải xin mã mới.
+            messagebox.showwarning("Đặt lại mật khẩu", "Mật khẩu vượt giới hạn độ dài của ứng dụng.", parent=self)
             return
         self._submit(self.update_password_for_user_in_thread, email, otp, password, kind="message")
 
@@ -988,6 +1064,9 @@ class LoginWindow(ctk.CTkToplevel):
         if not self.is_valid_email(email) or not username or not password or password != self.password_confirm_entry.get():
             messagebox.showwarning("Đăng ký", "Kiểm tra lại thông tin và mật khẩu xác nhận.", parent=self)
             return
+        if self.password_too_long(password):
+            messagebox.showwarning("Đăng ký", "Mật khẩu vượt giới hạn độ dài của ứng dụng.", parent=self)
+            return
         self._submit(self.create_new_account_login_in_thread, email, username, password, kind="message")
 
     def create_new_account_login_in_thread(self, email, username, password):
@@ -1005,8 +1084,14 @@ class LoginWindow(ctk.CTkToplevel):
         # Lưu thông tin tài khoản mới vào CSDL
         create_new_user_result = self.database.create_new_user(username= username, email= email, password= password)
         if create_new_user_result["success"]:
-            message=  f"Bạn đã tạo tài khoản thành công với email: {email}. \nHãy đăng nhập để sử dụng phần mềm."
-            return message
+            # Procedure đăng ký tạo tài khoản ở trạng thái CHƯA kích hoạt (IsActivate=0): đăng nhập ngay sẽ bị
+            # từ chối. Đọc trạng thái từ kết quả trả về để nói đúng việc người dùng cần làm tiếp theo.
+            records = create_new_user_result.get("records") or [{}]
+            activated = isinstance(records[0], dict) and bool(records[0].get("IsActivate"))
+            if activated:
+                return f"Bạn đã tạo tài khoản thành công với email: {email}. \nHãy đăng nhập để sử dụng phần mềm."
+            return (f"Bạn đã tạo tài khoản thành công với email: {email}. \n"
+                    "Tài khoản cần được quản trị viên kích hoạt; sau khi được kích hoạt bạn mới đăng nhập được.")
 
         else:
             # Nếu có lỗi xảy ra trong quá trình tạo tài khoản, thông báo lỗi

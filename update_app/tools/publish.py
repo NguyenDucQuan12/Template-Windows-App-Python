@@ -1,14 +1,16 @@
 """
 Đóng gói + ký + phát hành một phiên bản mới.
 
-    python tools/publish.py --version 1.0.1 ^
-        --build-dir ..\\output ^
-        --release-root \\\\fileserver\\releases ^
-        --notes "Sửa lỗi đăng nhập"
+CÁCH DÙNG THƯỜNG NGÀY: không gọi trực tiếp tệp này. Mở `update_app/run_publish.py`, sửa khối THÔNG SỐ ở đầu
+tệp (BUILD_DIR, RELEASE_ROOT, VERSION, NOTES...) rồi chạy tệp đó. run_publish.py đổi các thông số ấy thành
+tham số bên dưới và gọi tệp này bằng môi trường ảo .venv_update.
 
-Không muốn gõ tham số: điền `build_dir`, `release_root` vào `update_app/publish_settings.json` rồi chạy
-`python tools/publish.py` (hoặc nhấp đúp `run_publish.py`). Bỏ trống --version thì số cuối của bản đang
-phát hành được tự tăng (0.0.20 -> 0.0.21). Tham số dòng lệnh luôn thắng tệp cài đặt.
+Gọi trực tiếp (máy build tự động, kiểm thử), trong thư mục update_app đã kích hoạt .venv_update:
+
+    python tools/publish.py --build-dir ..\\output --release-root \\\\fileserver\\releases ^
+        --version 1.0.1 --notes "Sửa lỗi đăng nhập"
+
+Bỏ trống --version thì số cuối của bản đang phát hành được tự tăng (0.0.20 -> 0.0.21).
 
 Các bước:
 0. Kiểm tra bản build: không chứa mật khẩu/khóa (tools/audit.py) và chạy thử được
@@ -52,7 +54,6 @@ from audit import audit_build  # noqa: E402  (tools/audit.py, cùng thư mục)
 
 PROJECT_ROOT = ROOT.parent
 SKIP_DIRS = {WORK_DIR_NAME, "__pycache__"}
-SETTINGS_FILE = ROOT / "publish_settings.json"
 # Các trường đóng sẵn trong Setup.exe phải khớp với cấu hình đang phát hành
 SETUP_FIELDS = ("server", "app_name", "exe_name", "public_key")
 
@@ -61,7 +62,7 @@ def _read_private_key(path: Path, passphrase: Optional[str]) -> tuple[str, Optio
     """Đọc khóa bí mật; khóa có mật khẩu mà chưa truyền thì lấy từ UPDATE_KEY_PASSPHRASE hoặc hỏi."""
     if not path.is_file():
         raise SystemExit(f"Không thấy khóa ký {path}.\n- Đã có khóa ở máy khác: chép cả thư mục keys sang đây."
-                         "\n- Chưa từng tạo khóa: python tools\\keygen.py --passphrase")
+                         "\n- Chưa từng tạo khóa: chạy run_keygen.py (gọi tools\\keygen.py)")
     pem = path.read_text(encoding="ascii")
     if "ENCRYPTED" in pem and passphrase is None:
         passphrase = os.environ.get("UPDATE_KEY_PASSPHRASE") or getpass.getpass("Mật khẩu khóa ký: ")
@@ -86,7 +87,8 @@ def self_test_build(exe: Path) -> None:
         output = (result.stdout + result.stderr).decode("utf-8", errors="replace").strip()
         raise SystemExit(f"DỪNG PHÁT HÀNH - {exe.name} {SELF_TEST_FLAG} trả mã {result.returncode}.\n"
                          f"{output[-2000:]}\nKiểm tra lại hiddenimports/datas khi đóng gói. Nếu bản build "
-                         "chưa hỗ trợ cờ này (phần mềm cũ), dùng --no-self-test.")
+                         "chưa hỗ trợ cờ này (phần mềm cũ), đặt SELF_TEST = False ở đầu run_publish.py "
+                         "(gọi thẳng tools/publish.py thì thêm --no-self-test).")
 
 
 def build_package(build_dir: Path, updater_exe: Optional[Path], config: dict, target: Path) -> None:
@@ -134,7 +136,7 @@ def copy_setup(setup_exe: Path, app_root: Path, section: dict) -> None:
                for key in SETUP_FIELDS if bundled.get(key) != section.get(key)]
     if changed:
         raise SystemExit(f"{setup_exe.name} được đóng gói với cấu hình cũ:\n  " + "\n  ".join(changed)
-                         + "\nĐóng gói lại: python build_exe.py setup")
+                         + "\nĐóng gói lại: chạy build_exe.py (TARGET = \"setup\")")
     target = app_root / setup_exe.name
     if target.is_file() and file_sha256(target) == file_sha256(setup_exe):
         return      # Không đổi thì không đụng vào (có thể đang có người chạy nó)
@@ -165,9 +167,9 @@ def publish(*, version: str, build_dir: Path, release_root: Path, config_path: P
     if not (build_dir / exe_name).is_file():
         raise SystemExit(f"Không thấy {exe_name} trong {build_dir}")
     if updater_exe is not None and not updater_exe.is_file():
-        raise SystemExit(f"Không thấy {updater_exe}. Đóng gói trước: python build_exe.py updater")
+        raise SystemExit(f"Không thấy {updater_exe}. Đóng gói trước: chạy build_exe.py (TARGET = \"updater\")")
     if setup_exe is not None and not setup_exe.is_file():
-        raise SystemExit(f"Không thấy {setup_exe}. Đóng gói trước: python build_exe.py setup")
+        raise SystemExit(f"Không thấy {setup_exe}. Đóng gói trước: chạy build_exe.py (TARGET = \"setup\")")
 
     # Gói được phát tán tới mọi máy: không để mật khẩu/khóa lọt vào
     audit_errors, audit_warnings = audit_build(build_dir)
@@ -197,7 +199,8 @@ def publish(*, version: str, build_dir: Path, release_root: Path, config_path: P
     if latest_file.exists():
         current = parse_manifest(latest_file.read_bytes())
         if parse_version(version) <= current.parsed_version:
-            raise SystemExit(f"Phiên bản {version} phải lớn hơn bản đang phát hành {current.version}")
+            raise SystemExit(f"Phiên bản {version} phải lớn hơn bản đang phát hành {current.version}. "
+                             "Để trống số phiên bản (VERSION = \"\" trong run_publish.py) thì công cụ tự tăng.")
 
     packages = app_root / "packages"
     packages.mkdir(parents=True, exist_ok=True)
@@ -240,28 +243,16 @@ def publish(*, version: str, build_dir: Path, release_root: Path, config_path: P
     return manifest
 
 
-def load_settings(path: Path) -> dict:
-    """Đọc publish_settings.json (không có thì trả {})."""
-    if not path.is_file():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except ValueError as exc:
-        raise SystemExit(f"{path} không phải JSON hợp lệ: {exc}") from exc
-    if not isinstance(data, dict):
-        raise SystemExit(f"{path} phải là một đối tượng JSON")
-    return data
-
-
 def next_version(release_root: Path, app_name: str, fallback: str) -> str:
     """
     Phiên bản kế tiếp = tăng số cuối của bản đang phát hành (latest.json). Chưa phát hành lần nào thì
-    tăng từ `fallback` (current_version trong cấu hình). Bản thử (1.1.0b1...) phải ghi rõ --version.
+    tăng từ `fallback` (current_version trong cấu hình). Bản thử (1.1.0b1...) phải ghi rõ số phiên bản.
     """
     latest = release_root / app_name / "latest.json"
     base = parse_manifest(latest.read_bytes()).parsed_version if latest.exists() else parse_version(fallback)
     if base.pre or base.dev is not None or base.post is not None or base.local:
-        raise SystemExit(f"Bản hiện tại {base} không phải dạng số thuần; hãy ghi rõ --version")
+        raise SystemExit(f"Bản hiện tại {base} không phải dạng số thuần; hãy ghi rõ số phiên bản "
+                         "(VERSION trong run_publish.py, hoặc --version)")
     release = list(base.release)
     release[-1] += 1
     return ".".join(str(part) for part in release)
@@ -282,12 +273,9 @@ def main() -> int:
     parser.add_argument("--version",
                         help="Bỏ trống: tự tăng số cuối của bản đang phát hành (0.0.20 -> 0.0.21)")
     parser.add_argument("--build-dir", type=Path,
-                        help="Thư mục chứa kết quả build của phần mềm (có exe_name). Mặc định: build_dir "
-                             "trong publish_settings.json")
+                        help="Thư mục chứa kết quả build của phần mềm (có exe_name). BUILD_DIR trong run_publish.py")
     parser.add_argument("--release-root", type=Path,
-                        help="Mặc định: release_root trong publish_settings.json")
-    parser.add_argument("--settings", type=Path, default=SETTINGS_FILE,
-                        help="Tệp giá trị mặc định (đường dẫn tương đối tính từ thư mục chứa tệp)")
+                        help="Nơi phát hành nhìn từ máy này. RELEASE_ROOT trong run_publish.py")
     parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "data" / "update_information.json")
     parser.add_argument("--key", type=Path, default=ROOT / "keys" / "private_key.pem")
     parser.add_argument("--updater", type=Path, default=ROOT / "dist" / "Updater.exe")
@@ -299,37 +287,37 @@ def main() -> int:
                         help="Bản vá khẩn: phần mềm đang mở tự khởi động lại ngay khi tải xong")
     parser.add_argument("--no-self-test", action="store_true",
                         help=f"Không chạy thử '{SELF_TEST_FLAG}' (chỉ dùng cho bản build cũ chưa hỗ trợ cờ này)")
-    parser.add_argument("-y", "--yes", action="store_true", help="Không hỏi xác nhận")
+    parser.add_argument("--confirm", action="store_true",
+                        help="Luôn in bảng tóm tắt và hỏi xác nhận (run_publish.py dùng khi CONFIRM = True)")
+    parser.add_argument("-y", "--yes", action="store_true", help="Không hỏi gì (chạy tự động)")
     args = parser.parse_args()
 
-    settings = load_settings(args.settings)
-
-    def from_settings(key: str) -> Optional[Path]:
-        value = settings.get(key)
-        return (args.settings.parent / value).resolve() if isinstance(value, str) and value.strip() else None
-
-    build_dir = args.build_dir or from_settings("build_dir")
-    release_root = args.release_root or from_settings("release_root")
-    for value, option, key in ((build_dir, "--build-dir", "build_dir"),
-                               (release_root, "--release-root", "release_root")):
+    build_dir, release_root = args.build_dir, args.release_root
+    for value, option, name in ((build_dir, "--build-dir", "BUILD_DIR"), (release_root, "--release-root", "RELEASE_ROOT")):
         if value is None:
-            raise SystemExit(f"Thiếu {option}: truyền tham số này hoặc điền '{key}' trong {args.settings}")
+            raise SystemExit(f"Thiếu {option}: điền {name} ở đầu tệp run_publish.py (hoặc truyền tham số này)")
 
     version = args.version
-    asked = sys.stdin.isatty() and not args.yes
+    interactive = sys.stdin is not None and sys.stdin.isatty()
+    asked = interactive and not args.yes
+    if args.confirm and not args.yes and not interactive:
+        # Được yêu cầu "luôn hỏi" mà không có bàn phím để hỏi: dừng lại, không lặng lẽ phát hành
+        raise SystemExit("CONFIRM = True nhưng nơi chạy không nhận được bàn phím (ví dụ khung Output của trình soạn "
+                         "thảo) nên không hỏi xác nhận được. Hãy chạy trong cửa sổ lệnh (Terminal) hoặc nhấp đúp "
+                         "tệp; nếu chấp nhận phát hành không hỏi thì đặt CONFIRM = False trong run_publish.py.")
     section = json.loads(args.config.read_text(encoding="utf-8-sig"))[SECTION]
     if version is None:
         version = next_version(release_root, section["app_name"], section.get("current_version", "0.0.0"))
     notes = args.notes
     if notes is None:
-        notes = str(settings.get("notes", ""))
-        if asked:
-            notes = _ask("Ghi chú phát hành (Enter để bỏ trống): ") or notes
-    if asked and (args.version is None or args.build_dir is None or args.release_root is None):
+        notes = _ask("Ghi chú phát hành (Enter để bỏ trống): ") if asked else ""
+    # Số phiên bản do công cụ tự chọn, hoặc người chạy yêu cầu (--confirm): cho xem lại trước khi phát hành
+    if asked and (args.confirm or args.version is None):
         print(f"  Phiên bản   : {version}\n  Bản build   : {build_dir}\n  Nơi phát hành: {release_root}\n"
-              f"  Ghi chú     : {notes or '(trống)'}\n  Khởi động lại ngay: {'có' if args.force_restart else 'không'}")
+              f"  Ghi chú     : {notes or '(trống)'}\n"
+              f"  Khởi động lại ngay: {'CÓ (bản vá khẩn)' if args.force_restart else 'không'}")
         if _ask("Phát hành? [y/N] ").lower() not in ("y", "yes", "c", "co", "có"):
-            print("Đã hủy (chạy không người trông thì thêm -y).")
+            print("Đã hủy.")
             return 1
 
     setup_exe = args.setup or ROOT / "dist" / f"{section['app_name']}-Setup.exe"

@@ -35,7 +35,7 @@ Nhiều công ty có một máy chủ chuyển tiếp mail (SMTP relay): nó **n
 không hỏi mật khẩu**, chỉ dựa vào địa chỉ IP của máy gửi. Máy chủ Exchange, Postfix nội bộ, *Google Workspace
 SMTP relay* (`smtp-relay.gmail.com`) hay *Microsoft 365 connector* đều làm được việc này.
 
-Khi đó phần mềm không cần mật khẩu, và cả tệp cấu hình có thể đóng gói thẳng vào exe vì không có gì bí mật.
+Khi đó phần mềm không cần mật khẩu, và cấu hình gửi thư có thể nhúng thẳng vào exe vì không có gì bí mật.
 
 ### Cần hỏi bộ phận IT
 
@@ -46,48 +46,56 @@ Khi đó phần mềm không cần mật khẩu, và cả tệp cấu hình có 
 
 ### Cấu hình
 
-1. Tạo tệp `data/email.json` (tệp đi kèm chương trình, **không có trường `password`**):
+1. Trên máy lập trình, khai báo máy chủ relay trong `.env` (không có dòng mật khẩu nào):
 
-    ```json
-    {
-        "service": "internal",
-        "sender": "no-reply@congty.com",
-        "sender_name": "Phần mềm DucQuan",
-        "host": "mail.congty.local",
-        "port": 25,
-        "security": "auto",
-        "verify_tls": true
-    }
+    ```dotenv
+    EMAIL_SERVICES=internal
+    EMAIL_SENDER=no-reply@congty.com
+    EMAIL_SENDER_NAME=Phần mềm DucQuan
+    SMTP_HOST=mail.congty.local
+    SMTP_PORT=25
+    SMTP_SECURITY=auto
+    # SMTP_VERIFY_TLS=0
     ```
 
-    - `service: internal` + không có mật khẩu → phần mềm **không đăng nhập**, chỉ gửi.
-    - `security: auto`: dùng STARTTLS nếu máy chủ hỗ trợ, nếu không thì gửi không mã hóa (an toàn vì không có
+    - `EMAIL_SERVICES=internal` + không có `PASSWORD_EMAIL_SENDER` → phần mềm **không đăng nhập**, chỉ gửi.
+    - `SMTP_SECURITY=auto`: dùng STARTTLS nếu máy chủ hỗ trợ, nếu không thì gửi không mã hóa (an toàn vì không có
       mật khẩu nào được gửi đi).
-    - Máy chủ nội bộ dùng chứng chỉ tự ký thì đặt `"verify_tls": false`.
+    - Máy chủ nội bộ dùng chứng chỉ tự ký thì bỏ dấu `#` ở dòng `SMTP_VERIFY_TLS=0`.
 
-2. Đóng gói tệp này vào exe: thêm vào [`assets/pyinstaller/exe_config.json`](../assets/pyinstaller/exe_config.json)
-   một mục `datas` cạnh mục `update_information.json`:
-
-    ```json
-    {
-     "optionDest": "datas",
-     "value": "D:/Project/Window_App_Template/data/email.json;data/"
-    }
-    ```
-
-3. Thử trên máy lập trình (máy phải nằm trong dải IP được phép):
+2. Thử trên máy lập trình (máy phải nằm trong dải IP được phép):
 
     ```powershell
     cd src
     python -m services.email_service --to ban@congty.com
     ```
 
+3. Đưa cấu hình vào exe để máy người dùng không phải làm gì: mở [`tools/embed_secrets.py`](../tools/embed_secrets.py),
+   sửa `SECRET_NAMES` trong khối thông số ở đầu tệp thành các tên vừa khai báo (bỏ `PASSWORD_EMAIL_SENDER`), rồi
+   **chạy tệp**:
+
+    ```python
+    SECRET_NAMES = [
+        "EMAIL_SERVICES", "EMAIL_SENDER", "EMAIL_SENDER_NAME",
+        "SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY",      # thêm "SMTP_VERIFY_TLS" nếu đã đặt ở bước 1
+        "OTP_HMAC_KEY",
+    ]
+    ```
+
+   Công cụ lấy giá trị từ `.env` rồi ghi `src/core/_embedded_secrets.py`; sau đó đóng gói exe như bình thường.
+   Cách làm chi tiết: [HUONG_DAN_KHOA_BI_MAT.md](HUONG_DAN_KHOA_BI_MAT.md), mục 5.3.
+
+> [!IMPORTANT]
+> Đừng đóng gói tệp `data/email.json` vào exe, kể cả khi tệp không có mật khẩu: bước kiểm tra trước khi phát hành
+> (`update_app/tools/audit.py`) **dừng phát hành** với mọi bản build chứa tệp tên `email.json`, vì đó là tên tệp
+> cấu hình riêng của từng máy và thường có mật khẩu.
+
 ### Lưu ý
 
 - Ai ở trong mạng nội bộ cũng gửi được thư qua relay này, nên IT thường giới hạn địa chỉ gửi và số thư.
   Đây là trách nhiệm của máy chủ mail, không phải của phần mềm.
 - Nếu một máy đã có `%APPDATA%\DucQuan\data\email.json` hoặc biến `EMAIL_*` trong `.env`, các giá trị đó
-  **ghi đè** tệp đi kèm. Xóa chúng nếu muốn mọi máy dùng chung cấu hình relay.
+  **ghi đè** cấu hình nhúng trong exe. Xóa chúng nếu muốn mọi máy dùng chung cấu hình relay.
 
 ---
 
@@ -318,17 +326,25 @@ Vì vậy chỉ dùng khi chấp nhận rủi ro đó, và **bắt buộc**:
 4. Khi nghi bị lộ: **thu hồi Mật khẩu ứng dụng ngay**, tạo mật khẩu mới, đóng gói và phát hành exe mới
    (qua chức năng cập nhật tự động).
 
-### Trạng thái trong mẫu
+### Cách làm
 
-Mẫu **chưa có** lệnh nhúng cấu hình email (khác với CSDL đã có `services/db_embedded_config.py`).
-Muốn dùng cách này cần viết thêm, theo đúng cách của phần CSDL:
+Mẫu đã có sẵn công cụ nhúng, dùng chung cho mọi khóa bí mật của phần mềm (không riêng email):
 
-- Lệnh trên máy lập trình, ví dụ `python -m services.email_embedded_config --create <tệp nguồn>`, sinh tệp
-  `src/core/_embedded_email.py` (thêm vào `.gitignore`) chứa cấu hình đã mã hóa, dùng lại hàm `seal`/`unseal`
-  của `db_embedded_config.py`.
-- `EmailSettings.load()` trong `email_service.py` đọc thêm nguồn này, xếp **sau** tệp đi kèm và **trước**
-  `%APPDATA%\...\email.json`, để máy nào cần cấu hình riêng vẫn ghi đè được.
-- `update_app/tools/audit.py` (chạy khi phát hành) thêm một **cảnh báo** cho module này, giống cảnh báo đang có
-  với `core._embedded_db`, để người phát hành luôn được nhắc rằng exe đang mang mật khẩu email đã làm rối.
+1. Trên máy lập trình, điền thông tin hộp thư vào `.env` như lúc phát triển (`EMAIL_SERVICES`, `EMAIL_SENDER`,
+   `PASSWORD_EMAIL_SENDER`).
+2. Mở `tools/embed_secrets.py`. Khối thông số ở đầu tệp đã liệt kê sẵn ba tên trên trong `SECRET_NAMES`; để
+   `ACTION = "create"` rồi **chạy tệp** (nhấp đúp hoặc nút Run). Công cụ lấy giá trị từ `.env` (thiếu thì hỏi), mã
+   hóa và ghi `src/core/_embedded_secrets.py` (đã nằm trong `.gitignore`).
+3. Đóng gói exe như bình thường rồi phát hành. Không phải sửa dòng mã nào.
+
+`EmailSettings.load()` đọc nguồn này **sau** tệp đi kèm và **trước** `%APPDATA%\...\email.json`, nên máy nào cần
+hộp thư riêng vẫn ghi đè được. Khi phát hành, `update_app/tools/audit.py` in một **cảnh báo** nhắc rằng exe đang
+mang mật khẩu email đã làm rối (đúng thiết kế, không phải lỗi).
+
+Không muốn mật khẩu nằm trong exe? Cấp cho từng máy bằng lệnh quản trị `DucQuan.exe --provision-secrets <tệp>`:
+giá trị được mã hóa bằng DPAPI phạm vi máy trong `%PROGRAMDATA%`.
+
+Hướng dẫn đầy đủ (thứ tự ưu tiên các nguồn, đổi khóa, thu hồi, thêm khóa mới):
+[HUONG_DAN_KHOA_BI_MAT.md](HUONG_DAN_KHOA_BI_MAT.md).
 
 Hãy cân nhắc cách 1 và 2 trước, vì cả hai đều không có mật khẩu email nào nằm trên máy người dùng.

@@ -12,6 +12,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SERVER_FILE = Path(__file__).resolve().parents[1] / "update_server" / "server.py"
 _spec = importlib.util.spec_from_file_location("update_server_module", SERVER_FILE)
@@ -98,15 +99,72 @@ class UpdateServerTests(unittest.TestCase):
 
 
 class SettingsTests(unittest.TestCase):
-    """Tệp cài đặt đi kèm và giá trị mặc định."""
+    """Khối THÔNG SỐ ở đầu server.py: giá trị đi kèm mẫu và cách báo lỗi khi điền sai."""
+
+    def settings(self, **values):
+        """Thay tạm thông số trong mô-đun (tự trả lại sau mỗi kiểm thử)."""
+        for name, value in values.items():
+            self.assertTrue(hasattr(server_module, name), f"server.py không có thông số {name}")
+            patcher = mock.patch.object(server_module, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_shipped_settings_are_valid(self):
-        settings = server_module.load_settings(server_module.SETTINGS_FILE)
-        self.assertEqual(set(settings), {"host", "port", "root"})
-        self.assertTrue((server_module.HERE / settings["root"]).is_dir())
+        self.assertEqual((server_module.HOST, server_module.PORT), ("0.0.0.0", 3838))
+        self.assertEqual(server_module.check_settings(), server_module.HERE / server_module.RELEASE_ROOT)
+        self.assertTrue(server_module.check_settings().is_dir())
 
-    def test_missing_file_uses_defaults(self):
-        self.assertEqual(server_module.load_settings(Path("khong-co.json")), server_module.DEFAULTS)
+    def test_relative_paths_start_at_the_script_folder(self):
+        self.assertEqual(server_module.local_path(" releases "), server_module.HERE / "releases")
+
+    def test_absolute_release_root_is_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.settings(RELEASE_ROOT=folder)
+            self.assertEqual(server_module.check_settings(), Path(folder))
+
+    def test_wrong_settings_are_explained(self):
+        cases = (({"RELEASE_ROOT": "khong-co-thu-muc-nay"}, "RELEASE_ROOT"), ({"RELEASE_ROOT": "  "}, "RELEASE_ROOT"),
+                 ({"PORT": "3838"}, "PORT"), ({"PORT": 70000}, "PORT"), ({"PORT": True}, "PORT"),
+                 ({"HOST": ""}, "HOST"), ({"HOST": None}, "HOST"))
+        for values, name in cases:
+            with self.subTest(values=values):
+                with mock.patch.multiple(server_module, **values):
+                    with self.assertRaisesRegex(SystemExit, name):
+                        server_module.check_settings()
+
+    def test_main_serves_with_the_settings_until_interrupted(self):
+        """main() mở đúng thư mục và cổng trong khối THÔNG SỐ, in địa chỉ để điền vào phần mềm, dừng khi Ctrl+C."""
+        with tempfile.TemporaryDirectory() as folder:
+            self.settings(HOST="127.0.0.1", PORT=0, RELEASE_ROOT=folder, LOG_DIR=str(Path(folder, "nhat_ky")))
+            served = {}
+
+            def fake_serve(server):
+                served["root"], served["port"] = server.release_root, server.server_port
+                raise KeyboardInterrupt
+
+            logger = logging.getLogger("update_server")
+            before = list(logger.handlers)
+            output = []
+            try:
+                with mock.patch.object(server_module.UpdateServer, "serve_forever", fake_serve), \
+                        mock.patch("builtins.print", lambda *args, **_kwargs: output.append(" ".join(map(str, args)))):
+                    self.assertEqual(server_module.main(), 0)
+            finally:
+                for handler in [item for item in logger.handlers if item not in before]:
+                    logger.removeHandler(handler)
+                    handler.close()
+            self.assertEqual(served["root"], Path(folder).resolve())
+            self.assertGreater(served["port"], 0)
+            self.assertIn(f"  http://127.0.0.1:{served['port']}", output)
+            self.assertTrue(Path(folder, "nhat_ky").is_dir())
+
+    def test_busy_port_is_explained(self):
+        with tempfile.TemporaryDirectory() as folder:
+            busy = server_module.UpdateServer("127.0.0.1", 0, Path(folder))
+            self.addCleanup(busy.server_close)
+            self.settings(HOST="127.0.0.1", PORT=busy.server_port, RELEASE_ROOT=folder)
+            with self.assertRaisesRegex(SystemExit, "PORT"):
+                server_module.main()
 
 
 if __name__ == "__main__":

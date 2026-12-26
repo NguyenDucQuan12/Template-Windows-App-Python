@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 from typing import Callable, Sequence
 
@@ -32,6 +33,11 @@ def run(main: Callable[[Sequence[str]], int]) -> None:
         if isinstance(code, str):
             print(code, file=sys.stderr)
             code = 1
+    except Exception:  # pylint: disable=broad-except
+        # Lỗi chưa lường trước (thiếu tệp, cấu hình sai...): in ra rồi VẪN dừng chờ Enter bên dưới,
+        # nếu không cửa sổ mở bằng nhấp đúp sẽ đóng ngay và không ai đọc được lỗi.
+        traceback.print_exc()
+        code = 1
     if wait:
         try:
             input("\nNhấn Enter để đóng...")

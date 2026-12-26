@@ -144,9 +144,11 @@ class GoogleAuthService:
         except GoogleAuthError as exc:
             error = exc
 
-        except Exception: # pylint: disable=broad-except
+        except Exception as exc: # pylint: disable=broad-except
             # Không đưa nguyên exception OAuth/HTTP lên UI:
             # có thể chứa URL callback hoặc thông tin nhạy cảm.
+            # Log chỉ ghi TÊN LOẠI LỖI: đủ để phân biệt mất mạng / hết giờ / cấu hình sai, không lộ nội dung.
+            logger.warning("Xác thực Google không hoàn tất (%s)", type(exc).__name__)
             error = GoogleAuthError("Không hoàn tất xác thực Google.Bạn có thể đã hủy, quá thời gian chờ hoặc kết nối mạng gặp lỗi. Vui lòng thử lại.")
 
         finally:

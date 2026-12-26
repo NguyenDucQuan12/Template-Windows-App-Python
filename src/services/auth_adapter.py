@@ -355,6 +355,12 @@ class DatabaseAuthAdapter:
             )
 
             rows = self._rows(result)
+            if len(rows) > 1:
+                # Tài khoản liên kết nhiều nhà cung cấp (ví dụ cả Google lẫn Facebook): bản cũ của procedure
+                # usp_User_LoginExternal trả mỗi liên kết một dòng. Chỉ giữ dòng của đúng liên kết đang đăng nhập.
+                rows = [row for row in rows
+                        if len(row) == 10 and isinstance(row[7], str) and row[7].casefold() == provider
+                        and row[8] == identifier][:1]
             if len(rows) != 1:
                 raise BackendUnavailable("Database trả kết quả đăng nhập không đúng cấu trúc")
 

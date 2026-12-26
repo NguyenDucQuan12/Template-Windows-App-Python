@@ -26,8 +26,8 @@ Hai cách cấp thông số kết nối cho máy người dùng (chọn lúc đ�
 Tệp nguồn data/db_provision.json (đã nằm trong .gitignore):
     { "server": "MAYCHU\\SQL2022", "database": "DucQuanApp", "auth_mode": "sql",
       "username": "app_runtime" }
-KHÔNG ghi trường "password" vào tệp này: thư mục data được đóng gói NGUYÊN vào exe, mật khẩu ghi ở
-đây sẽ nằm dạng thường trong exe. Thiếu "password" thì lệnh hỏi mật khẩu (không hiện khi gõ) hoặc
+KHÔNG ghi trường "password" vào tệp này: mật khẩu sẽ nằm dạng thường trong thư mục dự án, và trong cả
+exe nếu thư mục data được đưa vào bản đóng gói. Thiếu "password" thì lệnh hỏi mật khẩu (không hiện khi gõ) hoặc
 lấy từ biến môi trường DB_PROVISION_PASSWORD.
 
 GIỚI HẠN - ĐỌC KỸ
@@ -273,14 +273,14 @@ def _main(argv: Sequence[str]) -> int:
     path = create_embedded_config(values, locked=args.lock)
     print(f"Đã tạo {path} (đã mã hóa, nằm trong .gitignore).")
     print("Bước tiếp theo: đóng gói exe như bình thường; người dùng chỉ cần tải exe về là dùng.")
-    # Tệp nguồn còn ghi mật khẩu dạng thường: thư mục data bị đóng gói nguyên vào exe -> nhắc xóa
+    # Tệp nguồn còn ghi mật khẩu dạng thường (nằm trong thư mục dự án, dễ bị chép hoặc đóng gói theo) -> nhắc xóa
     try:
         source_has_password = bool(json.loads(Path(args.create).read_text(encoding="utf-8-sig")).get("password"))
     except (OSError, ValueError, AttributeError):
         source_has_password = False
     if source_has_password:
         print(f"CẢNH BÁO: {args.create} đang ghi mật khẩu dạng thường. Hãy XÓA trường \"password\" trước khi "
-              "đóng gói (thư mục data được đóng gói nguyên vào exe); lần sau lệnh sẽ hỏi mật khẩu.")
+              "đóng gói (tệp trong thư mục data có thể bị đóng gói theo exe); lần sau lệnh sẽ hỏi mật khẩu.")
     return 0
 
 

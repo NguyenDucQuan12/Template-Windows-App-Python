@@ -23,7 +23,10 @@ Trong mã nguồn KHÔNG có tài khoản hay mật khẩu nào. Thông số đ�
   2. Tệp của từng máy  %APPDATA%/<APP_FOLDER_DATA>/data/email.json  với các khóa: service, sender,
      password, host, port, security, username, sender_name, verify_tls, timeout, max_attachment_mb.
      Mật khẩu viết dạng thường được TỰ ĐỘNG mã hóa bằng Windows DPAPI ở lần đọc đầu tiên.
-  3. Tệp mặc định đi kèm chương trình  data/email.json  (chỉ thông tin không bí mật; mật khẩu ghi
+  3. Kho khóa bí mật (services/secret_store.py): cùng tên với các biến ở mục 1, do người phát hành nhúng
+     sẵn vào exe (tools/embed_secrets.py) hoặc quản trị viên cấp cho máy (<exe> --provision-secrets).
+     Đây là cách để người dùng cuối gửi được thư mà KHÔNG cần biết mật khẩu hộp thư.
+  4. Tệp mặc định đi kèm chương trình  data/email.json  (chỉ thông tin không bí mật; mật khẩu ghi
      trong tệp này bị bỏ qua vì tệp có thể bị đóng gói vào exe hoặc đưa lên git).
 
 Kiểm tra cấu hình và gửi thư thử:
@@ -137,7 +140,7 @@ class EmailSettings:
     def load(cls, environ: Optional[Mapping[str, str]] = None,
              config_path: Union[str, os.PathLike, None] = None) -> "EmailSettings":
         """
-        Nạp cấu hình: biến môi trường/.env > tệp của máy > tệp mặc định đi kèm. Không ném lỗi:
+        Nạp cấu hình: biến môi trường/.env > tệp của máy > kho khóa bí mật > tệp mặc định đi kèm. Không ném lỗi:
         thiếu hay sai thông số thì `problem()` của kết quả trả về câu mô tả.
         """
         problems: List[str] = []
@@ -149,6 +152,9 @@ class EmailSettings:
             shipped = shipped_data_path(FILE_PATH["EMAIL_CONFIG"])
             if shipped is not None and os.path.normcase(str(shipped)) != os.path.normcase(str(local)):
                 values.update(_read_email_file(shipped, problems, shipped=True))
+            # Kho khóa bí mật (nhúng trong exe, cấp cho máy, hoặc của người dùng): xếp SAU tệp đi kèm và TRƯỚC
+            # tệp riêng của máy, nên máy nào cần cấu hình khác vẫn ghi đè được bằng email.json hoặc .env
+            values.update(_read_email_secret_store())
             values.update(_read_email_file(local, problems, shipped=False))
         if environ is None:
             load_env_files()
@@ -306,6 +312,25 @@ def _read_email_environment(environ: Mapping[str, str], problems: List[str]) -> 
                                 "tài khoản Windows khác; tạo lại bằng: python -m utils.secret_box)")
                 continue
         values[name] = value
+    return values
+
+
+def _read_email_secret_store() -> Dict[str, Any]:
+    """
+    Thông số email lấy từ kho khóa bí mật (services/secret_store.py), dùng CÙNG TÊN với biến môi trường:
+    EMAIL_SERVICES, EMAIL_SENDER, PASSWORD_EMAIL_SENDER, SMTP_HOST... Nhờ vậy người phát hành nhúng sẵn vào
+    exe (tools/embed_secrets.py) hoặc cấp sẵn cho máy (--provision-secrets); người dùng cuối gửi được thư mà
+    không cần biết mật khẩu hộp thư. Xem docs/HUONG_DAN_KHOA_BI_MAT.md.
+    """
+    # Nhập muộn: kho khóa kéo theo các module DPAPI và cấu hình CSDL, chỉ cần tới khi thật sự nạp cấu hình email
+    from services.secret_store import get_secret  # pylint: disable=import-outside-toplevel
+
+    values: Dict[str, Any] = {}
+    for variable, name in _EMAIL_ENVIRONMENT_NAMES.items():
+        # include_env=False: biến môi trường/.env do _read_email_environment() đọc riêng, có ưu tiên cao nhất
+        value = get_secret(variable, include_env=False)
+        if value:
+            values[name] = value
     return values
 
 

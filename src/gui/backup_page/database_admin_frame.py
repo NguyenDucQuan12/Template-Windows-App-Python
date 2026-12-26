@@ -16,6 +16,7 @@ DatabaseAdminFrame
 import datetime as dt
 import logging
 import os
+import re
 import time
 from tkinter import filedialog
 from typing import Any, Callable, Dict, List, Tuple
@@ -80,6 +81,34 @@ def _normalize_directory(path: str) -> str:
     if path and not path.endswith(("\\", "/")):
         path += "\\"
     return path
+
+
+# Một đuôi tệp hợp lệ: dấu chấm rồi chữ/số/gạch (".bak", ".trn", ".tar-gz"...)
+_EXTENSION_PATTERN = re.compile(r"\.[a-z0-9_-]+")
+
+
+def normalize_extensions(text: str) -> Tuple[str, ...]:
+    """
+    Đổi chuỗi người dùng gõ ("bak, .DIF ,*.trn") thành bộ đuôi tệp chuẩn (".bak", ".dif", ".trn").
+
+    Luôn có dấu chấm ở đầu: so đuôi thô "bak" sẽ khớp cả tệp không phải bản sao lưu (ví dụ "ghichu_bak"),
+    mà thao tác dọn dẹp là XÓA VĨNH VIỄN. Có một mục không hợp lệ (rỗng sau khi bỏ "*", chứa khoảng trắng,
+    dấu "\\"...) thì trả về bộ rỗng để nơi gọi báo lỗi, không đoán ý người dùng.
+    """
+    extensions: List[str] = []
+    for item in (text or "").split(","):
+        item = item.strip().lower()
+        if not item:
+            continue
+        if item.startswith("*"):
+            item = item[1:]
+        if not item.startswith("."):
+            item = "." + item
+        if not _EXTENSION_PATTERN.fullmatch(item):
+            return ()
+        if item not in extensions:
+            extensions.append(item)
+    return tuple(extensions)
 
 
 # =====================================================================
@@ -551,9 +580,10 @@ class RetentionCleanupFrame(_AdminModule):
         except ValueError:
             self.show_warning("Sai dữ liệu", "Số ngày giữ lại phải là số nguyên ≥ 0.")
             return
-        patterns = tuple(p.strip().lower() for p in self.ent_patterns.get().split(",") if p.strip())
+        patterns = normalize_extensions(self.ent_patterns.get())
         if not patterns:
-            self.show_warning("Sai dữ liệu", "Nhập ít nhất một đuôi tệp, ví dụ: .bak,.dif,.trn")
+            self.show_warning("Sai dữ liệu", "Nhập ít nhất một đuôi tệp, ví dụ: .bak,.dif,.trn\n"
+                              "(mỗi đuôi chỉ gồm chữ, số, dấu gạch; không nhận đường dẫn hay ký tự đại diện).")
             return
         dry_run = bool(self.chk_dry.get())
 

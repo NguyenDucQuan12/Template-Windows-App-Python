@@ -60,6 +60,13 @@ SQL_CREDENTIAL_ENTROPY = b"Quan.BackupSqlCredential.v1"
 # Ẩn cửa sổ console khi gọi schtasks từ ứng dụng không có console
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
+# Dòng cuối của tệp .cmd tạm chạy bằng quyền Administrator (xem _run_elevated_batch).
+# Tệp có thể chứa mật khẩu Windows nên phải tự xóa TRƯỚC khi dừng chờ phím: nếu xóa sau lệnh pause, người dùng
+# đóng cửa sổ bằng nút X là tệp nằm lại trong thư mục TEMP. "(goto) 2>nul" kết thúc việc đọc tệp lệnh, các
+# lệnh còn lại trên CÙNG dòng (đã được cmd đọc vào bộ nhớ) vẫn chạy tiếp: xóa tệp, in thông báo, chờ phím.
+BATCH_SELF_DELETE_LINE = ('(goto) 2>nul & del "%~f0" & echo. & '
+                          'echo ===== Done. Press any key to close... ===== & pause > nul')
+
 # Script PowerShell dùng chung cho mọi CSDL (tên CSDL truyền qua tham số -Database)
 PS1_VERSION_MARKER = "# Backup-Db.ps1 - phien ban 2"
 _PS1_CONTENT = PS1_VERSION_MARKER + r''' (tao boi phan mem; tao lai bang nut "Tao file script")
@@ -1654,11 +1661,7 @@ class ScheduleFrame(BackupFrame):
                 stream.write("chcp 65001 > nul\r\n")
                 for line in lines:
                     stream.write(line + "\r\n")
-                stream.write("echo.\r\n")
-                stream.write("echo ===== Done. Press any key to close... =====\r\n")
-                stream.write("pause > nul\r\n")
-                # Tự xóa tệp này (không để lại mật khẩu trong thư mục TEMP)
-                stream.write('(goto) 2>nul & del "%~f0"\r\n')
+                stream.write(BATCH_SELF_DELETE_LINE + "\r\n")
         except OSError as error:
             self.show_error("Lỗi", f"Không tạo được file batch: {error}")
             return
